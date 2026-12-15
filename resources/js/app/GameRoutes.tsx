@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useOutletContext } from 'react-router';
 import { GameBanner } from './GameBanner';
+import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuartersPage';
+import type { Skills } from '../features/captains-quarters/skillData';
 import { Docks } from '../features/docks/Docks';
 import type { DockPlayer } from '../features/docks/Docks';
 import { FleetPage } from '../features/fleet-management/FleetPage';
@@ -21,6 +23,7 @@ interface GameData {
     fleet: number[];
     shipyard: Shipyard;
     foundry: Foundry;
+    skills: Skills;
 }
 
 /** Banner title of each game page, by path. */
@@ -31,6 +34,7 @@ const pageTitles: Record<string, string> = {
     '/weapons': 'Weapons Management',
     '/shipyard': 'Shipyard',
     '/foundry': 'Foundry',
+    '/quarters': 'Captain’s Quarters',
 };
 
 interface GameContext {
@@ -46,6 +50,9 @@ interface GameContext {
     buyWeapon: (designId: string, rarity: string) => Promise<void>;
     enhanceWeapon: (weaponId: number) => Promise<void>;
     saveFleet: (fleet: number[]) => void;
+    researchSkill: (skillId: string) => Promise<void>;
+    saveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
+    activateLoadout: (position: number) => Promise<void>;
 }
 
 /** Layout route for the signed-in game pages: loads the player's data once and shares it with every page. */
@@ -113,6 +120,15 @@ export function GameLayout() {
         saveFleet(fleet) {
             setData((current) => current && ({ ...current, fleet }));
         },
+        async researchSkill(skillId) {
+            setData(await request<GameData>('/api/skills/research', { method: 'POST', data: { skillId } }));
+        },
+        async saveLoadout(position, name, skillIds) {
+            setData(await request<GameData>(`/api/skill-loadouts/${position}`, { method: 'PUT', data: { name, skillIds } }));
+        },
+        async activateLoadout(position) {
+            setData(await request<GameData>('/api/skill-loadouts/active', { method: 'PUT', data: { position } }));
+        },
     };
 
     return <>
@@ -125,7 +141,7 @@ const useGame = () => useOutletContext<GameContext>();
 
 export function DocksRoute() {
     const { data } = useGame();
-    return <Docks shipCount={data.ships.length} fleetCount={data.fleet.length} weaponCount={data.weapons.length} />;
+    return <Docks player={data.player} shipCount={data.ships.length} fleetCount={data.fleet.length} weaponCount={data.weapons.length} />;
 }
 
 export function ShipsRoute() {
@@ -153,4 +169,10 @@ export function FoundryRoute() {
     const { data, builtShips, buyWeapon, enhanceWeapon } = useGame();
     return <FoundryPage foundry={data.foundry} weapons={data.weapons} ships={builtShips} gold={data.player.gold}
         onBuy={buyWeapon} onEnhance={enhanceWeapon} />;
+}
+
+export function QuartersRoute() {
+    const { data, now, researchSkill, saveLoadout, activateLoadout } = useGame();
+    return <CaptainsQuartersPage skills={data.skills} gold={data.player.gold} now={now}
+        onResearch={researchSkill} onSaveLoadout={saveLoadout} onActivateLoadout={activateLoadout} />;
 }

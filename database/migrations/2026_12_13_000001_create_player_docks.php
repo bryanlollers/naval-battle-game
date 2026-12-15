@@ -15,7 +15,11 @@ return new class extends Migration
             $table->string('name_key', 24)->unique();
             $table->string('faction', 16);
             $table->unsignedSmallInteger('level');
+            // Experience earned toward the next level.
+            $table->unsignedInteger('experience')->default(0);
             $table->unsignedBigInteger('gold')->default(0);
+            // Position of the skill loadout used in battle.
+            $table->unsignedTinyInteger('active_skill_loadout')->default(1);
             $table->timestamps();
         });
 
@@ -52,10 +56,33 @@ return new class extends Migration
             $table->unsignedTinyInteger('position');
             $table->unique(['player_id', 'position']);
         });
+
+        // One row per skill the player has researched or is researching; learned once completes_at has passed.
+        Schema::create('skill_research', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->string('skill_id', 40);
+            $table->timestamp('completes_at');
+            $table->timestamps();
+            $table->unique(['player_id', 'skill_id']);
+        });
+
+        Schema::create('skill_loadouts', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->unsignedTinyInteger('position');
+            $table->string('name', 24);
+            // Ordered list of up to three distinct learned skill ids.
+            $table->json('skill_ids');
+            $table->timestamps();
+            $table->unique(['player_id', 'position']);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('skill_loadouts');
+        Schema::dropIfExists('skill_research');
         Schema::dropIfExists('fleet_slots');
         Schema::dropIfExists('owned_ships');
         Schema::dropIfExists('owned_weapons');

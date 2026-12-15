@@ -5,7 +5,7 @@ import { SignInPage } from '../features/auth/sign-in/SignInPage';
 import { SignUpPage } from '../features/auth/sign-up/SignUpPage';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { errorMessage, onSessionChange, request } from '../shared/request';
-import { DocksRoute, FleetRoute, FoundryRoute, GameLayout, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { DocksRoute, FleetRoute, FoundryRoute, GameLayout, QuartersRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
 import { MainLayout } from './MainLayout';
 import { AccountPanel, Button, ErrorText } from '../shared/ui';
 import '../../css/app.css';
@@ -27,6 +27,7 @@ const titles: Record<string, string> = {
     '/fleet': 'Fleet management',
     '/weapons': 'Weapons management',
     '/shipyard': 'Shipyard',
+    '/quarters': 'Captain’s quarters',
 };
 
 function App() {
@@ -85,6 +86,7 @@ function App() {
             <Route path="/weapons" element={<WeaponsRoute />} />
             <Route path="/shipyard" element={<ShipyardRoute />} />
             <Route path="/foundry" element={<FoundryRoute />} />
+            <Route path="/quarters" element={<QuartersRoute />} />
         </Route>
         <Route path="*" element={<AccountPanel><h1 className="text-2xl font-bold">Page Not Found</h1><Link to="/">Return to Naval Battle</Link></AccountPanel>} />
     </Routes>;

@@ -34,10 +34,10 @@ export interface WeaponDesign {
     count: number | null;
 }
 
-export type SkillModifier = 'damage-dealt' | 'damage-taken' | 'accuracy' | 'evasion' | 'armor-ignored';
+export type SkillModifier = 'damage-dealt' | 'damage-taken' | 'accuracy' | 'evasion' | 'armor-ignored' | 'follow-up-volley' | 'focused-fire';
 export type SkillTarget = 'self' | 'enemy' | 'allies' | 'weapon';
 
-/** A captain skill, usable once per battle (CaptainSkillCatalog). */
+/** A battle skill, usable once per battle by one ship of the side whose loadout holds it (CaptainSkillCatalog). */
 export interface CaptainSkill {
     id: string;
     name: string;

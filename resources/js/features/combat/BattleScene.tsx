@@ -1,9 +1,9 @@
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Crosshair, LocateFixed } from 'lucide-react';
 import { backgroundUrl } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
-import { gridColumns, gridPoint, gridRows, plannedTargets } from './battle';
+import { gridColumns, gridPoint, gridRows, plannedTargets, untilAttack } from './battle';
 import type { Battle, Unit } from './battle';
 import { shipSheetUrl, shipSprites } from '../../shared/shipSprites';
 
@@ -218,9 +218,16 @@ export function BattleScene({ battle, background, selecting, selected, onSelect 
             )}
             {visibleFleet.map(({ unit, frame, scale, x, y }) => {
                 const spriteTop = y - frame.height * scale * frame.anchor.y;
+                const spriteBottom = y + frame.height * scale * (1 - frame.anchor.y);
                 const hp = battle.hp[unit.id];
-                return (
-                    <div key={unit.id} data-ship={unit.id}
+                const effects = battle.effects.filter((effect) => effect.unit === unit.id);
+                return <Fragment key={unit.id}>
+                    {effects.length > 0 && <ul aria-label={`Skill effects on ${unit.name}`}
+                        className="pointer-events-none absolute grid -translate-x-1/2 justify-items-center gap-px text-[clamp(8px,.9vw,12px)] leading-[1.1] font-semibold whitespace-nowrap text-gold [text-shadow:0_1px_2px_var(--color-abyss),0_0_3px_var(--color-abyss)]"
+                        style={{ left: `${x / width * 100}%`, top: `calc(${spriteBottom / height * 100}% + 2px)` }}>
+                        {effects.map((effect) => <li key={effect.skillId}>{effect.name}{untilAttack(effect) ? '' : ` (${effect.turns})`}</li>)}
+                    </ul>}
+                    <div data-ship={unit.id}
                         className="pointer-events-none absolute min-w-[clamp(58px,8vw,125px)] -translate-x-1/2 text-center text-[clamp(8px,1vw,13px)] leading-[1.1] whitespace-nowrap text-white [text-shadow:0_1px_2px_var(--color-abyss),0_0_3px_var(--color-abyss)]"
                         style={{ left: `${x / width * 100}%`, bottom: `calc(${100 - spriteTop / height * 100}% + 2px)` }}>
                         <strong className={battle.queue[0] === unit.id ? 'text-gold' : undefined}>{unit.name}</strong>
@@ -229,7 +236,7 @@ export function BattleScene({ battle, background, selecting, selected, onSelect 
                             <span className="z-10 text-[max(8px,.85em)] font-bold" aria-hidden="true">{hp} / {unit.stats.hullPoints}</span>
                         </div>
                     </div>
-                );
+                </Fragment>;
             })}
             {selectable.map(({ unit, x, y }, index) => {
                 const chosen = selected.includes(unit.id);

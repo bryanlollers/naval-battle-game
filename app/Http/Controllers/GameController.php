@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ActivateSkillLoadout;
 use App\Actions\BuildShip;
 use App\Actions\BuyWeapon;
 use App\Actions\EnhanceWeapon;
 use App\Actions\EquipWeapon;
 use App\Actions\SaveActiveFleet;
+use App\Actions\SaveSkillLoadout;
+use App\Actions\StartSkillResearch;
 use App\Actions\UpgradeShipPart;
+use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
 use App\Catalogs\WorldCatalog;
+use App\Data\CaptainSkill;
 use App\Data\ShipDesign;
 use App\Data\ShipUpgrades;
 use App\Data\WeaponDesign;
@@ -20,6 +26,8 @@ use App\Enums\WeaponRarity;
 use App\Models\OwnedShip;
 use App\Models\OwnedWeapon;
 use App\Models\Player;
+use App\Models\SkillLoadout;
+use App\Models\SkillResearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,6 +40,9 @@ class GameController extends Controller
         private WeaponCatalog $weaponCatalog,
         private WorldCatalog $worldCatalog,
         private BuyWeapon $buyWeapon,
+        private CaptainSkillCatalog $skillCatalog,
+        private StartSkillResearch $startResearch,
+        private PlayerProgressionCatalog $progression,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -107,6 +118,80 @@ class GameController extends Controller
         return response()->json($this->game($player->refresh()));
     }
 
+    public function researchSkill(Request $request): JsonResponse
+    {
+        $data = $request->validate(['skillId' => ['required', 'string', 'max:40']]);
+        $player = $request->user()->player;
+        $this->startResearch->execute($player, $data['skillId']);
+
+        return response()->json($this->game($player->refresh()));
+    }
+
+    public function saveLoadout(Request $request, int $position, SaveSkillLoadout $save): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:24'],
+            'skillIds' => ['present', 'array', 'list', 'max:'.SkillLoadout::MAX_SKILLS],
+            'skillIds.*' => ['required', 'string', 'max:40', 'distinct'],
+        ]);
+        $player = $request->user()->player;
+        $save->execute($player, $position, $data['name'], $data['skillIds']);
+
+        return response()->json($this->game($player->refresh()));
+    }
+
+    public function activateLoadout(Request $request, ActivateSkillLoadout $activate): JsonResponse
+    {
+        $data = $request->validate(['position' => ['required', 'integer', 'min:1', 'max:'.SkillLoadout::COUNT]]);
+        $player = $request->user()->player;
+        $activate->execute($player, (int) $data['position']);
+
+        return response()->json($this->game($player->refresh()));
+    }
+
+    /** @return array<string, mixed> */
+    private function skills(Player $player): array
+    {
+        $research = $player->skillResearch()->get()->keyBy('skill_id');
+        // Research order: by the sea batch that unlocks each skill, then catalog order (usort is stable).
+        $seaOrder = array_flip(array_keys(CaptainSkillCatalog::RESEARCH));
+        $catalog = $this->skillCatalog->all();
+        usort($catalog, fn (CaptainSkill $a, CaptainSkill $b) => $seaOrder[$a->seaId] <=> $seaOrder[$b->seaId]);
+
+        return [
+            'catalog' => array_map(function (CaptainSkill $skill) use ($player, $research): array {
+                /** @var SkillResearch|null $entry */
+                $entry = $research->get($skill->id);
+                $state = match (true) {
+                    $entry !== null && $entry->isComplete() => 'learned',
+                    $entry !== null => 'researching',
+                    $this->startResearch->isUnlocked($player, $skill) => 'available',
+                    default => 'locked',
+                };
+
+                return [
+                    'id' => $skill->id,
+                    'name' => $skill->name,
+                    'description' => $skill->description,
+                    'target' => $skill->target->value,
+                    'requiredTargeting' => $skill->requiredTargeting?->value,
+                    'sea' => $this->worldCatalog->findSea($skill->seaId)?->name,
+                    'researchCost' => $skill->researchCost,
+                    'researchHours' => $skill->researchHours,
+                    'state' => $state,
+                    'completesAt' => $entry?->completes_at->toIso8601String(),
+                ];
+            }, $catalog),
+            'loadouts' => $player->skillLoadouts()->get()->map(fn (SkillLoadout $loadout): array => [
+                'position' => $loadout->position,
+                'name' => $loadout->name,
+                'skillIds' => $loadout->skill_ids,
+            ])->values(),
+            'activeLoadout' => $player->active_skill_loadout,
+            'maxLoadoutSkills' => SkillLoadout::MAX_SKILLS,
+        ];
+    }
+
     /** @return array<string, mixed> */
     private function game(Player $player): array
     {
@@ -118,6 +203,8 @@ class GameController extends Controller
                 'name' => $player->name,
                 'faction' => $player->faction->value,
                 'level' => $player->level,
+                'experience' => $player->experience,
+                'experienceToNextLevel' => $this->progression->xpToNextLevel($player->level),
                 'gold' => $player->gold,
             ],
             'ships' => $player->ships()->orderBy('id')->get()->map(function (OwnedShip $ship) use ($summaries): array {
@@ -145,6 +232,7 @@ class GameController extends Controller
                 'shipId' => $weapon->ship?->id,
             ])->values(),
             'fleet' => $player->fleetSlots()->pluck('owned_ship_id'),
+            'skills' => $this->skills($player),
             'shipyard' => [
                 'designs' => array_values(array_map(fn (ShipDesign $design): array => [
                     'type' => $design->type->value,

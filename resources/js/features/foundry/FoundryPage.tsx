@@ -110,8 +110,6 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                 <Button variant="primary" disabled={pending || !selectedRarity.available || gold < price} onClick={() => buy(selected)}>
                     {pending ? 'Buying…' : `Buy for ${price.toLocaleString()} Gold`}
                 </Button>
-                {selectedRarity.available && gold < price && <p className="text-sm text-muted">
-                    You need {(price - gold).toLocaleString()} more gold.</p>}
                 {error && <ErrorText>{error}</ErrorText>}
                 {notice && <NoticeText>{notice}</NoticeText>}
             </div>
@@ -189,7 +187,6 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
                 <Button variant="primary" disabled={pending || cost === null || gold < cost} onClick={() => enhance(selected)}>
                     {cost === null ? 'Max Level' : pending ? 'Upgrading…' : `Upgrade for ${cost.toLocaleString()} Gold`}
                 </Button>
-                {cost !== null && gold < cost && <p className="text-sm text-muted">You need {(cost - gold).toLocaleString()} more gold.</p>}
                 {error && <ErrorText>{error}</ErrorText>}
                 {notice && <NoticeText>{notice}</NoticeText>}
             </div>

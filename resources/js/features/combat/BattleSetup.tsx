@@ -5,7 +5,7 @@ import { Button, ErrorText, Field, inputClass } from '../../shared/ui';
 import { backgrounds } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
 import type { Catalog } from './catalog';
-import { defaultConfig, isValid, maxFleetSize, placement, shipDesign, upgradedStats, weaponDamage } from './config';
+import { defaultConfig, isValid, maxFleetSize, maxLoadoutSkills, placement, shipDesign, upgradedStats, weaponDamage } from './config';
 import type { BattleConfig, ShipConfig, Side } from './config';
 
 interface Props {
@@ -44,9 +44,11 @@ export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
             </label>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-            {(['player', 'enemy'] as const).map((side) => (
-                <FleetEditor key={side} side={side} catalog={catalog} fleet={draft[side]} onChange={(fleet) => updateFleet(side, fleet)} />
-            ))}
+            {(['player', 'enemy'] as const).map((side) => <div key={side} className="grid content-start gap-3">
+                <FleetEditor side={side} catalog={catalog} fleet={draft[side]} onChange={(fleet) => updateFleet(side, fleet)} />
+                <LoadoutEditor side={side} catalog={catalog} skillIds={draft.skills[side]}
+                    onChange={(skillIds) => setDraft((current) => ({ ...current, skills: { ...current.skills, [side]: skillIds } }))} />
+            </div>)}
         </div>
         {!valid && <ErrorText>Every ship needs a name.</ErrorText>}
         <div className="flex flex-wrap gap-2">
@@ -79,6 +81,29 @@ function FleetEditor({ side, catalog, fleet, onChange }: { side: Side; catalog: 
                 onRemove={fleet.length > 1 ? () => onChange(fleet.filter((_, i) => i !== index)) : undefined} />
         ))}
     </section>;
+}
+
+/** A side's skill loadout: up to three distinct skills, usable once per battle by any of its ships. No research needed here. */
+function LoadoutEditor({ side, catalog, skillIds, onChange }: { side: Side; catalog: Catalog; skillIds: string[]; onChange: (skillIds: string[]) => void }) {
+    const slots = Array.from({ length: maxLoadoutSkills }, (_, slot) => skillIds[slot] ?? '');
+
+    function choose(slot: number, skillId: string) {
+        onChange(slots.map((entry, index) => (index === slot ? skillId : entry)).filter((entry) => entry !== ''));
+    }
+
+    return <fieldset className="grid gap-2 rounded-lg border border-line bg-deep p-3">
+        <legend className="px-1 text-sm font-bold">{side === 'player' ? 'Player' : 'Enemy'} skill loadout</legend>
+        {slots.map((skillId, slot) => (
+            <label key={slot} className={labelClass}>Skill {slot + 1}
+                <select className={selectClass} value={skillId} onChange={(event) => choose(slot, event.target.value)}>
+                    <option value="">Empty</option>
+                    {catalog.skills.filter((skill) => skill.id === skillId || !skillIds.includes(skill.id)).map((skill) => (
+                        <option key={skill.id} value={skill.id}>{skill.name} — {skill.description}</option>
+                    ))}
+                </select>
+            </label>
+        ))}
+    </fieldset>;
 }
 
 interface ShipEditorProps {
@@ -132,12 +157,6 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
                     </select>
                 </label>
             </div>
-            <label className={`${labelClass} col-span-2`}>Captain skill
-                <select className={selectClass} value={ship.skillId ?? ''} onChange={(event) => set({ skillId: event.target.value || null })}>
-                    <option value="">None</option>
-                    {catalog.skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name} — {skill.description}</option>)}
-                </select>
-            </label>
         </div>
         <fieldset className="grid grid-cols-5 gap-2">
             <legend className="mb-1 text-xs font-medium text-muted">Part upgrades</legend>

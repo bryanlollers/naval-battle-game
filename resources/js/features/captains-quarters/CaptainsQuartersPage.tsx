@@ -1,0 +1,204 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { countdown } from '../../shared/countdown';
+import { errorMessage } from '../../shared/request';
+import { SkillIcon } from '../../shared/SkillIcon';
+import { Button, ErrorText, Field, NoticeText, Panel, inputClass } from '../../shared/ui';
+import { researchState } from './skillData';
+import type { ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
+
+interface CaptainsQuartersPageProps {
+    skills: Skills;
+    gold: number;
+    now: number;
+    onResearch: (skillId: string) => Promise<void>;
+    onSaveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
+    onActivateLoadout: (position: number) => Promise<void>;
+}
+
+const tabs = [['research', 'Skill Research'], ['loadout', 'Skill Loadout']] as const;
+type Tab = (typeof tabs)[number][0];
+
+const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold';
+const stateLabels: Record<ResearchState, string> = { locked: 'Locked', available: 'Available', researching: 'Researching', learned: 'Learned' };
+
+export function CaptainsQuartersPage(props: CaptainsQuartersPageProps) {
+    const [tab, setTab] = useState<Tab>('research');
+
+    return <Panel>
+        <div role="tablist" aria-label="Captain's Quarters sections" className="mb-5 flex gap-2 border-b border-line pb-3">
+            {tabs.map(([id, label]) => <Button key={id} role="tab" id={`quarters-tab-${id}`} aria-selected={tab === id}
+                aria-controls={`quarters-panel-${id}`} className="aria-selected:border-gold aria-selected:bg-gold/15" onClick={() => setTab(id)}>{label}</Button>)}
+        </div>
+        <div role="tabpanel" id={`quarters-panel-${tab}`} aria-labelledby={`quarters-tab-${tab}`}>
+            {tab === 'research'
+                ? <ResearchTab skills={props.skills} gold={props.gold} now={props.now} onResearch={props.onResearch} />
+                : <LoadoutTab skills={props.skills} now={props.now} onSave={props.onSaveLoadout} onActivate={props.onActivateLoadout} />}
+        </div>
+    </Panel>;
+}
+
+interface ResearchTabProps {
+    skills: Skills;
+    gold: number;
+    now: number;
+    onResearch: (skillId: string) => Promise<void>;
+}
+
+function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
+    const [pending, setPending] = useState<string | null>(null);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const active = skills.catalog.find((skill) => researchState(skill, now) === 'researching');
+
+    async function research(skill: SkillEntry) {
+        setPending(skill.id);
+        setError('');
+        setNotice('');
+
+        try {
+            await onResearch(skill.id);
+            setNotice(`Research on ${skill.name} has begun.`);
+        } catch (failure) {
+            setError(errorMessage(failure));
+        } finally {
+            setPending(null);
+        }
+    }
+
+    return <div className="grid gap-5">
+        <div className="rounded-lg border border-line bg-deep p-4" role="status">
+            {active && active.completesAt
+                ? <p>Researching <strong>{active.name}</strong>: ready in <span className="font-semibold text-gold">{countdown(active.completesAt, now)}</span></p>
+                : <p className="text-muted">No research in progress. Only one skill can be researched at a time.</p>}
+        </div>
+        {error && <ErrorText>{error}</ErrorText>}
+        {notice && <NoticeText>{notice}</NoticeText>}
+        <ul className="grid gap-2 md:grid-cols-2" aria-label="Skills">
+            {skills.catalog.map((skill) => {
+                const state = researchState(skill, now);
+                const short = gold < skill.researchCost;
+                return <li key={skill.id} className="grid content-start gap-2 rounded-lg border border-line bg-deep p-3">
+                    <div className="flex items-center gap-3">
+                        <SkillIcon skillId={skill.id} className={`size-12 shrink-0 ${state === 'locked' ? 'grayscale' : ''}`} />
+                        <strong className="flex-1">{skill.name}</strong>
+                        <span className={`text-xs font-semibold ${state === 'learned' ? 'text-success' : state === 'locked' ? 'text-muted' : 'text-gold'}`}>
+                            {stateLabels[state]}
+                        </span>
+                    </div>
+                    <p className="text-sm text-muted">{skill.description}</p>
+                    {state === 'locked' && <p className="text-xs text-muted">Unlocks for research when {skill.sea} opens.</p>}
+                    {state === 'researching' && skill.completesAt && <p className="text-xs text-gold">Ready in {countdown(skill.completesAt, now)}</p>}
+                    {state === 'available' && <div className="flex flex-wrap items-center gap-3">
+                        <Button variant="primary" disabled={pending !== null || active !== undefined || short} onClick={() => research(skill)}>
+                            {pending === skill.id ? 'Researching…' : `Research for ${skill.researchCost.toLocaleString()} Gold`}
+                        </Button>
+                        <span className="text-xs text-muted">{skill.researchHours} h</span>
+                    </div>}
+                </li>;
+            })}
+        </ul>
+    </div>;
+}
+
+interface LoadoutTabProps {
+    skills: Skills;
+    now: number;
+    onSave: (position: number, name: string, skillIds: string[]) => Promise<void>;
+    onActivate: (position: number) => Promise<void>;
+}
+
+function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
+    const [position, setPosition] = useState(skills.activeLoadout);
+    const loadout = skills.loadouts.find((entry) => entry.position === position) ?? skills.loadouts[0];
+    const learned = skills.catalog.filter((skill) => researchState(skill, now) === 'learned');
+
+    return <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <ul className="grid content-start gap-2" aria-label="Loadout presets">
+            {skills.loadouts.map((entry) => <li key={entry.position}>
+                <button type="button" aria-pressed={entry.position === loadout.position} onClick={() => setPosition(entry.position)}
+                    className="grid w-full cursor-pointer gap-0.5 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
+                    <strong className="wrap-anywhere">{entry.name}</strong>
+                    <span className="text-xs text-muted">{entry.skillIds.length} of {skills.maxLoadoutSkills} skills</span>
+                    {entry.position === skills.activeLoadout && <span className="text-xs font-semibold text-gold">Active in battle</span>}
+                </button>
+            </li>)}
+        </ul>
+        {/* Keyed so the form starts from the saved values of whichever preset is selected. */}
+        <LoadoutEditor key={loadout.position} loadout={loadout} learned={learned}
+            catalog={skills.catalog} maxSkills={skills.maxLoadoutSkills} active={loadout.position === skills.activeLoadout}
+            onSave={onSave} onActivate={onActivate} />
+    </div>;
+}
+
+interface LoadoutEditorProps {
+    loadout: SkillLoadout;
+    learned: SkillEntry[];
+    catalog: SkillEntry[];
+    maxSkills: number;
+    active: boolean;
+    onSave: (position: number, name: string, skillIds: string[]) => Promise<void>;
+    onActivate: (position: number) => Promise<void>;
+}
+
+function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, onActivate }: LoadoutEditorProps) {
+    const [name, setName] = useState(loadout.name);
+    const [slots, setSlots] = useState(() => Array.from({ length: maxSkills }, (_, slot) => loadout.skillIds[slot] ?? ''));
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const chosen = slots.filter((id) => id !== '');
+    const dirty = name !== loadout.name || chosen.join() !== loadout.skillIds.join();
+
+    async function run(action: () => Promise<void>, done: string) {
+        setPending(true);
+        setError('');
+        setNotice('');
+
+        try {
+            await action();
+            setNotice(done);
+        } catch (failure) {
+            setError(errorMessage(failure));
+        } finally {
+            setPending(false);
+        }
+    }
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        void run(() => onSave(loadout.position, name.trim(), chosen), 'Loadout saved.');
+    }
+
+    return <form className="grid min-w-0 content-start gap-4 rounded-lg border border-line bg-deep p-4" onSubmit={submit} aria-labelledby="loadout-heading">
+        <h3 id="loadout-heading" className="sr-only">Edit {loadout.name}</h3>
+        <Field label="Preset name" value={name} maxLength={24} required onChange={(event) => setName(event.target.value)} />
+        <fieldset className="grid gap-2">
+            <legend className={`${sectionHeading} mb-2`}>Skills</legend>
+            {learned.length === 0 && <p className="text-sm text-muted">Research skills in the Skill Research tab to equip them here.</p>}
+            {slots.map((skillId, slot) => (
+                <label key={slot} className="grid grid-cols-[3rem_minmax(0,1fr)] items-end gap-x-3 gap-y-1 text-xs font-medium text-muted">
+                    <span className="col-start-2">Slot {slot + 1}</span>
+                    {skillId ? <SkillIcon skillId={skillId} className="row-start-2 size-12" />
+                        : <span className="row-start-2 size-12 rounded border border-dashed border-line" aria-hidden="true" />}
+                    <select className={`${inputClass} py-1.5 text-sm`} value={skillId} disabled={pending}
+                        onChange={(event) => setSlots(slots.map((entry, index) => (index === slot ? event.target.value : entry)))}>
+                        <option value="">Empty</option>
+                        {/* A saved skill stays listed even if it is no longer learned, so the slot shows what is stored. */}
+                        {catalog.filter((skill) => skill.id === skillId || (learned.includes(skill) && !slots.includes(skill.id))).map((skill) => (
+                            <option key={skill.id} value={skill.id}>{skill.name} — {skill.description}</option>
+                        ))}
+                    </select>
+                </label>
+            ))}
+        </fieldset>
+        <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" variant="primary" disabled={pending || !dirty || name.trim() === ''}>{pending ? 'Saving…' : 'Save Loadout'}</Button>
+            <Button disabled={pending || active} onClick={() => void run(() => onActivate(loadout.position), `${loadout.name} is now active in battle.`)}>
+                {active ? 'Active in Battle' : 'Use in Battle'}
+            </Button>
+            {error && <ErrorText>{error}</ErrorText>}
+            {notice && <NoticeText>{notice}</NoticeText>}
+        </div>
+    </form>;
+}

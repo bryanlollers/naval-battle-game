@@ -6,6 +6,7 @@ use App\Catalogs\ShipCatalog;
 use App\Enums\ShipFaction;
 use App\Enums\WeaponRarity;
 use App\Models\Player;
+use App\Models\SkillLoadout;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,11 @@ final readonly class CompleteOnboarding
                     'completes_at' => now(),
                 ]);
                 $player->fleetSlots()->create(['owned_ship_id' => $ship->id, 'position' => 1]);
+
+                // Players start with no learned skills and empty loadout presets.
+                for ($position = 1; $position <= SkillLoadout::COUNT; $position++) {
+                    $player->skillLoadouts()->create(['position' => $position, 'name' => "Loadout {$position}", 'skill_ids' => []]);
+                }
 
                 return $player;
             }, 3);

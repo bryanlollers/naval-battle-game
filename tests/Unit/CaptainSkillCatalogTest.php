@@ -21,11 +21,11 @@ class CaptainSkillCatalogTest extends TestCase
             ['evasive-maneuver', SkillTarget::Self, ['evasion' => 15], 2, 0, [], null, null],
             ['armor-piercing', SkillTarget::Self, ['armor-ignored' => 60], 2, 0, [], null, null],
             ['emergency-repairs', SkillTarget::Self, [], 0, 30, [], null, null],
-            ['rapid-reload', SkillTarget::Weapon, [], 0, 0, [100, 60], null, null],
+            ['rapid-reload', SkillTarget::Self, ['follow-up-volley' => 60], 1, 0, [], null, null],
             ['expose-weakness', SkillTarget::Enemy, ['damage-taken' => 25], 2, 0, [], null, null],
             ['suppressing-fire', SkillTarget::Enemy, ['accuracy' => -20], 2, 0, [], null, null],
             ['crippling-shot', SkillTarget::Enemy, ['damage-dealt' => -25], 2, 0, [], null, null],
-            ['focused-assault', SkillTarget::Enemy, [], 0, 0, [100], null, WeaponTargeting::RandomTargets],
+            ['focused-assault', SkillTarget::Self, ['focused-fire' => 100], 1, 0, [], null, WeaponTargeting::RandomTargets],
             ['rally-the-fleet', SkillTarget::Allies, ['damage-dealt' => 15], 2, 0, [], null, null],
             ['defensive-formation', SkillTarget::Allies, ['damage-taken' => -20], 2, 0, [], null, null],
             ['last-stand', SkillTarget::Self, ['damage-dealt' => 50, 'damage-taken' => -25], 2, 0, [], 25, null],
@@ -47,6 +47,7 @@ class CaptainSkillCatalogTest extends TestCase
             $this->assertSame($skill, $catalog->find($skill->id));
             $this->assertNotSame('', $skill->name);
             $this->assertNotSame('', $skill->description);
+            $this->assertSame(CaptainSkillCatalog::RESEARCH[$skill->seaId], [$skill->researchCost, $skill->researchHours]);
         }
 
         $this->assertSame($expected, $actual);
@@ -61,24 +62,31 @@ class CaptainSkillCatalogTest extends TestCase
         $this->assertCount(13, array_unique(array_map(fn (CaptainSkill $skill) => $skill->name, $skills)));
     }
 
+    public function test_every_sea_has_a_research_batch(): void
+    {
+        $seas = array_unique(array_map(fn (CaptainSkill $skill) => $skill->seaId, (new CaptainSkillCatalog)->all()));
+
+        $this->assertSame(array_keys(CaptainSkillCatalog::RESEARCH), array_values($seas));
+    }
+
     public function test_it_rejects_a_skill_without_effect(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new CaptainSkill('idle', 'Idle', 'Does nothing.', SkillCategory::Recovery, SkillTarget::Self);
+        new CaptainSkill('idle', 'Idle', 'Does nothing.', SkillCategory::Recovery, SkillTarget::Self, 'lantern-sea', 1, 1);
     }
 
     public function test_it_rejects_temporary_effects_without_duration(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new CaptainSkill('broken', 'Broken', 'No duration.', SkillCategory::OffensiveBuff, SkillTarget::Self, modifiers: ['accuracy' => 10]);
+        new CaptainSkill('broken', 'Broken', 'No duration.', SkillCategory::OffensiveBuff, SkillTarget::Self, 'lantern-sea', 1, 1, modifiers: ['accuracy' => 10]);
     }
 
     public function test_it_rejects_unknown_modifiers(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new CaptainSkill('broken', 'Broken', 'Bad modifier.', SkillCategory::OffensiveBuff, SkillTarget::Self, modifiers: ['luck' => 10], duration: 2);
+        new CaptainSkill('broken', 'Broken', 'Bad modifier.', SkillCategory::OffensiveBuff, SkillTarget::Self, 'lantern-sea', 1, 1, modifiers: ['luck' => 10], duration: 2);
     }
 }

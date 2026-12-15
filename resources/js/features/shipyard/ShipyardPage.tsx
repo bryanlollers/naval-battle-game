@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { parts, stats } from '../../shared/shipData';
@@ -37,13 +38,6 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, on
                 : <UpgradeTab ships={ships} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} />}
         </div>
     </Panel>;
-}
-
-/** Remaining time as h:mm:ss. */
-function countdown(completesAt: string, now: number) {
-    const seconds = Math.max(0, Math.ceil((Date.parse(completesAt) - now) / 1000));
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
 }
 
 interface BuildTabProps {
@@ -112,8 +106,6 @@ function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabPr
                     {pending ? 'Building…' : `Build for ${selected.cost.toLocaleString()} Gold`}
                 </Button>
                 {inProgress && <p className="text-sm text-muted">A {selected.type} is already under construction.</p>}
-                {!inProgress && gold < selected.cost && <p className="text-sm text-muted">
-                    You need {(selected.cost - gold).toLocaleString()} more gold.</p>}
                 {error && <ErrorText>{error}</ErrorText>}
                 {notice && <NoticeText>{notice}</NoticeText>}
             </div>

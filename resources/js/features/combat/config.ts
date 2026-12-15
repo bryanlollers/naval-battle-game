@@ -12,8 +12,6 @@ export interface ShipConfig {
     weaponId: string;
     rarity: string;
     enhancement: number;
-    /** Captain skill id, or null for none. */
-    skillId: string | null;
     /** Part upgrade levels keyed by part id (hull, armor-plating, ...). */
     upgrades: Record<string, number>;
 }
@@ -22,9 +20,12 @@ export interface BattleConfig {
     background: BackgroundId;
     player: ShipConfig[];
     enemy: ShipConfig[];
+    /** Each side's skill loadout: distinct skill ids, shared by the whole fleet. */
+    skills: Record<Side, string[]>;
 }
 
 export const maxFleetSize = 3;
+export const maxLoadoutSkills = 3;
 const columnCount = 3;
 /** Grid rows per side, front row first (the row nearer the other fleet). */
 export const sideRows: Record<Side, [number, number]> = { player: [2, 3], enemy: [1, 0] };
@@ -51,13 +52,14 @@ const noUpgrades = { hull: 0, 'armor-plating': 0, rudder: 0, sails: 0, bulkheads
 export const defaultConfig: BattleConfig = {
     background: 'day',
     player: [
-        { key: 'p1', name: 'Sea Wren', designId: 'naval-sloop', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, skillId: 'full-broadside', upgrades: { ...noUpgrades } },
-        { key: 'p2', name: 'Blue Heron', designId: 'naval-brig', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, skillId: 'rapid-reload', upgrades: { ...noUpgrades } },
-        { key: 'p3', name: 'Ironhawk', designId: 'naval-frigate', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, skillId: 'defensive-formation', upgrades: { ...noUpgrades } },
+        { key: 'p1', name: 'Sea Wren', designId: 'naval-sloop', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p2', name: 'Blue Heron', designId: 'naval-brig', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p3', name: 'Ironhawk', designId: 'naval-frigate', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, upgrades: { ...noUpgrades } },
     ],
     enemy: [
-        { key: 'e1', name: 'The Red Sovereign', designId: 'pirate-galleon', weaponId: 'standard-cannon', rarity: 'rare', enhancement: 5, skillId: null, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
+        { key: 'e1', name: 'The Red Sovereign', designId: 'pirate-galleon', weaponId: 'standard-cannon', rarity: 'rare', enhancement: 5, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
     ],
+    skills: { player: ['full-broadside', 'rapid-reload', 'defensive-formation'], enemy: [] },
 };
 
 const storageKey = 'naval-battle:combat-config';
@@ -79,6 +81,9 @@ export function saveConfig(config: BattleConfig): void {
 
 export function isValid(config: BattleConfig, catalog: Catalog): boolean {
     if (!backgrounds.includes(config.background)) return false;
+    const validLoadout = (ids: unknown) => Array.isArray(ids) && ids.length <= maxLoadoutSkills && new Set(ids).size === ids.length
+        && ids.every((id) => catalog.skills.some((skill) => skill.id === id));
+    if (!validLoadout(config.skills?.player) || !validLoadout(config.skills?.enemy)) return false;
     return (['player', 'enemy'] as const).every((side) => {
         const fleet = config[side];
         if (!Array.isArray(fleet) || fleet.length < 1 || fleet.length > maxFleetSize) return false;
@@ -87,7 +92,6 @@ export function isValid(config: BattleConfig, catalog: Catalog): boolean {
             && catalog.weapons.some(({ id }) => id === ship.weaponId)
             && catalog.rarities.some(({ id }) => id === ship.rarity)
             && inRange(ship.enhancement, catalog.maxEnhancement)
-            && (ship.skillId === null || catalog.skills.some(({ id }) => id === ship.skillId))
             && catalog.parts.every(({ id }) => inRange(ship.upgrades?.[id], catalog.maxPartLevel)));
     });
 }
@@ -95,7 +99,6 @@ export function isValid(config: BattleConfig, catalog: Catalog): boolean {
 const inRange = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
 
 export const shipDesign = (catalog: Catalog, ship: ShipConfig) => catalog.ships.find(({ id }) => id === ship.designId) as ShipDesign;
-export const skillDesign = (catalog: Catalog, ship: ShipConfig) => catalog.skills.find(({ id }) => id === ship.skillId) ?? null;
 export const weaponDesign = (catalog: Catalog, ship: ShipConfig) => catalog.weapons.find(({ id }) => id === ship.weaponId) as WeaponDesign;
 
 /** Base stats with part upgrades applied, rounded like the backend (ShipUpgrades::applyTo). */

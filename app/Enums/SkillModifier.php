@@ -15,4 +15,8 @@ enum SkillModifier: string
     case Evasion = 'evasion';
     /** Share of the target's armor (defense) ignored by outgoing hits, in percent. */
     case ArmorIgnored = 'armor-ignored';
+    /** An attack fires the weapon's full sequence again at this percent of normal damage. */
+    case FollowUpVolley = 'follow-up-volley';
+    /** Share of a random-target weapon's hits sent to one enemy the attacker selects, in percent. */
+    case FocusedFire = 'focused-fire';
 }

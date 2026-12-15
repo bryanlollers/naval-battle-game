@@ -1,24 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Anchor, Hourglass, LocateFixed, Shield, Sparkles, Swords } from 'lucide-react';
+import { Anchor, Hourglass, LocateFixed, Shield, Sparkles, Swords, X } from 'lucide-react';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
+import { SkillIcon } from '../../shared/SkillIcon';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { targetingLabel } from '../../shared/weaponData';
 import { Button, ErrorText } from '../../shared/ui';
 import { chooseBackground } from './backgrounds';
-import { activateSkill, activeUnit, attack, buildUnits, canWait, describeModifiers, enemyTargets, guard, skillBlocker, skillTargetsToSelect, startBattle, targetsToSelect, unitById, wait } from './battle';
-import type { Battle } from './battle';
+import { activateSkill, activeUnit, attack, buildLoadouts, buildUnits, canWait, enemySkill, enemyTargets, guard, skillBlocker, skillTargetsToSelect, startBattle, targetsToSelect, unitById, wait } from './battle';
+import type { Battle, Unit } from './battle';
 import { BattleScene } from './BattleScene';
 import { BattleSetup } from './BattleSetup';
 import { loadCatalog } from './catalog';
-import type { Catalog } from './catalog';
+import type { CaptainSkill, Catalog } from './catalog';
 import { loadConfig, saveConfig } from './config';
 import type { BattleConfig } from './config';
 import '../../../css/app.css';
 
 const actionButton = 'size-[72px] shrink-0 flex-col gap-1 px-1 py-1 text-[.78rem] max-[510px]:size-14 max-[510px]:gap-0.5 max-[510px]:text-[.7rem]';
 const label = 'text-[.72rem] font-bold uppercase tracking-[.12em]';
+
+/** The action the player is choosing targets for. */
+type Choosing = { kind: 'attack' } | { kind: 'skill'; skill: CaptainSkill };
+
+const newBattle = (catalog: Catalog, config: BattleConfig) => startBattle(buildUnits(catalog, config), buildLoadouts(catalog, config));
 
 function CombatPage() {
     const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -49,18 +55,21 @@ function CombatPage() {
 
 function Encounter({ catalog }: { catalog: Catalog }) {
     const [config, setConfig] = useState(() => loadConfig(catalog));
-    const [battle, setBattle] = useState(() => startBattle(buildUnits(catalog, config)));
+    const [battle, setBattle] = useState(() => newBattle(catalog, config));
     const [battleKey, setBattleKey] = useState(0);
     const [configuring, setConfiguring] = useState(false);
-    /** The action the player is choosing targets for. */
-    const [targeting, setTargeting] = useState<'attack' | 'skill' | null>(null);
+    const [targeting, setTargeting] = useState<Choosing | null>(null);
+    const [skillsOpen, setSkillsOpen] = useState(false);
     const [selected, setSelected] = useState<string[]>([]);
     const attackButton = useRef<HTMLButtonElement>(null);
     const active = activeUnit(battle);
     const playerTurn = active?.side === 'player';
     const enemyTurn = active?.side === 'enemy';
-    const needed = !active ? 0 : targeting === 'skill' ? skillTargetsToSelect(battle, active) : targetsToSelect(battle, active);
-    const skillBlocked = active ? skillBlocker(battle, active) : 'No active ship';
+    const needed = !active || !targeting ? 0
+        : targeting.kind === 'skill' ? skillTargetsToSelect(battle, active, targeting.skill) : targetsToSelect(battle, active);
+    const loadout = battle.loadouts.player;
+    /** At least one loadout skill can still be activated by the active ship this turn. */
+    const skillUsable = !!active && battle.loadouts[active.side].some((skill) => skillBlocker(battle, active, skill) === null);
     const selecting = targeting !== null && playerTurn;
     const ready = selecting && selected.length === needed;
     const enemies = config.enemy;
@@ -68,12 +77,17 @@ function Encounter({ catalog }: { catalog: Catalog }) {
 
     useEffect(() => {
         if (!enemyTurn || configuring) return;
-        const timer = window.setTimeout(() => setBattle((state) => attack(state, enemyTargets(state))), 1600);
+        const timer = window.setTimeout(() => setBattle((state) => {
+            // The enemy activates its first usable loadout skill, which does not end its turn, then attacks.
+            const plan = enemySkill(state);
+            const next = plan ? activateSkill(state, plan.skillId, plan.targets) : state;
+            return next.outcome ? next : attack(next, enemyTargets(next));
+        }), 1600);
         return () => window.clearTimeout(timer);
     }, [enemyTurn, configuring, battle]);
 
     function restart(next: BattleConfig = config) {
-        setBattle(startBattle(buildUnits(catalog, next)));
+        setBattle(newBattle(catalog, next));
         setBattleKey((key) => key + 1);
         cancelTargeting();
     }
@@ -94,25 +108,43 @@ function Encounter({ catalog }: { catalog: Catalog }) {
     function cancelTargeting() {
         setTargeting(null);
         setSelected([]);
+        setSkillsOpen(false);
     }
 
     function startAttack() {
         if (!playerTurn) return;
         if (targetsToSelect(battle, active) === 0) finish(attack(battle, []));
-        else if (targeting === 'attack') cancelTargeting();
-        else { setTargeting('attack'); setSelected([]); }
+        else if (targeting?.kind === 'attack') cancelTargeting();
+        else { cancelTargeting(); setTargeting({ kind: 'attack' }); }
     }
 
-    function startSkill() {
-        if (!playerTurn || skillBlocked) return;
-        if (skillTargetsToSelect(battle, active) === 0) finish(activateSkill(battle, active.id, []));
-        else if (targeting === 'skill') cancelTargeting();
-        else { setTargeting('skill'); setSelected([]); }
+    /** Opening or closing the popup changes nothing in the battle. */
+    function toggleSkills() {
+        if (!playerTurn) return;
+        const open = !skillsOpen;
+        cancelTargeting();
+        setSkillsOpen(open);
+    }
+
+    function chooseSkill(skill: CaptainSkill) {
+        if (!playerTurn || skillBlocker(battle, active, skill)) return;
+        setSkillsOpen(false);
+        if (skillTargetsToSelect(battle, active, skill) === 0) activated(activateSkill(battle, skill.id, []));
+        else { setTargeting({ kind: 'skill', skill }); setSelected([]); }
+    }
+
+    /** A skill keeps the ship's turn: stay on it, ready to Attack or Guard. */
+    function activated(next: Battle) {
+        setBattle(next);
+        setTargeting(null);
+        setSelected([]);
+        attackButton.current?.focus();
     }
 
     function confirmTargets() {
-        if (!ready) return;
-        finish(targeting === 'skill' ? activateSkill(battle, active.id, selected) : attack(battle, selected));
+        if (!ready || !targeting) return;
+        if (targeting.kind === 'skill') activated(activateSkill(battle, targeting.skill.id, selected));
+        else finish(attack(battle, selected));
     }
 
     function select(id: string) {
@@ -122,7 +154,8 @@ function Encounter({ catalog }: { catalog: Catalog }) {
     }
 
     const status = playerTurn
-        ? selecting ? (needed > 1 ? `${selected.length}/${needed}` : '') : 'Choose an action'
+        ? selecting ? (needed > 1 ? `${selected.length}/${needed}` : '')
+        : battle.skillThisTurn ? 'Skill used: Attack or Guard' : 'Choose an action'
         : enemyTurn ? 'Enemy action' : 'Encounter ended';
 
     return <>
@@ -142,7 +175,7 @@ function Encounter({ catalog }: { catalog: Catalog }) {
         </div>}
 
         <section className="mx-auto w-full max-w-[min(100%,calc(100svh-9rem))] overflow-hidden rounded-[9px] border border-brass bg-deep" aria-label="Battlefield" onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !selecting) return;
+            if (event.key !== 'Escape' || (!selecting && !skillsOpen)) return;
             cancelTargeting();
             attackButton.current?.focus();
         }}>
@@ -174,12 +207,13 @@ function Encounter({ catalog }: { catalog: Catalog }) {
                         <span className="text-xs text-muted" aria-live="polite">{status}</span>
                     </div>
                     <div className="mt-1.5 flex gap-1.5">
-                        <Button ref={attackButton} variant="primary" className={actionButton} disabled={!playerTurn} aria-pressed={active && targetsToSelect(battle, active) > 0 ? targeting === 'attack' : undefined}
+                        <Button ref={attackButton} variant="primary" className={actionButton} disabled={!playerTurn} aria-pressed={active && targetsToSelect(battle, active) > 0 ? targeting?.kind === 'attack' : undefined}
                             onClick={startAttack}><Swords className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Attack</Button>
-                        <Button className={actionButton} disabled={!playerTurn || skillBlocked !== null}
-                            title={active?.skill ? `${active.skill.name}: ${skillBlocked ?? active.skill.description}` : 'No captain skill'}
-                            aria-pressed={active && skillTargetsToSelect(battle, active) > 0 ? targeting === 'skill' : undefined}
-                            onClick={startSkill}><Sparkles className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Skill</Button>
+                        <Button className={actionButton} disabled={!playerTurn || !skillUsable}
+                            title={loadout.length === 0 ? 'No skills in the loadout' : battle.skillThisTurn ? 'A skill has already been used this turn'
+                                : !skillUsable ? 'No usable skills left' : undefined}
+                            aria-haspopup="dialog" aria-expanded={skillsOpen || targeting?.kind === 'skill'}
+                            onClick={toggleSkills}><Sparkles className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Skill</Button>
                         <Button className={actionButton} disabled={!playerTurn} onClick={() => finish(guard(battle))}><Shield className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Guard</Button>
                         <Button className={actionButton} disabled={!playerTurn || !canWait(battle)} onClick={() => finish(wait(battle))}><Hourglass className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Wait</Button>
                         <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} aria-hidden={!selecting} onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
@@ -195,20 +229,12 @@ function Encounter({ catalog }: { catalog: Catalog }) {
                             <dt className="text-muted">Damage</dt><dd className="text-right font-semibold">{Math.round(active.weapon.damage * 10) / 10}</dd>
                             <dt className="text-muted">Accuracy</dt><dd className="text-right font-semibold">{active.weapon.accuracy}%</dd>
                             <dt className="text-muted">Targeting</dt><dd className="text-right font-semibold">{targetingLabel(active.weapon)}</dd>
-                            {active.skill && <>
-                                <dt className="text-muted">Skill</dt>
-                                <dd className="text-right font-semibold">{active.skill.name}{battle.usedSkills.includes(active.id) ? ' (used)' : ''}</dd>
-                            </>}
-                            {battle.effects.some((effect) => effect.unit === active.id) && <>
-                                <dt className="text-muted">Effects</dt>
-                                <dd className="text-right font-semibold">{battle.effects.filter((effect) => effect.unit === active.id)
-                                    .map((effect) => `${effect.name} (${describeModifiers(effect.modifiers)}, ${effect.turns}t)`).join('; ')}</dd>
-                            </>}
                         </dl>
                         </div>
                     </div>
                 </section>}
                 </div>
+                {skillsOpen && playerTurn && <SkillPopup battle={battle} unit={active} onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
                 {battle.outcome && (
                     <div className="absolute inset-0 grid content-center justify-items-center gap-2.5 bg-ink/80">
                         <p>{battle.outcome === 'Victory' ? 'Passage secured' : 'Your fleet has fallen'}</p>
@@ -226,6 +252,50 @@ function Encounter({ catalog }: { catalog: Catalog }) {
             </ol>
         </section>
     </>;
+}
+
+interface SkillPopupProps {
+    battle: Battle;
+    unit: Unit;
+    onChoose: (skill: CaptainSkill) => void;
+    onClose: () => void;
+}
+
+/** The side's loadout. Consumed and ineligible skills stay listed, disabled, with the reason. Picking a skill only selects it; Confirm activates it. */
+function SkillPopup({ battle, unit, onChoose, onClose }: SkillPopupProps) {
+    const first = useRef<HTMLButtonElement>(null);
+    const [picked, setPicked] = useState<CaptainSkill | null>(null);
+    useEffect(() => first.current?.focus(), []);
+
+    return <div role="dialog" aria-labelledby="skill-popup-heading"
+        className="absolute top-1/2 left-1/2 z-10 grid max-h-[calc(100%-1rem)] w-[26rem] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 gap-2 overflow-y-auto rounded border border-brass bg-deep/95 p-3">
+        <div className="flex items-center justify-between gap-2">
+            <h2 id="skill-popup-heading" className="text-lg font-bold">Skills</h2>
+            <button type="button" className="grid size-8 place-items-center rounded text-muted hover:text-text" aria-label="Close skills" onClick={onClose}>
+                <X className="size-5" aria-hidden="true" />
+            </button>
+        </div>
+        <ul className="grid gap-1.5">
+            {battle.loadouts[unit.side].map((skill, index) => {
+                const blocker = skillBlocker(battle, unit, skill);
+                return <li key={skill.id}>
+                    <button ref={index === 0 ? first : undefined} type="button" disabled={blocker !== null} aria-pressed={picked?.id === skill.id}
+                        onClick={() => setPicked(picked?.id === skill.id ? null : skill)}
+                        className="flex w-full items-start gap-3 rounded border border-line bg-raised px-3 py-2 text-left enabled:hover:border-gold disabled:opacity-50 aria-pressed:border-gold aria-pressed:bg-gold/15">
+                        <SkillIcon skillId={skill.id} className="size-12 shrink-0" />
+                        <span className="grid gap-0.5">
+                            <strong className="text-sm">{skill.name}</strong>
+                            <span className="text-xs text-muted">{skill.description}</span>
+                            {blocker && <span className="text-xs font-semibold text-enemy">{blocker}</span>}
+                        </span>
+                    </button>
+                </li>;
+            })}
+        </ul>
+        <Button variant="confirm" disabled={picked === null} onClick={() => picked && onChoose(picked)}>
+            Confirm
+        </Button>
+    </div>;
 }
 
 createRoot(document.getElementById('app')!).render(<CombatPage />);

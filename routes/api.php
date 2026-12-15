@@ -17,5 +17,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/weapons', [GameController::class, 'buyWeapon']);
         Route::post('/weapons/{weapon}/enhancements', [GameController::class, 'enhanceWeapon'])->whereNumber('weapon');
         Route::put('/fleet', [GameController::class, 'saveFleet']);
+        Route::post('/skills/research', [GameController::class, 'researchSkill']);
+        Route::put('/skill-loadouts/active', [GameController::class, 'activateLoadout']);
+        Route::put('/skill-loadouts/{position}', [GameController::class, 'saveLoadout'])->whereNumber('position');
     });
 });

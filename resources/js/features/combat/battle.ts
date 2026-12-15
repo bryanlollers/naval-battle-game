@@ -1,6 +1,6 @@
 import type { ShipSpriteId } from '../../shared/shipSprites';
 import type { CaptainSkill, Catalog, ShipStats, ShipType, SkillModifier, Targeting } from './catalog';
-import { placement, shipDesign, skillDesign, upgradedStats, weaponDamage, weaponDesign } from './config';
+import { placement, shipDesign, upgradedStats, weaponDamage, weaponDesign } from './config';
 import type { BattleConfig, Side } from './config';
 
 // Combat follows the provisional rules in NAVAL_GAME_PLAN.md sections 8, 10 and 12.
@@ -27,11 +27,12 @@ export interface Unit {
         targeting: Targeting;
         count: number | null;
     };
-    /** The captain's active skill, usable once per battle. */
-    skill: CaptainSkill | null;
 }
 
-/** A temporary skill effect on one ship. It lasts for that ship's turns, not counting the turn it was applied in. */
+/**
+ * A temporary skill effect on one ship. It lasts for that ship's turns. Skills activate without ending the turn, so an
+ * effect on the activating ship counts the activation turn, whose action it already benefits from.
+ */
 export interface Effect {
     unit: string;
     skillId: string;
@@ -58,8 +59,12 @@ export interface Battle {
     waited: string[];
     /** Active temporary skill effects. */
     effects: Effect[];
-    /** Ships whose captain skill has been consumed this battle. */
-    usedSkills: string[];
+    /** Each side's skill loadout, shared by its whole fleet. */
+    loadouts: Record<Side, CaptainSkill[]>;
+    /** Skill ids each side has consumed this battle. */
+    usedSkills: Record<Side, string[]>;
+    /** The active ship has activated a skill this turn: it cannot Wait or activate another. */
+    skillThisTurn: boolean;
     round: number;
     log: string[];
     /** Hits from the latest attack, for the impact numbers. */
@@ -96,12 +101,19 @@ export function buildUnits(catalog: Catalog, config: BattleConfig): Unit[] {
                 targeting: weapon.targeting,
                 count: weapon.count,
             },
-            skill: skillDesign(catalog, ship),
         };
     }));
 }
 
-export function startBattle(units: Unit[]): Battle {
+/** Each side's configured skills, in loadout order. */
+export function buildLoadouts(catalog: Catalog, config: BattleConfig): Record<Side, CaptainSkill[]> {
+    const pick = (ids: string[]) => ids.flatMap((id) => catalog.skills.filter((skill) => skill.id === id));
+    return { player: pick(config.skills.player), enemy: pick(config.skills.enemy) };
+}
+
+const noLoadouts: Record<Side, CaptainSkill[]> = { player: [], enemy: [] };
+
+export function startBattle(units: Unit[], loadouts: Record<Side, CaptainSkill[]> = noLoadouts): Battle {
     const hp = Object.fromEntries(units.map((unit) => [unit.id, unit.stats.hullPoints]));
     const enemies = units.filter((unit) => unit.side === 'enemy');
     return {
@@ -111,7 +123,9 @@ export function startBattle(units: Unit[]): Battle {
         guarding: [],
         waited: [],
         effects: [],
-        usedSkills: [],
+        loadouts,
+        usedSkills: { player: [], enemy: [] },
+        skillThisTurn: false,
         round: 1,
         log: [enemies.length === 1 ? `${enemies[0].name} blocks the passage.` : 'An enemy fleet blocks the passage.'],
         hits: [],
@@ -136,8 +150,12 @@ export function targetsToSelect(battle: Battle, unit: Unit): number {
     const { targeting, count } = unit.weapon;
     if (targeting === 'single-target') return 1;
     if (targeting === 'distinct-targets') return Math.min(count ?? 1, opponents(battle, unit).length);
+    if (targeting === 'random-targets' && focused(battle, unit)) return 1;
     return 0;
 }
+
+/** A focused-fire buff (Focused Assault) sends every random hit of this turn's attack at one selected enemy. */
+const focused = (battle: Battle, unit: Unit) => modifier(battle, unit.id, 'focused-fire') > 0;
 
 /** Deterministic generator (mulberry32), so a turn's random choice is the same on every call. */
 function seeded(seed: number): Random {
@@ -176,7 +194,7 @@ export function plannedTargets(battle: Battle, selected: string[]): string[] {
     const unit = activeUnit(battle);
     if (!unit) return [];
     if (unit.weapon.targeting === 'all-enemies') return opponents(battle, unit).map((target) => target.id);
-    if (unit.weapon.targeting === 'random-targets') return [];
+    if (unit.weapon.targeting === 'random-targets' && !focused(battle, unit)) return [];
     return unit.side === 'enemy' ? enemyTargets(battle) : selected;
 }
 
@@ -185,14 +203,19 @@ export function attack(battle: Battle, selected: string[], random: Random = Math
     if (!attacker || battle.outcome) return battle;
     const next = nextTurn(battle);
     fire(next, attacker, selected, random);
-    tickEffects(next, attacker);
+    // Follow-up volley buffs (Rapid Reload) fire the weapon again with the same selected targets.
+    for (const effect of next.effects.filter((entry) => entry.unit === attacker.id && entry.modifiers['follow-up-volley'])) {
+        if (opponents(next, attacker).length === 0) break;
+        fire(next, attacker, selected, random, { percent: effect.modifiers['follow-up-volley']!, skill: { id: effect.skillId, name: effect.name } });
+    }
+    tickEffects(next, attacker, true);
     return endTurn(next);
 }
 
 /** One firing of a weapon's full attack sequence. Skills fire a weaker volley or force random hits onto one ship. */
 interface Volley {
     percent: number;
-    skill?: CaptainSkill;
+    skill?: Pick<CaptainSkill, 'id' | 'name'>;
     focus?: string;
 }
 
@@ -212,7 +235,8 @@ function fire(next: Battle, attacker: Unit, selected: string[], random: Random, 
             targets = selected.slice(0, weapon.count ?? 1).map((id) => () => unitById(next, id));
             break;
         case 'random-targets': {
-            const focus = volley.focus === undefined ? undefined : unitById(next, volley.focus);
+            const focusId = volley.focus ?? (focused(next, attacker) ? selected[0] : undefined);
+            const focus = focusId === undefined ? undefined : unitById(next, focusId);
             targets = Array.from({ length: weapon.count ?? 1 }, () => () => {
                 if (focus) return focus;
                 const pool = alive();
@@ -250,7 +274,7 @@ function fire(next: Battle, attacker: Unit, selected: string[], random: Random, 
 
 /** Copy of the battle with the active ship's turn taken off the queue. */
 function nextTurn(battle: Battle): Battle {
-    return { ...battle, hp: { ...battle.hp }, log: [...battle.log], queue: battle.queue.slice(1), effects: [...battle.effects], hits: [] };
+    return { ...battle, hp: { ...battle.hp }, log: [...battle.log], queue: battle.queue.slice(1), effects: [...battle.effects], hits: [], skillThisTurn: false };
 }
 
 /** Sum of one modifier over the temporary effects on a ship. */
@@ -258,10 +282,18 @@ export function modifier(battle: Battle, unitId: string, key: SkillModifier): nu
     return battle.effects.filter((effect) => effect.unit === unitId).reduce((sum, effect) => sum + (effect.modifiers[key] ?? 0), 0);
 }
 
+/** Attack buffs (Rapid Reload, Focused Assault) ignore turns: they last until the ship's next attack uses them. */
+export const untilAttack = (effect: Effect) => effect.modifiers['follow-up-volley'] !== undefined || effect.modifiers['focused-fire'] !== undefined;
+
 /** The ship has used one turn: its temporary effects lose a turn, and those that run out expire. */
-function tickEffects(next: Battle, unit: Unit): void {
+function tickEffects(next: Battle, unit: Unit, attacked = false): void {
     next.effects = next.effects.flatMap((effect) => {
         if (effect.unit !== unit.id) return [effect];
+        if (untilAttack(effect)) {
+            if (!attacked) return [effect];
+            next.log.push(`${effect.name} is spent.`);
+            return [];
+        }
         if (effect.turns > 1) return [{ ...effect, turns: effect.turns - 1 }];
         next.log.push(`${effect.name} wears off ${unit.name}.`);
         return [];
@@ -299,11 +331,13 @@ export function guard(battle: Battle): Battle {
     return endTurn(next);
 }
 
-/** Why the ship cannot use its captain skill right now, or null when it can (targets aside). */
-export function skillBlocker(battle: Battle, unit: Unit): string | null {
-    const { skill } = unit;
-    if (!skill) return 'No captain skill';
-    if (battle.usedSkills.includes(unit.id)) return `${skill.name} has been used this battle`;
+/** The skill in the unit's side loadout, or undefined. */
+export const loadoutSkill = (battle: Battle, unit: Unit, skillId: string) => battle.loadouts[unit.side].find((skill) => skill.id === skillId);
+
+/** Why the active ship cannot activate this loadout skill right now, or null when it can (targets aside). */
+export function skillBlocker(battle: Battle, unit: Unit, skill: CaptainSkill): string | null {
+    if (battle.usedSkills[unit.side].includes(skill.id)) return `${skill.name} has been used this battle`;
+    if (battle.skillThisTurn) return 'A skill has already been used this turn';
     if (skill.maxHullPercent !== null && battle.hp[unit.id] * 100 > unit.stats.hullPoints * skill.maxHullPercent) {
         return `${skill.name} needs hull HP at or below ${skill.maxHullPercent}%`;
     }
@@ -313,27 +347,31 @@ export function skillBlocker(battle: Battle, unit: Unit): string | null {
     return null;
 }
 
-/** How many enemies the player picks to activate this unit's skill. */
-export function skillTargetsToSelect(battle: Battle, unit: Unit): number {
-    if (unit.skill?.target === 'enemy') return 1;
-    if (unit.skill?.target === 'weapon') return targetsToSelect(battle, unit);
+/** How many enemies the player picks to activate this skill for the unit. */
+export function skillTargetsToSelect(battle: Battle, unit: Unit, skill: CaptainSkill): number {
+    if (skill.target === 'enemy') return 1;
+    if (skill.target === 'weapon') return targetsToSelect(battle, unit);
     return 0;
 }
 
 /**
- * Activate the active ship's captain skill. It consumes the skill and the whole turn. An invalid request
- * (wrong ship, used skill, unmet requirement, bad targets) returns the battle unchanged.
+ * Activate a skill from the active ship's side loadout on its behalf. Activation is instant: the skill is consumed for
+ * the whole side, but the ship keeps its turn and can still Attack or Defend (not Wait). One skill per turn.
+ * An invalid request (unknown or used skill, unmet requirement, bad targets) returns the battle unchanged.
  */
-export function activateSkill(battle: Battle, unitId: string, selected: string[], random: Random = Math.random): Battle {
+export function activateSkill(battle: Battle, skillId: string, selected: string[], random: Random = Math.random): Battle {
     const unit = activeUnit(battle);
-    if (!unit?.skill || unit.id !== unitId || battle.outcome || battle.hp[unit.id] <= 0 || skillBlocker(battle, unit)) return battle;
+    const skill = unit && loadoutSkill(battle, unit, skillId);
+    if (!unit || !skill || battle.outcome || battle.hp[unit.id] <= 0 || skillBlocker(battle, unit, skill)) return battle;
     const targetIds = opponents(battle, unit).map((target) => target.id);
-    const needed = skillTargetsToSelect(battle, unit);
+    const needed = skillTargetsToSelect(battle, unit, skill);
     if (selected.length !== needed || new Set(selected).size !== needed || !selected.every((id) => targetIds.includes(id))) return battle;
 
-    const { skill } = unit;
-    const next = nextTurn(battle);
-    next.usedSkills = [...battle.usedSkills, unit.id];
+    const next: Battle = {
+        ...battle, hp: { ...battle.hp }, log: [...battle.log], queue: [...battle.queue], effects: [...battle.effects], hits: [],
+        usedSkills: { ...battle.usedSkills, [unit.side]: [...battle.usedSkills[unit.side], skill.id] },
+        skillThisTurn: true,
+    };
     next.log.push(`${unit.name} activates ${skill.name}.`);
 
     if (skill.healPercent > 0) {
@@ -345,11 +383,9 @@ export function activateSkill(battle: Battle, unitId: string, selected: string[]
 
     for (const percent of skill.attackPercents) {
         if (opponents(next, unit).length === 0) break;
-        fire(next, unit, selected, random, { percent, skill, focus: skill.target === 'enemy' ? selected[0] : undefined });
+        fire(next, unit, selected, random, { percent, skill });
     }
 
-    // The activation turn does not count toward the new effects, so tick the ship's existing ones first.
-    tickEffects(next, unit);
     if (skill.duration > 0) {
         const recipients = skill.target === 'self' ? [unit]
             : skill.target === 'enemy' ? [unitById(battle, selected[0])!]
@@ -364,7 +400,23 @@ export function activateSkill(battle: Battle, unitId: string, selected: string[]
         next.log.push(`${skill.name}: ${describeModifiers(skill.modifiers)} on ${recipients.map((recipient) => recipient.name).join(', ')} for ${skill.duration} turns.`);
     }
 
-    return endTurn(next);
+    // A skill's volleys can end the battle; otherwise the same ship stays active.
+    return next.units.some((other) => other.side !== unit.side && next.hp[other.id] > 0) ? next : endTurn(next);
+}
+
+/** Enemy AI: the first loadout skill it can activate this turn, with its targets, or null. */
+export function enemySkill(battle: Battle): { skillId: string; targets: string[] } | null {
+    const unit = activeUnit(battle);
+    if (!unit || unit.side !== 'enemy' || battle.outcome) return null;
+    const random = seeded(battle.seed + battle.log.length + 1);
+    for (const skill of battle.loadouts.enemy) {
+        if (skillBlocker(battle, unit, skill)) continue;
+        const pool = opponents(battle, unit);
+        const targets = skill.target === 'enemy' ? [pool[Math.floor(random() * pool.length)].id]
+            : skill.target === 'weapon' ? enemyTargets(battle) : [];
+        if (targets.length === skillTargetsToSelect(battle, unit, skill)) return { skillId: skill.id, targets };
+    }
+    return null;
 }
 
 const modifierLabels: Record<SkillModifier, [string, string]> = {
@@ -373,6 +425,8 @@ const modifierLabels: Record<SkillModifier, [string, string]> = {
     accuracy: [' pts', 'accuracy'],
     evasion: [' pts', 'evasion'],
     'armor-ignored': ['%', 'armor ignored'],
+    'follow-up-volley': ['%', 'follow-up volley'],
+    'focused-fire': ['%', 'random hits focused'],
 };
 
 export function describeModifiers(modifiers: CaptainSkill['modifiers']): string {
@@ -381,7 +435,8 @@ export function describeModifiers(modifiers: CaptainSkill['modifiers']): string 
         .join(', ');
 }
 
-export const canWait = (battle: Battle) => battle.queue.length > 1 && !battle.waited.includes(battle.queue[0]);
+/** A ship may Wait once per round, and not after activating a skill this turn. */
+export const canWait = (battle: Battle) => battle.queue.length > 1 && !battle.waited.includes(battle.queue[0]) && !battle.skillThisTurn;
 
 export function wait(battle: Battle): Battle {
     const unit = activeUnit(battle);

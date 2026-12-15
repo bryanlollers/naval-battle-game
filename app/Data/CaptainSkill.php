@@ -8,12 +8,16 @@ use App\Enums\SkillTarget;
 use App\Enums\WeaponTargeting;
 use InvalidArgumentException;
 
-/** One active captain skill: usable once per battle, consuming the ship's turn. */
+/** One player-owned battle skill, learned through research. Usable once per battle side; activation does not end the turn. */
 final readonly class CaptainSkill
 {
     /**
+     * @param  string  $seaId  The major area whose opening makes the skill eligible for research.
+     * @param  int  $researchCost  Gold paid when research starts.
+     * @param  int  $researchHours  Research duration.
      * @param  array<string, int>  $modifiers  Temporary effect magnitudes keyed by SkillModifier value.
      * @param  int  $duration  Turns of the affected ship the temporary effects last; 0 for instant skills.
+     *                         Attack buffs (follow-up volley, focused fire) instead last until the ship's next attack.
      * @param  int  $healPercent  Share of maximum hull HP restored instantly.
      * @param  list<int>  $attackPercents  Weapon attack sequences fired on activation, as a percent of normal damage.
      * @param  int|null  $maxHullPercent  Activation requires current hull HP at or below this share of maximum.
@@ -25,6 +29,9 @@ final readonly class CaptainSkill
         public string $description,
         public SkillCategory $category,
         public SkillTarget $target,
+        public string $seaId,
+        public int $researchCost,
+        public int $researchHours,
         public array $modifiers = [],
         public int $duration = 0,
         public int $healPercent = 0,
@@ -34,6 +41,10 @@ final readonly class CaptainSkill
     ) {
         if (preg_match('/^[a-z]+(-[a-z]+)*$/', $id) !== 1) {
             throw new InvalidArgumentException("Invalid skill id [{$id}].");
+        }
+
+        if ($researchCost <= 0 || $researchHours <= 0) {
+            throw new InvalidArgumentException("Skill [{$id}] needs a positive research cost and duration.");
         }
 
         foreach ($modifiers as $modifier => $value) {

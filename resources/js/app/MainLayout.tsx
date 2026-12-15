@@ -25,6 +25,7 @@ export function MainLayout({ showNavigation, onSignOut, children, contentRef }: 
                 <NavLink to="/weapons" end className={navLinkClass}>Weapons</NavLink>
                 <NavLink to="/shipyard" end className={navLinkClass}>Shipyard</NavLink>
                 <NavLink to="/foundry" end className={navLinkClass}>Foundry</NavLink>
+                <NavLink to="/quarters" end className={navLinkClass}>Captain’s Quarters</NavLink>
             </nav>}
             {onSignOut && <div className="ml-auto md:ml-0"><SignOut onComplete={onSignOut} /></div>}
         </aside>
