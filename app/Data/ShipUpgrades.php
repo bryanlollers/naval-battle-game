@@ -13,6 +13,9 @@ final readonly class ShipUpgrades
     /** Each part level costs this percent of the ship type's build cost, times the level being reached. */
     public const COST_PERCENT_PER_LEVEL = 5;
 
+    /** Each total part level lengthens the base repair duration by this percent (5 parts × 10 levels = +100%). */
+    public const REPAIR_PERCENT_PER_LEVEL = 2;
+
     /** Gold to raise a part of a ship of this type from $currentLevel to the next level, or null at the maximum. */
     public static function cost(ShipType $type, int $currentLevel): ?int
     {
@@ -52,6 +55,21 @@ final readonly class ShipUpgrades
             ShipPart::Sails => $this->sails,
             ShipPart::Bulkheads => $this->bulkheads,
         };
+    }
+
+    /** Sum of every part's upgrade level. */
+    public function totalLevel(): int
+    {
+        return array_sum(array_map($this->level(...), ShipPart::cases()));
+    }
+
+    /**
+     * Seconds a ship of this type with these upgrades spends under repair: the type's base duration, lengthened by
+     * REPAIR_PERCENT_PER_LEVEL for each total part level. A fully upgraded ship takes twice the base duration.
+     */
+    public function repairSeconds(ShipType $type): int
+    {
+        return intdiv($type->baseRepairMinutes() * 60 * (100 + $this->totalLevel() * self::REPAIR_PERCENT_PER_LEVEL), 100);
     }
 
     public function applyTo(ShipStats $baseStats): ShipStats

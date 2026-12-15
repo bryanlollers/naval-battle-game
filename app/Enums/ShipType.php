@@ -37,14 +37,17 @@ enum ShipType: string
         };
     }
 
-    /** Minutes a ship of this type spends under repair after being destroyed in battle. Provisional balancing value. */
-    public function repairMinutes(): int
+    /**
+     * Base minutes an unupgraded ship of this type spends under repair after being destroyed in battle; part
+     * upgrades lengthen it (see ShipUpgrades::repairSeconds()). Provisional balancing value.
+     */
+    public function baseRepairMinutes(): int
     {
         return match ($this) {
-            self::Sloop => 10,
-            self::Brig => 20,
-            self::Frigate => 40,
-            self::Galleon => 60,
+            self::Sloop => 5,
+            self::Brig => 10,
+            self::Frigate => 20,
+            self::Galleon => 30,
         };
     }
 

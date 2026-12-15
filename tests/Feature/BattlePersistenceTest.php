@@ -205,21 +205,27 @@ class BattlePersistenceTest extends TestCase
         $this->assertFalse($battle->isActive());
         $ship = $player->ships()->sole();
         $this->assertSame(0, $battle->combatants()->where('owned_ship_id', $ship->id)->value('hull'));
-        // A sloop: 10 minutes.
-        $this->assertEqualsWithDelta(now()->addMinutes(10)->timestamp, $ship->repair_completes_at->timestamp, 5);
+        // An unupgraded sloop: the 5-minute base.
+        $this->assertEqualsWithDelta(now()->addMinutes(5)->timestamp, $ship->repair_completes_at->timestamp, 5);
+        $this->assertSame(300, (int) $ship->repair_started_at->diffInSeconds($ship->repair_completes_at));
         $this->assertTrue($ship->isUnderRepair());
         $repair = $this->getJson('/api/game')->assertOk()->json('ships.0.repair');
         $this->assertSame($ship->repair_completes_at->toIso8601String(), $repair['completesAt']);
-        $this->assertSame($ship->repair_completes_at->copy()->subMinutes(10)->toIso8601String(), $repair['startedAt']);
+        $this->assertSame($ship->repair_started_at->toIso8601String(), $repair['startedAt']);
 
         $fleet = $player->fleets()->sole()->id;
         $this->assertThrowsValidation(fn () => app(StartBattle::class)->execute($player, $fleet, self::MISSION), 'fleetId');
         $this->actingAs($player->user ?? User::findOrFail($player->user_id));
         $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
             ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
+        $player->update(['gold' => 1_000_000]);
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['part' => 'under repair']);
+        $this->assertSame(0, $ship->refresh()->hull, 'a ship under repair cannot be upgraded');
 
         $this->travel(11)->minutes();
         $this->assertFalse($ship->refresh()->isUnderRepair());
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])->assertOk();
         $this->assertTrue(app(StartBattle::class)->execute($player, $fleet, self::MISSION)->isActive());
     }
 

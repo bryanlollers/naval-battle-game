@@ -46,7 +46,8 @@ return new class extends Migration
             $table->foreignId('owned_weapon_id')->nullable()->unique()->constrained()->restrictOnDelete();
             // The ship is under construction until this time.
             $table->timestamp('completes_at');
-            // Destroyed in battle: under repair until this time.
+            // Destroyed in battle: under repair from the start until the completion time.
+            $table->timestamp('repair_started_at')->nullable();
             $table->timestamp('repair_completes_at')->nullable();
             $table->timestamps();
         });

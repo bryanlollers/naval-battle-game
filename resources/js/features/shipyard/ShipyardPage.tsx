@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { parts, stats } from '../../shared/shipData';
+import { isUnderRepair, parts, stats } from '../../shared/shipData';
 import type { Ship, Shipyard, ShipyardDesign } from '../../shared/shipData';
 import { Button, Details, ErrorText, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 
@@ -35,7 +35,7 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, on
         <div role="tabpanel" id={`shipyard-panel-${tab}`} aria-labelledby={`shipyard-tab-${tab}`}>
             {tab === 'build'
                 ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} now={now} gold={gold} onBuild={onBuild} />
-                : <UpgradeTab ships={ships} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} />}
+                : <UpgradeTab ships={ships} now={now} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} />}
         </div>
     </Panel>;
 }
@@ -125,7 +125,7 @@ function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabPr
     </div>;
 }
 
-function UpgradeTab({ ships, shipyard, gold, onUpgrade }: { ships: Ship[]; shipyard: Shipyard; gold: number; onUpgrade: (shipId: number, part: string) => Promise<void> }) {
+function UpgradeTab({ ships, now, shipyard, gold, onUpgrade }: { ships: Ship[]; now: number; shipyard: Shipyard; gold: number; onUpgrade: (shipId: number, part: string) => Promise<void> }) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [pendingPart, setPendingPart] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -135,6 +135,7 @@ function UpgradeTab({ ships, shipyard, gold, onUpgrade }: { ships: Ship[]; shipy
     if (!selected) return <p className="text-muted">No owned ships to upgrade.</p>;
 
     const design = shipyard.designs.find((entry) => entry.type === selected.type && entry.faction === selected.faction);
+    const repairing = isUnderRepair(selected, now);
 
     async function upgrade(ship: Ship, part: string, label: string) {
         setPendingPart(part);
@@ -160,6 +161,7 @@ function UpgradeTab({ ships, shipyard, gold, onUpgrade }: { ships: Ship[]; shipy
                     <span className="grid min-w-0 gap-0.5">
                         <strong className="wrap-anywhere">{ship.name}</strong>
                         <span className="text-xs capitalize text-muted">{ship.faction} · {ship.type}</span>
+                        {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
                     </span>
                 </button>
             </li>)}
@@ -173,6 +175,9 @@ function UpgradeTab({ ships, shipyard, gold, onUpgrade }: { ships: Ship[]; shipy
                 </div>
             </div>
             <h4 className={sectionHeading}>Part Upgrades</h4>
+            {selected.repair && repairing && <p className="text-sm text-enemy" role="status">
+                Under repair: parts can be upgraded once repairs finish in <span className="tabular-nums">{countdown(selected.repair.completesAt, now)}</span>.
+            </p>}
             <ul className="grid gap-2" aria-label="Ship parts">
                 {parts.map(([key, label, part, stat]) => {
                     const level = selected.upgrades[key];
@@ -192,7 +197,7 @@ function UpgradeTab({ ships, shipyard, gold, onUpgrade }: { ships: Ship[]; shipy
                                 {' '}(+{bonus}% per level)
                             </span>
                         </div>
-                        <Button disabled={maxed || pendingPart !== null || gold < cost}
+                        <Button disabled={maxed || repairing || pendingPart !== null || gold < cost}
                             aria-label={maxed ? undefined : `Upgrade ${label.toLowerCase()} for ${cost.toLocaleString()} gold`}
                             onClick={() => upgrade(selected, part, label)}>
                             {maxed ? 'Max Level' : pendingPart === part ? 'Upgrading…' : `Upgrade for ${cost.toLocaleString()} Gold`}

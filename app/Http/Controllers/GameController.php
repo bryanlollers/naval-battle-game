@@ -251,7 +251,7 @@ class GameController extends Controller
                     'completesAt' => $ship->completes_at->toIso8601String(),
                     // Destroyed in battle: under repair until completesAt, and cannot sail until then.
                     'repair' => $ship->isUnderRepair() ? [
-                        'startedAt' => $ship->repair_completes_at->copy()->subMinutes($design->type->repairMinutes())->toIso8601String(),
+                        'startedAt' => $ship->repair_started_at->toIso8601String(),
                         'completesAt' => $ship->repair_completes_at->toIso8601String(),
                     ] : null,
                 ];

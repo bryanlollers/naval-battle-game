@@ -10,6 +10,21 @@ use PHPUnit\Framework\TestCase;
 
 class ShipUpgradesTest extends TestCase
 {
+    public function test_repair_duration_grows_with_total_upgrade_level(): void
+    {
+        $maxed = new ShipUpgrades(10, 10, 10, 10, 10);
+
+        $this->assertSame(50, $maxed->totalLevel());
+        $this->assertSame(30 * 60, (new ShipUpgrades)->repairSeconds(ShipType::Galleon));
+        // A fully upgraded galleon hits the 60-minute ceiling.
+        $this->assertSame(60 * 60, $maxed->repairSeconds(ShipType::Galleon));
+        $this->assertSame(40 * 60, $maxed->repairSeconds(ShipType::Frigate));
+        $this->assertSame(20 * 60, $maxed->repairSeconds(ShipType::Brig));
+        $this->assertSame(10 * 60, $maxed->repairSeconds(ShipType::Sloop));
+        // 3 levels on a sloop: 5 minutes + 6% = 318 seconds.
+        $this->assertSame(318, (new ShipUpgrades(hull: 2, sails: 1))->repairSeconds(ShipType::Sloop));
+    }
+
     public function test_default_upgrades_preserve_base_stats(): void
     {
         foreach (ShipType::cases() as $type) {

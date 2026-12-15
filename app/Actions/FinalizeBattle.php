@@ -32,15 +32,23 @@ final readonly class FinalizeBattle
 
         $outcome = $battle->battleState()->outcome ?? throw new LogicException('An unfinished battle cannot be finalized.');
 
-        $battle->combatants()
+        $destroyed = $battle->combatants()
             ->where('side', Side::Player->value)
             ->where('hull', 0)
             ->whereNotNull('owned_ship_id')
-            ->get()
-            ->each(function (BattleCombatant $combatant): void {
-                $minutes = ShipType::from($combatant->snapshot['shipType'])->repairMinutes();
-                OwnedShip::query()->whereKey($combatant->owned_ship_id)->update(['repair_completes_at' => now()->addMinutes($minutes)]);
-            });
+            ->get();
+        $ships = OwnedShip::query()->whereKey($destroyed->pluck('owned_ship_id'))->get()->keyBy('id');
+
+        $destroyed->each(function (BattleCombatant $combatant) use ($ships): void {
+            $ship = $ships->get($combatant->owned_ship_id);
+
+            if ($ship === null) {
+                return;
+            }
+
+            $seconds = $ship->upgrades()->repairSeconds(ShipType::from($combatant->snapshot['shipType']));
+            $ship->update(['repair_started_at' => now(), 'repair_completes_at' => now()->addSeconds($seconds)]);
+        });
 
         $rewards = ['xp_reward' => 0, 'gold_reward' => 0, 'levels_gained' => 0];
 
