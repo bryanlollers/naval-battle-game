@@ -216,10 +216,10 @@ function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: M
                     <span className="block text-sm text-muted">{missionReward(mission)}</span>
                 </div>
                 {away.map((fleet) => fleet.salvage && <SalvageProgress key={fleet.id} fleetName={fleet.name} salvage={fleet.salvage} now={now} />)}
-                {mission.type === 'salvage' && <Button className="justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
+                {mission.type === 'salvage' && <Button className="self-end justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
                     {!mission.levelReached ? `Requires Level ${mission.minLevel}` : ready ? 'Start Salvage' : 'No Fleet Available'}
                 </Button>}
-                {mission.type === 'battle' && <Button className="justify-self-start" disabled={inBattle || !ready || !mission.levelReached}
+                {mission.type === 'battle' && <Button className="self-end justify-self-start" disabled={inBattle || !ready || !mission.levelReached}
                     onClick={() => onBattle({
                         missionId: mission.id,
                         title: 'Start Battle',
@@ -250,7 +250,7 @@ function BossCard({ boss, fleets, now, inBattle, onBattle }: MissionActions & { 
         </div>
         {boss.defeated
             ? <p className="text-sm font-semibold text-gold">Defeated</p>
-            : <Button variant="primary" className="justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
+            : <Button variant="primary" className="self-end justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
                 onClick={() => onBattle({
                     missionId: boss.missionId,
                     title: `Challenge ${boss.name}`,
