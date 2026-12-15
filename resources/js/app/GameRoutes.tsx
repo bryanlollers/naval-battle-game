@@ -51,7 +51,7 @@ interface GameContext {
     equipWeapon: (shipId: number, weaponId: number) => Promise<void>;
     buildShip: (type: string) => Promise<void>;
     upgradeShip: (shipId: number, part: string) => Promise<void>;
-    buyWeapon: (designId: string, rarity: string) => Promise<void>;
+    buyWeapon: (designId: string) => Promise<void>;
     enhanceWeapon: (weaponId: number) => Promise<void>;
     createFleet: () => Promise<void>;
     saveFleet: (fleetId: number, name: string, shipIds: number[]) => Promise<void>;
@@ -128,8 +128,8 @@ export function GameLayout() {
         async upgradeShip(shipId, part) {
             setData(await request<GameData>(`/api/ships/${shipId}/upgrades`, { method: 'POST', data: { part } }));
         },
-        async buyWeapon(designId, rarity) {
-            setData(await request<GameData>('/api/weapons', { method: 'POST', data: { designId, rarity } }));
+        async buyWeapon(designId) {
+            setData(await request<GameData>('/api/weapons', { method: 'POST', data: { designId } }));
         },
         async enhanceWeapon(weaponId) {
             setData(await request<GameData>(`/api/weapons/${weaponId}/enhancements`, { method: 'POST' }));

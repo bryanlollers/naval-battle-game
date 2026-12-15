@@ -2,12 +2,11 @@
 
 namespace App\Models;
 
-use App\Enums\WeaponRarity;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['design_id', 'rarity', 'enhancement'])]
+#[Fillable(['design_id', 'enhancement'])]
 class OwnedWeapon extends Model
 {
     /** The ship carrying this weapon, if any. */
@@ -19,7 +18,6 @@ class OwnedWeapon extends Model
     protected function casts(): array
     {
         return [
-            'rarity' => WeaponRarity::class,
             'enhancement' => 'integer',
         ];
     }

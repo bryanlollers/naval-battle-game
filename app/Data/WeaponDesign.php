@@ -3,9 +3,9 @@
 namespace App\Data;
 
 use App\Enums\WeaponRarity;
-use App\Enums\WeaponTargeting;
 use InvalidArgumentException;
 
+/** One named weapon sold in the Foundry: a weapon type at a fixed rarity. */
 final readonly class WeaponDesign
 {
     public const MAX_ENHANCEMENT = 10;
@@ -13,58 +13,66 @@ final readonly class WeaponDesign
     /** Base damage of a weapon at 100% damage, common rarity and +0. Provisional balancing value. */
     public const REFERENCE_DAMAGE = 20;
 
+    /** Damage bonus per enhancement level, in percent. */
+    public const ENHANCEMENT_DAMAGE_PERCENT_PER_LEVEL = 5;
+
     /** Each enhancement level costs this percent of the purchase price, times the level being reached. */
     public const ENHANCEMENT_COST_PERCENT_PER_LEVEL = 20;
 
     /**
-     * @param  ?int  $count  Hits for single or random targeting, maximum targets for distinct selection, or null for one hit per enemy.
+     * @param  ?string  $iconOverride  An icon of the design's own; null uses its type's icon.
      */
     public function __construct(
         public string $id,
         public string $name,
-        public int $damagePercentPerHit,
-        public int $baseAccuracy,
-        public WeaponTargeting $targeting,
-        public ?int $count,
-        public int $basePrice,
-    ) {
-        if ($basePrice <= 0) {
-            throw new InvalidArgumentException('Weapon base price must be positive.');
-        }
+        public WeaponType $type,
+        public WeaponRarity $rarity,
+        public ?string $iconOverride = null,
+    ) {}
+
+    public function icon(): string
+    {
+        return $this->iconOverride ?? $this->type->icon();
     }
 
-    /** Gold price to buy this weapon at the given rarity in the Foundry. */
-    public function purchasePrice(WeaponRarity $rarity): int
+    /** Gold price to buy this weapon in the Foundry. */
+    public function purchasePrice(): int
     {
-        return $this->basePrice * $rarity->priceMultiplier();
+        return $this->type->basePrice * $this->rarity->priceMultiplier();
     }
 
     /** Gold cost to raise a weapon of this design from $currentLevel to the next enhancement level, or null at the maximum. */
-    public function enhancementCost(WeaponRarity $rarity, int $currentLevel): ?int
+    public function enhancementCost(int $currentLevel): ?int
     {
-        if ($currentLevel < 0 || $currentLevel > self::MAX_ENHANCEMENT) {
-            throw new InvalidArgumentException('Weapon enhancement level must be between 0 and '.self::MAX_ENHANCEMENT.'.');
-        }
+        self::assertEnhancement($currentLevel);
 
         if ($currentLevel === self::MAX_ENHANCEMENT) {
             return null;
         }
 
-        return intdiv($this->purchasePrice($rarity) * self::ENHANCEMENT_COST_PERCENT_PER_LEVEL * ($currentLevel + 1), 100);
+        return intdiv($this->purchasePrice() * self::ENHANCEMENT_COST_PERCENT_PER_LEVEL * ($currentLevel + 1), 100);
     }
 
-    public function scaledDamagePercent(WeaponRarity $rarity, int $enhancementLevel): float
+    /** Damage percent per hit after the design's rarity multiplier and the enhancement bonus. */
+    public function scaledDamagePercent(int $enhancementLevel): float
     {
-        if ($enhancementLevel < 0 || $enhancementLevel > self::MAX_ENHANCEMENT) {
-            throw new InvalidArgumentException('Weapon enhancement level must be between 0 and '.self::MAX_ENHANCEMENT.'.');
-        }
+        self::assertEnhancement($enhancementLevel);
 
-        return $this->damagePercentPerHit * $rarity->damageMultiplier() * (1 + $enhancementLevel * 0.05);
+        return $this->type->damagePercentPerHit
+            * $this->rarity->damageMultiplier()
+            * (1 + $enhancementLevel * self::ENHANCEMENT_DAMAGE_PERCENT_PER_LEVEL / 100);
     }
 
     /** Base damage per hit: the reference damage scaled by the weapon's damage percentage, rarity and enhancement. */
-    public function baseDamage(WeaponRarity $rarity, int $enhancementLevel): float
+    public function baseDamage(int $enhancementLevel): float
     {
-        return self::REFERENCE_DAMAGE * $this->scaledDamagePercent($rarity, $enhancementLevel) / 100;
+        return self::REFERENCE_DAMAGE * $this->scaledDamagePercent($enhancementLevel) / 100;
+    }
+
+    private static function assertEnhancement(int $level): void
+    {
+        if ($level < 0 || $level > self::MAX_ENHANCEMENT) {
+            throw new InvalidArgumentException('Weapon enhancement level must be between 0 and '.self::MAX_ENHANCEMENT.'.');
+        }
     }
 }

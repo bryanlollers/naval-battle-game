@@ -46,7 +46,7 @@ function ship(id: string, options: Options = {}): Unit {
             hullPoints: options.hp ?? 1000, attack: 20 * damagePercent / 100, defense: options.defense ?? 0, accuracy: options.accuracy ?? 100,
             evasion: options.evasion ?? 0, speed: options.speed ?? 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0,
         },
-        weapon: { designId: options.weapon ?? 'standard-cannon', name: options.weapon ?? 'standard-cannon', damage: 20 * damagePercent / 100, accuracy, targeting, count },
+        weapon: { designId: options.weapon ?? 'standard-cannon', name: options.weapon ?? 'standard-cannon', rarity: 'common', icon: options.weapon ?? 'standard-cannon', enhancement: 0, damage: 20 * damagePercent / 100, accuracy, targeting, count },
     };
 }
 

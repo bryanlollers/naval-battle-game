@@ -1,5 +1,6 @@
 import { request } from '../../shared/request';
 import type { ShipSpriteId } from '../../shared/shipSprites';
+import type { Rarity as RarityId } from '../../shared/weaponData';
 
 export interface ShipStats {
     hullPoints: number;
@@ -25,9 +26,15 @@ export interface ShipDesign {
     baseStats: ShipStats;
 }
 
+/** A named weapon: a weapon type at a fixed rarity. */
 export interface WeaponDesign {
     id: string;
     name: string;
+    typeId: string;
+    rarity: RarityId;
+    /** Icon file name under public/weapons, inherited from the type unless the design has its own. */
+    icon: string;
+    /** The type's damage percent per hit, before the design's rarity multiplier. */
     damagePercent: number;
     accuracy: number;
     targeting: Targeting;
@@ -54,7 +61,7 @@ export interface CaptainSkill {
 }
 
 export interface Rarity {
-    id: string;
+    id: RarityId;
     damageMultiplier: number;
 }
 
@@ -75,6 +82,7 @@ export interface Catalog {
     referenceDamage: number;
     maxPartLevel: number;
     maxEnhancement: number;
+    enhancementDamagePercentPerLevel: number;
 }
 
 export function loadCatalog(signal: AbortSignal): Promise<Catalog> {

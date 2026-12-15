@@ -24,9 +24,9 @@ use App\Data\CaptainSkill;
 use App\Data\ShipDesign;
 use App\Data\ShipUpgrades;
 use App\Data\WeaponDesign;
+use App\Data\WeaponType;
 use App\Enums\ShipPart;
 use App\Enums\ShipType;
-use App\Enums\WeaponRarity;
 use App\Models\Fleet;
 use App\Models\OwnedShip;
 use App\Models\OwnedWeapon;
@@ -126,12 +126,9 @@ class GameController extends Controller
 
     public function buyWeapon(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'designId' => ['required', 'string', 'max:40'],
-            'rarity' => ['required', 'string', Rule::enum(WeaponRarity::class)],
-        ]);
+        $data = $request->validate(['designId' => ['required', 'string', 'max:40']]);
         $player = $request->user()->player;
-        $this->buyWeapon->execute($player, $data['designId'], WeaponRarity::from($data['rarity']));
+        $this->buyWeapon->execute($player, $data['designId']);
 
         return response()->json($this->game($player->refresh()), 201);
     }
@@ -284,24 +281,16 @@ class GameController extends Controller
                 ),
             ],
             'foundry' => [
-                'designs' => array_map(fn (WeaponDesign $design): array => [
-                    'id' => $design->id,
-                    'name' => $design->name,
-                    'baseDamage' => round($design->baseDamage(WeaponRarity::Common, 0), 1),
-                    'accuracy' => $design->baseAccuracy,
-                    'targeting' => $design->targeting->value,
-                    'count' => $design->count,
-                    'prices' => array_combine(
-                        array_map(fn (WeaponRarity $rarity) => $rarity->value, WeaponRarity::cases()),
-                        array_map(fn (WeaponRarity $rarity) => $design->purchasePrice($rarity), WeaponRarity::cases()),
-                    ),
-                ], $this->weaponCatalog->all()),
-                'rarities' => array_map(fn (WeaponRarity $rarity): array => [
-                    'rarity' => $rarity->value,
-                    'damageMultiplier' => $rarity->damageMultiplier(),
-                    'available' => $this->buyWeapon->isRarityAvailable($player, $rarity),
-                    'unlockSea' => $this->worldCatalog->findSea($rarity->unlockSeaId())?->name,
-                ], WeaponRarity::cases()),
+                'types' => array_map(fn (WeaponType $type): array => [
+                    'id' => $type->id,
+                    'name' => $type->name,
+                ], $this->weaponCatalog->types()),
+                // Only designs whose rarity the player's progression has unlocked.
+                'designs' => array_values(array_map(fn (WeaponDesign $design): array => [
+                    ...$this->weaponDesign($design),
+                    'baseDamage' => round($design->baseDamage(0), 1),
+                    'price' => $design->purchasePrice(),
+                ], array_filter($this->weaponCatalog->all(), fn (WeaponDesign $design) => $this->buyWeapon->isAvailable($player, $design)))),
                 'maxEnhancement' => WeaponDesign::MAX_ENHANCEMENT,
             ],
         ];
@@ -315,18 +304,28 @@ class GameController extends Controller
 
         return [
             'id' => $weapon->id,
+            ...$this->weaponDesign($design),
+            'enhancement' => $weapon->enhancement,
+            'baseDamage' => round($design->baseDamage($weapon->enhancement), 1),
+            'enhancementCost' => $design->enhancementCost($weapon->enhancement),
+            'nextBaseDamage' => $weapon->enhancement < WeaponDesign::MAX_ENHANCEMENT
+                ? round($design->baseDamage($weapon->enhancement + 1), 1)
+                : null,
+        ];
+    }
+
+    /** @return array<string, mixed> Identity and combat mechanics shared by Foundry entries and owned weapons. */
+    private function weaponDesign(WeaponDesign $design): array
+    {
+        return [
             'designId' => $design->id,
             'name' => $design->name,
-            'rarity' => $weapon->rarity->value,
-            'enhancement' => $weapon->enhancement,
-            'baseDamage' => round($design->baseDamage($weapon->rarity, $weapon->enhancement), 1),
-            'accuracy' => $design->baseAccuracy,
-            'targeting' => $design->targeting->value,
-            'count' => $design->count,
-            'enhancementCost' => $design->enhancementCost($weapon->rarity, $weapon->enhancement),
-            'nextBaseDamage' => $weapon->enhancement < WeaponDesign::MAX_ENHANCEMENT
-                ? round($design->baseDamage($weapon->rarity, $weapon->enhancement + 1), 1)
-                : null,
+            'typeId' => $design->type->id,
+            'rarity' => $design->rarity->value,
+            'icon' => $design->icon(),
+            'accuracy' => $design->type->baseAccuracy,
+            'targeting' => $design->type->targeting->value,
+            'count' => $design->type->count,
         ];
     }
 }

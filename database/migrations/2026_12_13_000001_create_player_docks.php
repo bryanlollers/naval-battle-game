@@ -26,8 +26,8 @@ return new class extends Migration
         Schema::create('owned_weapons', function (Blueprint $table) {
             $table->id();
             $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            // A WeaponCatalog design id. The design fixes the weapon's type and rarity.
             $table->string('design_id', 40);
-            $table->string('rarity', 16);
             $table->unsignedTinyInteger('enhancement')->default(0);
             $table->timestamps();
         });

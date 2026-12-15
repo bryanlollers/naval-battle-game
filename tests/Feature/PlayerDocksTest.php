@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Data\ShipUpgrades;
 use App\Enums\ShipType;
-use App\Enums\WeaponRarity;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,7 +80,6 @@ class PlayerDocksTest extends TestCase
         $weapon = $player->weapons()->sole();
         $this->assertSame($weapon->id, $ship->owned_weapon_id);
         $this->assertSame('standard-cannon', $weapon->design_id);
-        $this->assertSame(WeaponRarity::Common, $weapon->rarity);
         $this->assertSame(0, $weapon->enhancement);
         $fleet = $player->fleets()->sole();
         $this->assertSame('Fleet 1', $fleet->name);
@@ -95,6 +93,7 @@ class PlayerDocksTest extends TestCase
             ->assertJsonPath('player.level', 1)
             ->assertJsonPath('ships.0.weapon.name', 'Standard Cannon')
             ->assertJsonPath('ships.0.weapon.rarity', 'common')
+            ->assertJsonPath('ships.0.weapon.icon', 'standard-cannon')
             ->assertJsonPath('ships.0.weapon.enhancement', 0)
             ->assertJsonPath('ships.0.weapon.baseDamage', 20)
             ->assertJsonPath('weapons.0.shipId', $ship->id)
@@ -354,6 +353,6 @@ class PlayerDocksTest extends TestCase
 
     private function addWeapon(Player $player, string $designId): int
     {
-        return $player->weapons()->create(['design_id' => $designId, 'rarity' => WeaponRarity::Common])->id;
+        return $player->weapons()->create(['design_id' => $designId])->id;
     }
 }

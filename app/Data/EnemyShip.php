@@ -2,7 +2,6 @@
 
 namespace App\Data;
 
-use App\Enums\WeaponRarity;
 use InvalidArgumentException;
 
 /** One rolled enemy ship for a battle mission. */
@@ -12,8 +11,8 @@ final readonly class EnemyShip
         public string $designId,
         public int $level,
         public ShipUpgrades $upgrades,
+        /** A WeaponCatalog design id; the design fixes the weapon's rarity. */
         public string $weaponDesignId,
-        public WeaponRarity $weaponRarity,
         public int $weaponEnhancement,
     ) {
         if ($weaponEnhancement < 0 || $weaponEnhancement > WeaponDesign::MAX_ENHANCEMENT) {

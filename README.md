@@ -4,6 +4,23 @@ A turn-based naval strategy game about building, outfitting, and commanding a fl
 
 ## In development
 
-Fleet management is taking shape. Players can choose a faction, assemble an active fleet, and manage ships and weapons at the Docks.
+The project is still in development. Official readme will be updated once planned features are implemented.
 
-Upcoming development will connect fleet management to missions and progression. Planned features include mission rewards, earning XP, and unlocking new seas.
+### Current Development Status
+
+| Feature | Status |
+|---|---|
+| Authentication and onboarding | Implemented |
+| Ship construction | Implemented |
+| Ship upgrades | Implemented |
+| Weapon acquisition and enhancement | Implemented |
+| Multiple fleets | Implemented |
+| Skill research | Implemented |
+| Skill loadout presets | Implemented |
+| World exploration | Implemented |
+| Salvage missions | Implemented |
+| Enemy fleet generation | Implemented |
+| Combat simulation | Standalone prototype |
+| Production battle missions | Pending |
+| Experience acquisition | Pending integration |
+| Boss progression | Pending integration |

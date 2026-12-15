@@ -5,7 +5,7 @@ namespace Tests\Unit;
 use App\Actions\SelectEnemyTargets;
 use App\Catalogs\WeaponCatalog;
 use App\Data\TargetCandidate;
-use App\Data\WeaponDesign;
+use App\Data\WeaponType;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
@@ -13,9 +13,9 @@ use Random\Randomizer;
 
 class SelectEnemyTargetsTest extends TestCase
 {
-    private function weapon(string $id): WeaponDesign
+    private function weapon(string $id): WeaponType
     {
-        return (new WeaponCatalog)->find($id);
+        return (new WeaponCatalog)->find($id)->type;
     }
 
     private function action(int $seed = 1): SelectEnemyTargets

@@ -22,6 +22,7 @@ class ExplorationController extends Controller
         private WorldCatalog $world,
         private MissionCatalog $missions,
         private CollectSalvage $collect,
+        private StartSalvage $salvageAction,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -74,14 +75,14 @@ class ExplorationController extends Controller
                         'maxLevel' => $subarea->maxLevel,
                     ], $sea->subareas),
                     'missions' => $unlocked
-                        ? array_map($this->mission(...), $this->missions->availableIn($sea->id, $player->level))
+                        ? array_map(fn (MissionDefinition $mission) => $this->mission($mission, $player), $this->missions->availableIn($sea->id, $player->level))
                         : [],
                 ];
             }, $this->world->seas()),
         ];
     }
 
-    private function mission(MissionDefinition $mission): array
+    private function mission(MissionDefinition $mission, Player $player): array
     {
         $salvage = $mission->type === MissionType::Salvage;
 
@@ -92,6 +93,9 @@ class ExplorationController extends Controller
             'subareaId' => $mission->subareaId,
             'minEnemyLevel' => $salvage ? null : $mission->minEnemyLevel,
             'maxEnemyLevel' => $salvage ? null : $mission->maxEnemyLevel,
+            // Salvage only: the player level needed to start it, and whether the player has it.
+            'minLevel' => $salvage ? $this->salvageAction->minLevel($mission) : null,
+            'levelReached' => ! $salvage || $player->level >= $this->salvageAction->minLevel($mission),
             // Salvage only: each dispatch duration and the gold it pays.
             'durations' => $salvage ? array_map(fn (int $hours): array => [
                 'hours' => $hours,

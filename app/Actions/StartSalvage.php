@@ -42,6 +42,11 @@ final readonly class StartSalvage
 
         DB::transaction(function () use ($player, $fleetId, $mission, $hours): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
+            $minLevel = $this->minLevel($mission);
+
+            if ($lockedPlayer->level < $minLevel) {
+                throw ValidationException::withMessages(['missionId' => "This salvage requires level {$minLevel}."]);
+            }
 
             $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
 
@@ -61,5 +66,13 @@ final readonly class StartSalvage
                 'completes_at' => now()->addHours($hours),
             ]);
         }, 3);
+    }
+
+    /** The player level a salvage needs: the minimum level of its subarea. */
+    public function minLevel(MissionDefinition $mission): int
+    {
+        $subarea = $this->world->findSubarea($mission->subareaId ?? '') ?? throw new LogicException('Unknown mission subarea.');
+
+        return $subarea->minLevel;
     }
 }

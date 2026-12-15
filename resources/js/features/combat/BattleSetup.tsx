@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { Select } from '../../shared/Select';
+import { rarityText } from '../../shared/WeaponName';
 import { Button, ErrorText, Field, FrameLayers, framedBox, woodTexture } from '../../shared/ui';
 import { backgrounds } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
@@ -23,6 +24,8 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 /** "+0" … "+max" options for upgrade and enhancement levels. */
 const levelOptions = (max: number) => Array.from({ length: max + 1 }, (_, level) => level).map((level) => ({ value: String(level), label: `+${level}` }));
 const labelClass = 'grid gap-1 text-xs font-medium text-muted';
+/** A weapon type's name: the name of its common design, which keeps the type's name. */
+const typeName = (catalog: Catalog, typeId: string) => catalog.weapons.find((weapon) => weapon.typeId === typeId && weapon.rarity === 'common')?.name ?? typeId;
 
 export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
     const [draft, setDraft] = useState(config);
@@ -142,18 +145,17 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
             </div>
             <label className={labelClass}>Weapon
                 <Select className={selectClass} value={ship.weaponId} onChange={(value) => set({ weaponId: value })}
-                    options={catalog.weapons.map((weapon) => ({ value: weapon.id, label: weapon.name }))} />
+                    options={catalog.weapons.map((weapon) => ({
+                        value: weapon.id,
+                        label: weapon.name,
+                        labelClassName: rarityText[weapon.rarity],
+                        description: `${capitalize(weapon.rarity)} ${typeName(catalog, weapon.typeId)}`,
+                    }))} />
             </label>
-            <div className="grid grid-cols-2 gap-2">
-                <label className={labelClass}>Rarity
-                    <Select className={selectClass} value={ship.rarity} onChange={(value) => set({ rarity: value })}
-                        options={catalog.rarities.map((rarity) => ({ value: rarity.id, label: capitalize(rarity.id) }))} />
-                </label>
-                <label className={labelClass}>Enhance
-                    <Select className={selectClass} value={String(ship.enhancement)} onChange={(value) => set({ enhancement: Number(value) })}
-                        options={levelOptions(catalog.maxEnhancement)} />
-                </label>
-            </div>
+            <label className={labelClass}>Enhance
+                <Select className={selectClass} value={String(ship.enhancement)} onChange={(value) => set({ enhancement: Number(value) })}
+                    options={levelOptions(catalog.maxEnhancement)} />
+            </label>
         </div>
         <fieldset className="grid grid-cols-5 gap-2">
             <legend className="mb-1 text-xs font-medium text-muted">Part upgrades</legend>

@@ -4,7 +4,6 @@ namespace App\Actions;
 
 use App\Catalogs\ShipCatalog;
 use App\Enums\ShipFaction;
-use App\Enums\WeaponRarity;
 use App\Models\Player;
 use App\Models\SkillLoadout;
 use App\Models\User;
@@ -41,8 +40,7 @@ final readonly class CompleteOnboarding
                     'gold' => 0,
                 ]);
                 $weapon = $player->weapons()->create([
-                    'design_id' => 'standard-cannon',
-                    'rarity' => WeaponRarity::Common,
+                    'design_id' => BuildShip::STARTER_WEAPON,
                     'enhancement' => 0,
                 ]);
                 $ship = $player->ships()->create([

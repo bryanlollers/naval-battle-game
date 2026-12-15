@@ -12,80 +12,107 @@ use PHPUnit\Framework\TestCase;
 
 class WeaponCatalogTest extends TestCase
 {
-    public function test_it_lists_the_ten_weapon_designs_in_catalog_order_and_supports_lookup(): void
+    public function test_it_lists_the_ten_weapon_types_in_catalog_order(): void
     {
-        $catalog = new WeaponCatalog;
         $expected = [
-            ['standard-cannon', 'Standard Cannon', 100, 90, WeaponTargeting::SingleTarget, 1],
-            ['long-gun', 'Long Gun', 90, 100, WeaponTargeting::SingleTarget, 1],
-            ['heavy-cannon', 'Heavy Cannon', 180, 65, WeaponTargeting::SingleTarget, 1],
-            ['twin-cannon', 'Twin Cannon', 65, 85, WeaponTargeting::SingleTarget, 2],
-            ['carronade', 'Carronade', 85, 80, WeaponTargeting::DistinctTargets, 2],
-            ['swivel-gun', 'Swivel Gun', 55, 100, WeaponTargeting::DistinctTargets, 2],
-            ['mortar', 'Mortar', 200, 55, WeaponTargeting::RandomTargets, 1],
-            ['bombard', 'Bombard', 65, 80, WeaponTargeting::AllEnemies, null],
-            ['scatter-cannon', 'Scatter Cannon', 50, 80, WeaponTargeting::RandomTargets, 3],
-            ['volley-cannon', 'Volley Cannon', 90, 60, WeaponTargeting::AllEnemies, null],
+            ['standard-cannon', 'Standard Cannon', 100, 90, WeaponTargeting::SingleTarget, 1, 10_000],
+            ['long-gun', 'Long Gun', 90, 100, WeaponTargeting::SingleTarget, 1, 12_000],
+            ['heavy-cannon', 'Heavy Cannon', 180, 65, WeaponTargeting::SingleTarget, 1, 16_000],
+            ['twin-cannon', 'Twin Cannon', 65, 85, WeaponTargeting::SingleTarget, 2, 15_000],
+            ['carronade', 'Carronade', 85, 80, WeaponTargeting::DistinctTargets, 2, 18_000],
+            ['swivel-gun', 'Swivel Gun', 55, 100, WeaponTargeting::DistinctTargets, 2, 14_000],
+            ['mortar', 'Mortar', 200, 55, WeaponTargeting::RandomTargets, 1, 20_000],
+            ['bombard', 'Bombard', 65, 80, WeaponTargeting::AllEnemies, null, 25_000],
+            ['scatter-cannon', 'Scatter Cannon', 50, 80, WeaponTargeting::RandomTargets, 3, 22_000],
+            ['volley-cannon', 'Volley Cannon', 90, 60, WeaponTargeting::AllEnemies, null, 30_000],
         ];
 
-        $actual = [];
-
-        foreach ($catalog->all() as $weapon) {
-            $actual[] = [
-                $weapon->id,
-                $weapon->name,
-                $weapon->damagePercentPerHit,
-                $weapon->baseAccuracy,
-                $weapon->targeting,
-                $weapon->count,
-            ];
-
-            $this->assertSame($weapon, $catalog->find($weapon->id));
-        }
+        $actual = array_map(fn ($type) => [
+            $type->id, $type->name, $type->damagePercentPerHit, $type->baseAccuracy, $type->targeting, $type->count, $type->basePrice,
+        ], (new WeaponCatalog)->types());
 
         $this->assertSame($expected, $actual);
+    }
+
+    public function test_every_type_has_one_uniquely_named_design_per_rarity(): void
+    {
+        $catalog = new WeaponCatalog;
+        $designs = $catalog->all();
+
+        $this->assertCount(50, $designs);
+        $this->assertCount(50, array_unique(array_map(fn (WeaponDesign $design) => $design->id, $designs)));
+        $this->assertCount(50, array_unique(array_map(fn (WeaponDesign $design) => $design->name, $designs)));
+
+        foreach ($catalog->types() as $type) {
+            foreach (WeaponRarity::cases() as $rarity) {
+                $design = $catalog->design($type, $rarity);
+                $this->assertSame($type, $design->type);
+                $this->assertSame($rarity, $design->rarity);
+                $this->assertSame($design, $catalog->find($design->id));
+                $this->assertMatchesRegularExpression('/^[a-z]+(-[a-z]+)*$/', $design->id);
+            }
+
+            // Common designs keep their type's id and name.
+            $common = $catalog->design($type, WeaponRarity::Common);
+            $this->assertSame([$type->id, $type->name], [$common->id, $common->name]);
+        }
+
         $this->assertNull($catalog->find('unknown-weapon'));
     }
 
-    #[DataProvider('damageCases')]
-    public function test_it_scales_relative_damage_per_hit(WeaponRarity $rarity, int $level, float $expected): void
+    public function test_the_standard_cannon_family(): void
     {
-        $weapon = (new WeaponCatalog)->find('long-gun');
-        $this->assertInstanceOf(WeaponDesign::class, $weapon);
-        $this->assertEqualsWithDelta($expected, $weapon->scaledDamagePercent($rarity, $level), 0.000001);
+        $catalog = new WeaponCatalog;
+        $expected = [
+            ['standard-cannon', 'Standard Cannon', WeaponRarity::Common, 20.0, 10_000],
+            ['reinforced-cannon', 'Reinforced Cannon', WeaponRarity::Uncommon, 23.0, 30_000],
+            ['ironfang', 'Ironfang', WeaponRarity::Rare, 26.0, 80_000],
+            ['dreadfire', 'Dreadfire', WeaponRarity::Epic, 30.0, 200_000],
+            ['sovereigns-wrath', "Sovereign's Wrath", WeaponRarity::Legendary, 35.0, 500_000],
+        ];
+
+        foreach ($expected as [$id, $name, $rarity, $damage, $price]) {
+            $design = $catalog->find($id);
+            $this->assertSame([$name, 'standard-cannon', $rarity, $price], [$design->name, $design->type->id, $design->rarity, $design->purchasePrice()]);
+            $this->assertEqualsWithDelta($damage, $design->baseDamage(0), 0.000001);
+            $this->assertSame('standard-cannon', $design->icon());
+        }
+    }
+
+    #[DataProvider('damageCases')]
+    public function test_rarity_scales_damage_exactly_once(string $id, int $level, float $expected): void
+    {
+        $this->assertEqualsWithDelta($expected, (new WeaponCatalog)->find($id)->scaledDamagePercent($level), 0.000001);
+    }
+
+    public static function damageCases(): array
+    {
+        // The long gun family: 90% damage per hit.
+        return [
+            'common +0' => ['long-gun', 0, 90.0],
+            'uncommon +0' => ['precision-long-gun', 0, 103.5],
+            'rare +0' => ['farshot', 0, 117.0],
+            'epic +0' => ['horizon-piercer', 0, 135.0],
+            'legendary +0' => ['heavens-reach', 0, 157.5],
+            'uncommon +1' => ['precision-long-gun', 1, 108.675],
+            'legendary +10' => ['heavens-reach', 10, 236.25],
+        ];
     }
 
     public function test_base_damage_scales_the_reference_damage(): void
     {
         $catalog = new WeaponCatalog;
-        $this->assertEqualsWithDelta(20.0, $catalog->find('standard-cannon')->baseDamage(WeaponRarity::Common, 0), 0.000001);
-        $this->assertEqualsWithDelta(36.0, $catalog->find('heavy-cannon')->baseDamage(WeaponRarity::Common, 0), 0.000001);
+        $this->assertEqualsWithDelta(36.0, $catalog->find('heavy-cannon')->baseDamage(0), 0.000001);
         // 90% × 1.30 (rare) × 1.5 (+10) × 20
-        $this->assertEqualsWithDelta(35.1, $catalog->find('long-gun')->baseDamage(WeaponRarity::Rare, 10), 0.000001);
-    }
-
-    public static function damageCases(): array
-    {
-        return [
-            'common +0' => [WeaponRarity::Common, 0, 90.0],
-            'uncommon +0' => [WeaponRarity::Uncommon, 0, 103.5],
-            'rare +0' => [WeaponRarity::Rare, 0, 117.0],
-            'epic +0' => [WeaponRarity::Epic, 0, 135.0],
-            'legendary +0' => [WeaponRarity::Legendary, 0, 157.5],
-            'uncommon +1' => [WeaponRarity::Uncommon, 1, 108.675],
-            'legendary +10' => [WeaponRarity::Legendary, 10, 236.25],
-        ];
+        $this->assertEqualsWithDelta(35.1, $catalog->find('farshot')->baseDamage(10), 0.000001);
     }
 
     #[DataProvider('invalidEnhancementLevels')]
     public function test_it_rejects_out_of_range_enhancement_levels(int $level): void
     {
-        $weapon = (new WeaponCatalog)->find('standard-cannon');
-        $this->assertInstanceOf(WeaponDesign::class, $weapon);
-
         $this->expectException(InvalidArgumentException::class);
 
-        $weapon->scaledDamagePercent(WeaponRarity::Common, $level);
+        (new WeaponCatalog)->find('standard-cannon')->scaledDamagePercent($level);
     }
 
     public static function invalidEnhancementLevels(): array
@@ -96,15 +123,14 @@ class WeaponCatalogTest extends TestCase
         ];
     }
 
-    public function test_prices_scale_with_rarity_and_enhancement_level(): void
+    public function test_enhancement_costs_scale_with_the_purchase_price_and_level(): void
     {
-        $cannon = (new WeaponCatalog)->find('standard-cannon');
+        $catalog = new WeaponCatalog;
+        $cannon = $catalog->find('standard-cannon');
 
-        $this->assertSame(10_000, $cannon->purchasePrice(WeaponRarity::Common));
-        $this->assertSame(80_000, $cannon->purchasePrice(WeaponRarity::Rare));
-        $this->assertSame(2_000, $cannon->enhancementCost(WeaponRarity::Common, 0));
-        $this->assertSame(20_000, $cannon->enhancementCost(WeaponRarity::Common, 9));
-        $this->assertSame(16_000, $cannon->enhancementCost(WeaponRarity::Rare, 0));
-        $this->assertNull($cannon->enhancementCost(WeaponRarity::Common, WeaponDesign::MAX_ENHANCEMENT));
+        $this->assertSame(2_000, $cannon->enhancementCost(0));
+        $this->assertSame(20_000, $cannon->enhancementCost(9));
+        $this->assertSame(16_000, $catalog->find('ironfang')->enhancementCost(0));
+        $this->assertNull($cannon->enhancementCost(WeaponDesign::MAX_ENHANCEMENT));
     }
 }

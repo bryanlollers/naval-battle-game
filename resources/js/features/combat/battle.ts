@@ -1,3 +1,4 @@
+import type { Rarity } from '../../shared/weaponData';
 import type { ShipSpriteId } from '../../shared/shipSprites';
 import type { CaptainSkill, Catalog, ShipStats, ShipType, SkillModifier, Targeting } from './catalog';
 import { placement, shipDesign, upgradedStats, weaponDamage, weaponDesign } from './config';
@@ -22,6 +23,9 @@ export interface Unit {
     weapon: {
         designId: string;
         name: string;
+        rarity: Rarity;
+        icon: string;
+        enhancement: number;
         damage: number;
         accuracy: number;
         targeting: Targeting;
@@ -96,6 +100,9 @@ export function buildUnits(catalog: Catalog, config: BattleConfig): Unit[] {
             weapon: {
                 designId: weapon.id,
                 name: weapon.name,
+                rarity: weapon.rarity,
+                icon: weapon.icon,
+                enhancement: ship.enhancement,
                 damage: weaponDamage(catalog, ship),
                 accuracy: weapon.accuracy,
                 targeting: weapon.targeting,

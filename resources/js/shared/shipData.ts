@@ -1,3 +1,5 @@
+import type { Weapon } from './weaponData';
+
 export const stats = [
     ['hullPoints', 'Hull points'], ['attack', 'Attack'], ['defense', 'Defense'],
     ['accuracy', 'Accuracy', '%'], ['evasion', 'Evasion', '%'], ['speed', 'Speed'],
@@ -23,7 +25,7 @@ export interface Ship {
     upgrades: Record<(typeof parts)[number][0], number>;
     /** Gold to raise each part (keyed by API part value) to its next level, or null at the maximum. */
     upgradeCosts: Record<(typeof parts)[number][2], number | null>;
-    weapon: { name: string; rarity: string; enhancement: number };
+    weapon: Pick<Weapon, 'name' | 'rarity' | 'enhancement'>;
     /** ISO time the ship leaves construction. Until then it cannot join the fleet, be upgraded or change weapons. */
     completesAt: string;
 }

@@ -13,8 +13,8 @@ use Random\Randomizer;
 
 /**
  * Rolls one enemy ship for a battle mission: a ship of the player's opposing faction, with a type drawn from the
- * subarea's weights and a level within its range. The level decides the ship's part upgrades and weapon quality;
- * the weapon design is random.
+ * subarea's weights and a level within its range. The weapon type is random; the level decides the ship's part upgrades,
+ * the weapon's rarity (and so its design within the type) and its enhancement.
  */
 final readonly class RollEnemyShip
 {
@@ -33,14 +33,14 @@ final readonly class RollEnemyShip
     {
         $designId = $mission->rollEnemyShipDesignId($playerFaction, $this->randomizer);
         $level = $mission->rollEnemyLevel($this->randomizer);
-        $weapons = $this->weapons->all();
+        $types = $this->weapons->types();
+        $type = $types[$this->randomizer->getInt(0, count($types) - 1)];
 
         return new EnemyShip(
             designId: $designId,
             level: $level,
             upgrades: self::upgradesFor($level),
-            weaponDesignId: $weapons[$this->randomizer->getInt(0, count($weapons) - 1)]->id,
-            weaponRarity: self::rarityFor($level),
+            weaponDesignId: $this->weapons->design($type, self::rarityFor($level))->id,
             weaponEnhancement: self::enhancementFor($level),
         );
     }

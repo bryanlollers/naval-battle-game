@@ -7,6 +7,8 @@ export interface SelectOption {
     description?: string;
     /** Listed but cannot be picked. */
     disabled?: boolean;
+    /** Extra classes for the label text, e.g. a rarity color. */
+    labelClassName?: string;
 }
 
 interface SelectProps {
@@ -120,7 +122,7 @@ export function Select({ value, options, onChange, placeholder = 'Choose…', di
             onKeyDown={onButtonKey}
             {...props}
         >
-            <span className={`truncate ${selected ? '' : 'text-muted'}`}>{selected?.label ?? placeholder}</span>
+            <span className={`truncate ${selected ? selected.labelClassName ?? '' : 'text-muted'}`}>{selected?.label ?? placeholder}</span>
             <svg className={`size-4 shrink-0 text-gold transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 16 16" fill="none"
                 stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 6l4 4 4-4" />
@@ -150,7 +152,7 @@ export function Select({ value, options, onChange, placeholder = 'Choose…', di
                 onClick={(event) => { event.preventDefault(); choose(index); }}
             >
                 <span className="min-w-0">
-                    {option.label}
+                    <span className={option.labelClassName}>{option.label}</span>
                     {option.description && <span className="block text-xs font-normal text-muted">{option.description}</span>}
                 </span>
                 {option.value === value && <span aria-hidden="true">✓</span>}

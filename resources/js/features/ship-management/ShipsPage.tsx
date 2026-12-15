@@ -1,3 +1,4 @@
+import { WeaponName } from '../../shared/WeaponName';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, request } from '../../shared/request';
@@ -78,8 +79,8 @@ function ShipDetails({ ship, onRename }: { ship: Ship; onRename: (name: string) 
         {notice && <NoticeText>{notice}</NoticeText>}
         <h4 className={sectionHeading}>Equipped Weapon</h4>
         <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line bg-deep px-3 py-2">
-            <strong>{ship.weapon.name}</strong>
-            <span className="text-sm capitalize text-gold">{ship.weapon.rarity} +{ship.weapon.enhancement}</span></p>
+            <WeaponName name={ship.weapon.name} rarity={ship.weapon.rarity} enhancement={ship.weapon.enhancement} className="font-bold" />
+            <span className="text-sm capitalize text-muted">{ship.weapon.rarity}</span></p>
         <h4 className={sectionHeading}>Ship Stats</h4>
         <Details columns items={stats.map(([key, label, unit]) => [label, <>{ship.stats[key]}{unit}</>])} />
         <h4 className={sectionHeading}>Part Upgrades</h4>

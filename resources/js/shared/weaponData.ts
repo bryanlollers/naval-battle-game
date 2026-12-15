@@ -1,16 +1,26 @@
 export type Targeting = 'single-target' | 'distinct-targets' | 'random-targets' | 'all-enemies';
 
-export interface Weapon {
-    id: number;
+export const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+export type Rarity = (typeof rarities)[number];
+
+/** A catalog weapon design: a weapon type at a fixed rarity, with the type's mechanics. */
+export interface WeaponDesignInfo {
     designId: string;
     name: string;
-    rarity: string;
-    enhancement: number;
-    /** Type base damage after the rarity multiplier and enhancement bonus. */
-    baseDamage: number;
+    typeId: string;
+    rarity: Rarity;
+    /** Icon file name under public/weapons, inherited from the type unless the design has its own. */
+    icon: string;
     accuracy: number;
     targeting: Targeting;
     count: number | null;
+}
+
+export interface Weapon extends WeaponDesignInfo {
+    id: number;
+    enhancement: number;
+    /** Type base damage after the design's rarity multiplier and the enhancement bonus. */
+    baseDamage: number;
     /** Gold to reach the next enhancement level, or null at the maximum. */
     enhancementCost: number | null;
     /** Base damage after the next enhancement level, or null at the maximum. */
@@ -19,32 +29,16 @@ export interface Weapon {
     shipId: number | null;
 }
 
-export const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
-export type Rarity = (typeof rarities)[number];
-
-export interface FoundryDesign {
-    id: string;
-    name: string;
-    /** Base damage at common rarity and +0. */
+export interface FoundryDesign extends WeaponDesignInfo {
+    /** Base damage at +0. */
     baseDamage: number;
-    accuracy: number;
-    targeting: Targeting;
-    count: number | null;
-    prices: Record<Rarity, number>;
-}
-
-export interface FoundryRarity {
-    rarity: Rarity;
-    damageMultiplier: number;
-    /** Whether progression has opened this rarity for purchase. */
-    available: boolean;
-    /** Name of the sea that unlocks this rarity. */
-    unlockSea: string;
+    price: number;
 }
 
 export interface Foundry {
+    types: { id: string; name: string }[];
+    /** Only the designs whose rarity progression has unlocked. */
     designs: FoundryDesign[];
-    rarities: FoundryRarity[];
     maxEnhancement: number;
 }
 

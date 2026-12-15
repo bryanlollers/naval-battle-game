@@ -18,7 +18,10 @@ class ExampleTest extends TestCase
         $this->get('/combat')->assertOk()->assertViewIs('combat');
         $this->getJson('/combat/catalog')->assertOk()
             ->assertJsonCount(12, 'ships')
-            ->assertJsonCount(10, 'weapons')
+            ->assertJsonCount(50, 'weapons')
+            ->assertJsonPath('weapons.2.id', 'ironfang')
+            ->assertJsonPath('weapons.2.typeId', 'standard-cannon')
+            ->assertJsonPath('weapons.2.rarity', 'rare')
             ->assertJsonCount(5, 'rarities')
             ->assertJsonPath('ships.0.baseStats.hullPoints', 85)
             ->assertJsonPath('parts.1', ['id' => 'armor-plating', 'label' => 'Armor Plating', 'stat' => 'defense', 'bonusPercentPerLevel' => 5])

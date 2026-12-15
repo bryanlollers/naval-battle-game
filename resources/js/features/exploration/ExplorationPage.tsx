@@ -94,7 +94,7 @@ export function ExplorationPage({ now, onGold }: ExplorationPageProps) {
             <FrameLayers frame="panel" className="bg-[url('/textures/parchment.webp')] bg-cover bg-center" />
             <div className="relative">
                 <img
-                    src="/exploration/sea-map.webp"
+                    src="/maps/sea-map.webp"
                     alt="Chart of the five seas: the Trade Wind Sea, the Far Horizon Sea, the Ironwater Sea, the Lantern Sea and the Stormglass Sea"
                     className="block w-full mix-blend-multiply sepia saturate-150 contrast-110"
                 />
@@ -185,8 +185,8 @@ function MissionList({ missions, fleets, now, onSalvage }: MissionActions & { mi
                     <span className="block text-sm text-muted">{missionReward(mission)}</span>
                 </div>
                 {away.map((fleet) => fleet.salvage && <SalvageProgress key={fleet.id} fleetName={fleet.name} salvage={fleet.salvage} now={now} />)}
-                {mission.type === 'salvage' && <Button className="justify-self-start" disabled={!inPort} onClick={() => onSalvage(mission)}>
-                    {inPort ? 'Start Salvage' : 'No Fleet Available'}
+                {mission.type === 'salvage' && <Button className="justify-self-start" disabled={!inPort || !mission.levelReached} onClick={() => onSalvage(mission)}>
+                    {!mission.levelReached ? `Requires Level ${mission.minLevel}` : inPort ? 'Start Salvage' : 'No Fleet Available'}
                 </Button>}
             </li>;
         })}

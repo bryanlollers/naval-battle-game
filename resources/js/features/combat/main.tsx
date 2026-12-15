@@ -5,6 +5,7 @@ import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { WeaponIcon } from '../../shared/WeaponIcon';
+import { WeaponName } from '../../shared/WeaponName';
 import { targetingLabel } from '../../shared/weaponData';
 import { Button, ErrorText, FrameLayers, framedBox, woodTexture } from '../../shared/ui';
 import { chooseBackground } from './backgrounds';
@@ -226,9 +227,9 @@ function Encounter({ catalog }: { catalog: Catalog }) {
                 {active && <section className="pointer-events-auto flex w-[22rem] items-center rounded border border-brass bg-deep/95 px-4 py-3 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-2"
                     aria-labelledby="combat-weapon-heading">
                     <div className="flex w-full items-center gap-3">
-                        <WeaponIcon designId={active.weapon.designId} className="h-24 w-28 shrink-0 max-[510px]:h-16 max-[510px]:w-20" />
+                        <WeaponIcon icon={active.weapon.icon} className="h-24 w-28 shrink-0 max-[510px]:h-16 max-[510px]:w-20" />
                         <div className="min-w-0 flex-1">
-                            <h2 id="combat-weapon-heading" className="font-bold">{active.weapon.name}</h2>
+                            <h2 id="combat-weapon-heading" className="font-bold"><WeaponName name={active.weapon.name} rarity={active.weapon.rarity} enhancement={active.weapon.enhancement} /></h2>
                         <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
                             <dt className="text-muted">Damage</dt><dd className="text-right font-semibold">{Math.round(active.weapon.damage * 10) / 10}</dd>
                             <dt className="text-muted">Accuracy</dt><dd className="text-right font-semibold">{active.weapon.accuracy}%</dd>

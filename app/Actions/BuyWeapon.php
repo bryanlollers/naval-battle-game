@@ -4,52 +4,60 @@ namespace App\Actions;
 
 use App\Catalogs\WeaponCatalog;
 use App\Catalogs\WorldCatalog;
-use App\Enums\WeaponRarity;
+use App\Data\SeaDefinition;
+use App\Data\WeaponDesign;
 use App\Models\OwnedWeapon;
 use App\Models\Player;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
-/** Buys a new weapon from the Foundry into the player's inventory, at +0. */
+/** Buys a weapon design from the Foundry into the player's inventory, at +0. Price and rarity come from the catalog. */
 final readonly class BuyWeapon
 {
     public function __construct(private WeaponCatalog $weapons, private WorldCatalog $world) {}
 
-    /** Whether the player's progression has opened the sea that unlocks this rarity. */
-    public function isRarityAvailable(Player $player, WeaponRarity $rarity): bool
+    /** Whether the player's progression has opened the sea that unlocks this design's rarity. */
+    public function isAvailable(Player $player, WeaponDesign $design): bool
     {
-        $sea = $this->world->findSea($rarity->unlockSeaId())
-            ?? throw new LogicException('Unknown rarity unlock sea.');
-
-        return $player->level >= $sea->entryLevel;
+        return $player->level >= $this->unlockSea($design)->entryLevel;
     }
 
-    public function execute(Player $player, string $designId, WeaponRarity $rarity): OwnedWeapon
+    private function unlockSeaName(WeaponDesign $design): string
+    {
+        return $this->unlockSea($design)->name;
+    }
+
+    public function execute(Player $player, string $designId): OwnedWeapon
     {
         $design = $this->weapons->find($designId)
-            ?? throw ValidationException::withMessages(['designId' => 'Unknown weapon type.']);
+            ?? throw ValidationException::withMessages(['designId' => 'Unknown weapon.']);
 
-        return DB::transaction(function () use ($player, $design, $rarity): OwnedWeapon {
+        return DB::transaction(function () use ($player, $design): OwnedWeapon {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
 
-            if (! $this->isRarityAvailable($lockedPlayer, $rarity)) {
-                throw ValidationException::withMessages(['rarity' => ucfirst($rarity->value).' weapons are not available yet.']);
+            if (! $this->isAvailable($lockedPlayer, $design)) {
+                throw ValidationException::withMessages(['designId' => "{$design->name} unlocks when {$this->unlockSeaName($design)} opens."]);
             }
 
-            $price = $design->purchasePrice($rarity);
+            $price = $design->purchasePrice();
 
             if ($lockedPlayer->gold < $price) {
-                throw ValidationException::withMessages(['designId' => "Not enough gold to buy a {$design->name}."]);
+                throw ValidationException::withMessages(['designId' => "Not enough gold to buy {$design->name}."]);
             }
 
             $lockedPlayer->decrement('gold', $price);
 
             return $lockedPlayer->weapons()->create([
                 'design_id' => $design->id,
-                'rarity' => $rarity,
                 'enhancement' => 0,
             ]);
         }, 3);
+    }
+
+    private function unlockSea(WeaponDesign $design): SeaDefinition
+    {
+        return $this->world->findSea($design->rarity->unlockSeaId())
+            ?? throw new LogicException('Unknown rarity unlock sea.');
     }
 }

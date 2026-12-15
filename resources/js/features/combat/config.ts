@@ -9,8 +9,8 @@ export interface ShipConfig {
     key: string;
     name: string;
     designId: string;
+    /** A weapon design id; the design fixes the weapon's rarity. */
     weaponId: string;
-    rarity: string;
     enhancement: number;
     /** Part upgrade levels keyed by part id (hull, armor-plating, ...). */
     upgrades: Record<string, number>;
@@ -52,12 +52,12 @@ const noUpgrades = { hull: 0, 'armor-plating': 0, rudder: 0, sails: 0, bulkheads
 export const defaultConfig: BattleConfig = {
     background: 'day',
     player: [
-        { key: 'p1', name: 'Sea Wren', designId: 'naval-sloop', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, upgrades: { ...noUpgrades } },
-        { key: 'p2', name: 'Blue Heron', designId: 'naval-brig', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, upgrades: { ...noUpgrades } },
-        { key: 'p3', name: 'Ironhawk', designId: 'naval-frigate', weaponId: 'standard-cannon', rarity: 'common', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p1', name: 'Sea Wren', designId: 'naval-sloop', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p2', name: 'Blue Heron', designId: 'naval-brig', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p3', name: 'Ironhawk', designId: 'naval-frigate', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
     ],
     enemy: [
-        { key: 'e1', name: 'The Red Sovereign', designId: 'pirate-galleon', weaponId: 'standard-cannon', rarity: 'rare', enhancement: 5, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
+        { key: 'e1', name: 'The Red Sovereign', designId: 'pirate-galleon', weaponId: 'ironfang', enhancement: 5, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
     ],
     skills: { player: ['full-broadside', 'rapid-reload', 'defensive-formation'], enemy: [] },
 };
@@ -68,11 +68,26 @@ const storageKey = 'naval-battle:combat-config';
 export function loadConfig(catalog: Catalog): BattleConfig {
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as BattleConfig | null;
-        if (saved && isValid(saved, catalog)) return saved;
+        const config = saved && upgradeLegacyWeapons(saved, catalog);
+        if (config && isValid(config, catalog)) return config;
     } catch {
         // Ignore unreadable storage and fall back to the default.
     }
     return defaultConfig;
+}
+
+/**
+ * Configurations saved before weapons had fixed rarities stored a weapon type id with a separate rarity. Replace each
+ * such pair with the design of that type and rarity; ships already naming a design pass through unchanged.
+ */
+export function upgradeLegacyWeapons(config: BattleConfig, catalog: Catalog): BattleConfig {
+    const upgrade = (fleet: unknown) => (Array.isArray(fleet) ? fleet.map((ship: ShipConfig & { rarity?: unknown }) => {
+        if (!ship || typeof ship !== 'object' || !('rarity' in ship)) return ship;
+        const { rarity, ...rest } = ship;
+        const design = catalog.weapons.find((weapon) => weapon.typeId === ship.weaponId && weapon.rarity === rarity);
+        return { ...rest, weaponId: design?.id ?? ship.weaponId };
+    }) : fleet) as ShipConfig[];
+    return { ...config, player: upgrade(config.player), enemy: upgrade(config.enemy) };
 }
 
 export function saveConfig(config: BattleConfig): void {
@@ -90,7 +105,6 @@ export function isValid(config: BattleConfig, catalog: Catalog): boolean {
         return fleet.every((ship) => typeof ship.name === 'string' && ship.name.trim() !== ''
             && catalog.ships.some(({ id }) => id === ship.designId)
             && catalog.weapons.some(({ id }) => id === ship.weaponId)
-            && catalog.rarities.some(({ id }) => id === ship.rarity)
             && inRange(ship.enhancement, catalog.maxEnhancement)
             && catalog.parts.every(({ id }) => inRange(ship.upgrades?.[id], catalog.maxPartLevel)));
     });
@@ -111,9 +125,10 @@ export function upgradedStats(catalog: Catalog, ship: ShipConfig): ShipStats {
     return stats;
 }
 
-/** Weapon base damage per hit: reference × damage% × rarity × (1 + enhancement × 5%), like WeaponDesign::baseDamage. */
+/** Weapon base damage per hit: reference × type damage% × design rarity × (1 + enhancement × 5%), like WeaponDesign::baseDamage. */
 export function weaponDamage(catalog: Catalog, ship: ShipConfig): number {
     const weapon = weaponDesign(catalog, ship);
-    const rarity = catalog.rarities.find(({ id }) => id === ship.rarity)!;
-    return catalog.referenceDamage * weapon.damagePercent / 100 * rarity.damageMultiplier * (1 + ship.enhancement * 0.05);
+    const rarity = catalog.rarities.find(({ id }) => id === weapon.rarity)!;
+    return catalog.referenceDamage * weapon.damagePercent / 100 * rarity.damageMultiplier
+        * (1 + ship.enhancement * catalog.enhancementDamagePercentPerLevel / 100);
 }

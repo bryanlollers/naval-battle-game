@@ -29,10 +29,14 @@ class CombatCatalogController extends Controller
             'weapons' => array_map(fn (WeaponDesign $weapon): array => [
                 'id' => $weapon->id,
                 'name' => $weapon->name,
-                'damagePercent' => $weapon->damagePercentPerHit,
-                'accuracy' => $weapon->baseAccuracy,
-                'targeting' => $weapon->targeting->value,
-                'count' => $weapon->count,
+                'typeId' => $weapon->type->id,
+                'rarity' => $weapon->rarity->value,
+                'icon' => $weapon->icon(),
+                // The type's damage percent, before the design's rarity multiplier.
+                'damagePercent' => $weapon->type->damagePercentPerHit,
+                'accuracy' => $weapon->type->baseAccuracy,
+                'targeting' => $weapon->type->targeting->value,
+                'count' => $weapon->type->count,
             ], $weapons->all()),
             'rarities' => array_map(fn (WeaponRarity $rarity): array => [
                 'id' => $rarity->value,
@@ -59,6 +63,7 @@ class CombatCatalogController extends Controller
             'referenceDamage' => WeaponDesign::REFERENCE_DAMAGE,
             'maxPartLevel' => ShipUpgrades::MAX_LEVEL,
             'maxEnhancement' => WeaponDesign::MAX_ENHANCEMENT,
+            'enhancementDamagePercentPerLevel' => WeaponDesign::ENHANCEMENT_DAMAGE_PERCENT_PER_LEVEL,
         ]);
     }
 }

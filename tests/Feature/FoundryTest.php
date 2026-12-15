@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Data\WeaponDesign;
-use App\Enums\WeaponRarity;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,53 +12,89 @@ class FoundryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_foundry_sells_only_rarities_unlocked_by_progression(): void
+    public function test_foundry_lists_only_unlocked_designs_with_their_fixed_rarity_and_price(): void
+    {
+        $player = $this->signInPlayer(level: 1, gold: 0);
+
+        $response = $this->getJson('/api/game')->assertOk()
+            ->assertJsonCount(10, 'foundry.types')
+            ->assertJsonCount(10, 'foundry.designs')
+            ->assertJsonPath('foundry.designs.0.designId', 'standard-cannon')
+            ->assertJsonPath('foundry.designs.0.rarity', 'common')
+            ->assertJsonPath('foundry.designs.0.price', 10_000)
+            ->assertJsonPath('foundry.designs.1.designId', 'long-gun');
+        $this->assertSame(['common'], array_values(array_unique(array_column($response->json('foundry.designs'), 'rarity'))));
+
+        $player->update(['level' => 41]);
+        $this->getJson('/api/game')->assertOk()
+            ->assertJsonCount(50, 'foundry.designs')
+            ->assertJsonPath('foundry.designs.2.designId', 'ironfang')
+            ->assertJsonPath('foundry.designs.2.typeId', 'standard-cannon')
+            ->assertJsonPath('foundry.designs.2.rarity', 'rare')
+            ->assertJsonPath('foundry.designs.2.icon', 'standard-cannon')
+            ->assertJsonPath('foundry.designs.2.baseDamage', 26)
+            ->assertJsonPath('foundry.designs.2.accuracy', 90)
+            ->assertJsonPath('foundry.designs.2.price', 80_000)
+            ->assertJsonPath('foundry.designs.4.designId', 'sovereigns-wrath')
+            ->assertJsonPath('foundry.designs.4.price', 500_000);
+    }
+
+    public function test_purchases_name_only_the_design_and_respect_unlocks_and_gold(): void
     {
         $player = $this->signInPlayer(level: 1, gold: 1_000_000);
 
-        $this->getJson('/api/game')->assertOk()
-            ->assertJsonPath('foundry.rarities.0.available', true)
-            ->assertJsonPath('foundry.rarities.1.available', false)
-            ->assertJsonPath('foundry.rarities.4.unlockSea', 'The Far Horizon Sea')
-            ->assertJsonPath('foundry.designs.0.prices.common', 10_000)
-            ->assertJsonPath('foundry.designs.0.prices.legendary', 500_000);
-
-        $this->postJson('/api/weapons', ['designId' => 'mortar', 'rarity' => 'uncommon'])
-            ->assertUnprocessable()->assertJsonValidationErrors('rarity');
-        $this->postJson('/api/weapons', ['designId' => 'no-such-gun', 'rarity' => 'common'])
+        $this->postJson('/api/weapons', ['designId' => 'reinforced-mortar'])
             ->assertUnprocessable()->assertJsonValidationErrors('designId');
+        $this->postJson('/api/weapons', ['designId' => 'no-such-gun'])
+            ->assertUnprocessable()->assertJsonValidationErrors('designId');
+        $this->postJson('/api/weapons', [])->assertUnprocessable()->assertJsonValidationErrors('designId');
 
-        $this->postJson('/api/weapons', ['designId' => 'mortar', 'rarity' => 'common'])->assertCreated()
+        // A client-supplied rarity is ignored: the design fixes it.
+        $this->postJson('/api/weapons', ['designId' => 'mortar', 'rarity' => 'legendary'])->assertCreated()
             ->assertJsonPath('player.gold', 980_000)
             ->assertJsonPath('weapons.0.designId', 'mortar')
+            ->assertJsonPath('weapons.0.rarity', 'common')
             ->assertJsonPath('weapons.0.shipId', null);
 
         $player->update(['level' => 40]);
-        $this->postJson('/api/weapons', ['designId' => 'mortar', 'rarity' => 'legendary'])
-            ->assertUnprocessable()->assertJsonValidationErrors('rarity');
-        $this->postJson('/api/weapons', ['designId' => 'mortar', 'rarity' => 'epic'])->assertCreated();
+        $this->postJson('/api/weapons', ['designId' => 'heavens-ruin'])
+            ->assertUnprocessable()->assertJsonValidationErrors('designId');
+        $this->postJson('/api/weapons', ['designId' => 'thunderfall'])->assertCreated()
+            ->assertJsonPath('weapons.1.name', 'Thunderfall')
+            ->assertJsonPath('weapons.1.rarity', 'epic')
+            ->assertJsonPath('weapons.1.typeId', 'mortar');
 
-        $player->update(['level' => 41, 'gold' => 999_999]);
-        $this->postJson('/api/weapons', ['designId' => 'bombard', 'rarity' => 'legendary'])
+        $player->update(['level' => 41, 'gold' => 1_249_999]);
+        $this->postJson('/api/weapons', ['designId' => 'oceans-wrath'])
             ->assertUnprocessable()->assertJsonValidationErrors('designId');
         $player->update(['gold' => 1_250_000]);
-        $this->postJson('/api/weapons', ['designId' => 'bombard', 'rarity' => 'legendary'])->assertCreated()
-            ->assertJsonPath('player.gold', 0);
+        $this->postJson('/api/weapons', ['designId' => 'oceans-wrath'])->assertCreated()
+            ->assertJsonPath('player.gold', 0)
+            ->assertJsonPath('weapons.2.rarity', 'legendary');
     }
 
     public function test_weapon_upgrades_cost_gold_and_are_scoped_to_the_player(): void
     {
         $player = $this->signInPlayer(level: 1, gold: 3_000);
-        $weapon = $player->weapons()->create(['design_id' => 'standard-cannon', 'rarity' => WeaponRarity::Common]);
+        $weapon = $player->weapons()->create(['design_id' => 'standard-cannon']);
         $other = User::factory()->create()->player()->create([
             'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1, 'gold' => 1_000_000,
         ]);
-        $foreign = $other->weapons()->create(['design_id' => 'standard-cannon', 'rarity' => WeaponRarity::Common]);
+        $foreign = $other->weapons()->create(['design_id' => 'standard-cannon']);
 
         $this->postJson("/api/weapons/{$weapon->id}/enhancements")->assertOk()
             ->assertJsonPath('player.gold', 1_000)
             ->assertJsonPath('weapons.0.enhancement', 1)
             ->assertJsonPath('weapons.0.enhancementCost', 4_000);
+
+        $rare = $player->weapons()->create(['design_id' => 'ironfang']);
+        $player->update(['gold' => 16_000]);
+        $this->postJson("/api/weapons/{$rare->id}/enhancements")->assertOk()
+            ->assertJsonPath('player.gold', 0)
+            ->assertJsonPath('weapons.1.name', 'Ironfang')
+            ->assertJsonPath('weapons.1.rarity', 'rare')
+            ->assertJsonPath('weapons.1.enhancement', 1);
+        $player->update(['gold' => 3_000]);
         $this->postJson("/api/weapons/{$weapon->id}/enhancements")
             ->assertUnprocessable()->assertJsonValidationErrors('weapon');
 

@@ -20,7 +20,7 @@ final readonly class EnhanceWeapon
             $weapon = $lockedPlayer->weapons()->findOrFail($weaponId);
             $design = $this->weapons->find($weapon->design_id)
                 ?? throw new LogicException('Unknown owned weapon design.');
-            $cost = $design->enhancementCost($weapon->rarity, $weapon->enhancement);
+            $cost = $design->enhancementCost($weapon->enhancement);
 
             if ($cost === null) {
                 throw ValidationException::withMessages(['weapon' => "{$design->name} is already at the maximum enhancement."]);

@@ -3,8 +3,10 @@ import { errorMessage } from '../../shared/request';
 import type { Ship } from '../../shared/shipData';
 import { Button, Details, ErrorText, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
-import { targetingLabel } from '../../shared/weaponData';
-import type { Foundry, FoundryDesign, Rarity, Weapon } from '../../shared/weaponData';
+import { rarities, targetingLabel } from '../../shared/weaponData';
+import { WeaponName, rarityText } from '../../shared/WeaponName';
+import { Select } from '../../shared/Select';
+import type { Foundry, FoundryDesign, Weapon } from '../../shared/weaponData';
 
 interface FoundryPageProps {
     foundry: Foundry;
@@ -12,7 +14,7 @@ interface FoundryPageProps {
     /** Ships that have finished construction; weapons on other ships cannot be upgraded here. */
     ships: Ship[];
     gold: number;
-    onBuy: (designId: string, rarity: string) => Promise<void>;
+    onBuy: (designId: string) => Promise<void>;
     onEnhance: (weaponId: number) => Promise<void>;
 }
 
@@ -39,18 +41,26 @@ export function FoundryPage({ foundry, weapons, ships, gold, onBuy, onEnhance }:
     </Panel>;
 }
 
-function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBuy: (designId: string, rarity: string) => Promise<void> }) {
+const allFilter = 'all';
+
+function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBuy: (designId: string) => Promise<void> }) {
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    const [rarity, setRarity] = useState<Rarity>('common');
+    const [typeFilter, setTypeFilter] = useState(allFilter);
+    const [rarityFilter, setRarityFilter] = useState(allFilter);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
-    const selected = foundry.designs.find((design) => design.id === selectedId) ?? foundry.designs[0];
-    const selectedRarity = foundry.rarities.find((entry) => entry.rarity === rarity);
+    // The server sends only unlocked designs. Filters only choose among them; every design keeps its own rarity and price.
+    const availableRarities = rarities.filter((rarity) => foundry.designs.some((design) => design.rarity === rarity));
+    const shown = foundry.designs.filter((design) => (typeFilter === allFilter || design.typeId === typeFilter)
+        && (rarityFilter === allFilter || design.rarity === rarityFilter));
+    const selected = shown.find((design) => design.designId === selectedId) ?? shown[0];
 
-    if (!selected || !selectedRarity) return <p className="text-muted">No weapons available.</p>;
-
-    const price = selected.prices[rarity];
+    function select(designId: string | null) {
+        setSelectedId(designId);
+        setNotice('');
+        setError('');
+    }
 
     async function buy(design: FoundryDesign) {
         setPending(true);
@@ -58,8 +68,8 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
         setNotice('');
 
         try {
-            await onBuy(design.id, rarity);
-            setNotice(`Bought a ${rarity} ${design.name}. It is waiting in your weapon inventory.`);
+            await onBuy(design.designId);
+            setNotice(`Bought ${design.name}. It is waiting in your weapon inventory.`);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -67,55 +77,58 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
         }
     }
 
-    return <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <ul className="grid content-start gap-2" aria-label="Weapon types">
-            {foundry.designs.map((design) => <li key={design.id}>
-                <button type="button" aria-pressed={selected.id === design.id} className={listButton}
-                    onClick={() => { setSelectedId(design.id); setNotice(''); setError(''); }}>
-                    <WeaponIcon designId={design.id} className="h-10 w-12 shrink-0" />
-                    <span className="grid min-w-0 gap-0.5">
-                        <strong>{design.name}</strong>
-                        <span className="text-xs text-muted">{targetingLabel(design)}</span>
-                        <span className="text-xs text-gold">{design.prices[rarity].toLocaleString()} gold</span>
-                    </span>
-                </button>
-            </li>)}
-        </ul>
-        <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
-            <div className="grid justify-items-center gap-2">
-                <WeaponIcon designId={selected.id} className="h-40 w-52" />
-                <h3 className="text-xl font-bold">{selected.name}</h3>
-            </div>
-            <h4 className={sectionHeading} id="foundry-rarity-heading">Rarity</h4>
-            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="foundry-rarity-heading">
-                {foundry.rarities.map((entry) => <Button key={entry.rarity} aria-pressed={rarity === entry.rarity} disabled={!entry.available}
-                    title={entry.available ? undefined : `Unlocks when ${entry.unlockSea} opens`} className="capitalize"
-                    onClick={() => { setRarity(entry.rarity); setNotice(''); setError(''); }}>
-                    {entry.rarity}
-                    {!entry.available && <span className="sr-only"> (unlocks when {entry.unlockSea} opens)</span>}
-                </Button>)}
-            </div>
-            <ul className="grid gap-1 text-xs text-muted" aria-label="Rarity unlocks">
-                {foundry.rarities.filter((entry) => !entry.available).map((entry) => <li key={entry.rarity}>
-                    <span className="capitalize">{entry.rarity}</span> weapons unlock when {entry.unlockSea} opens.
+    return <div className="grid gap-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:w-[32rem]">
+            <label className="grid gap-1 text-sm text-muted">Weapon type
+                <Select value={typeFilter} onChange={(value) => { setTypeFilter(value); select(null); }}
+                    options={[{ value: allFilter, label: 'All types' }, ...foundry.types.map((type) => ({ value: type.id, label: type.name }))]} />
+            </label>
+            <label className="grid gap-1 text-sm text-muted">Rarity
+                <Select value={rarityFilter} onChange={(value) => { setRarityFilter(value); select(null); }}
+                    options={[{ value: allFilter, label: 'All rarities' },
+                        ...availableRarities.map((rarity) => ({ value: rarity, label: capitalize(rarity), labelClassName: rarityText[rarity] }))]} />
+            </label>
+        </div>
+        {!selected ? <p className="text-muted">No weapons match these filters.</p> : <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <ul className="relative grid max-h-[36rem] content-start gap-2 overflow-y-auto pr-1" aria-label="Weapons for sale">
+                {shown.map((design) => <li key={design.designId}>
+                    <button type="button" aria-pressed={selected.designId === design.designId} className={listButton}
+                        onClick={() => select(design.designId)}>
+                        <WeaponIcon icon={design.icon} className="h-10 w-12 shrink-0" />
+                        <span className="grid min-w-0 gap-0.5">
+                            <WeaponName name={design.name} rarity={design.rarity} className="font-bold" />
+                            <span className="text-xs text-muted"><span className="capitalize">{design.rarity}</span> · {typeName(foundry, design)}</span>
+                            <span className="text-xs text-gold">{design.price.toLocaleString()} gold</span>
+                        </span>
+                    </button>
                 </li>)}
             </ul>
-            <h4 className={sectionHeading}>Stats</h4>
-            <Details columns items={[
-                ['Base damage', Math.round(selected.baseDamage * selectedRarity.damageMultiplier * 10) / 10],
-                ['Accuracy', `${selected.accuracy}%`],
-                ['Targeting', targetingLabel(selected)],
-            ]} />
-            <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" disabled={pending || !selectedRarity.available || gold < price} onClick={() => buy(selected)}>
-                    {pending ? 'Buying…' : `Buy for ${price.toLocaleString()} Gold`}
-                </Button>
-                {error && <ErrorText>{error}</ErrorText>}
-                {notice && <NoticeText>{notice}</NoticeText>}
+            <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+                <div className="grid justify-items-center gap-2 text-center">
+                    <WeaponIcon icon={selected.icon} className="h-40 w-52" />
+                    <h3 className="text-xl font-bold"><WeaponName name={selected.name} rarity={selected.rarity} /></h3>
+                    <p className="text-sm text-muted"><span className="capitalize">{selected.rarity}</span> {typeName(foundry, selected)}</p>
+                </div>
+                <h4 className={sectionHeading}>Stats</h4>
+                <Details columns items={[
+                    ['Base damage', selected.baseDamage],
+                    ['Accuracy', `${selected.accuracy}%`],
+                    ['Targeting', targetingLabel(selected)],
+                ]} />
+                <div className="flex flex-wrap items-center gap-3">
+                    <Button variant="primary" disabled={pending || gold < selected.price} onClick={() => buy(selected)}>
+                        {pending ? 'Buying…' : `Buy for ${selected.price.toLocaleString()} Gold`}
+                    </Button>
+                    {error && <ErrorText>{error}</ErrorText>}
+                    {notice && <NoticeText>{notice}</NoticeText>}
+                </div>
             </div>
-        </div>
+        </div>}
     </div>;
 }
+
+const typeName = (foundry: Foundry, design: FoundryDesign) => foundry.types.find((type) => type.id === design.typeId)?.name ?? design.typeId;
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 interface UpgradeTabProps {
     foundry: Foundry;
@@ -158,10 +171,10 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
             {usable.map((weapon) => <li key={weapon.id}>
                 <button type="button" aria-pressed={selected.id === weapon.id} className={listButton}
                     onClick={() => { setSelectedId(weapon.id); setNotice(''); setError(''); }}>
-                    <WeaponIcon designId={weapon.designId} className="h-10 w-12 shrink-0" />
+                    <WeaponIcon icon={weapon.icon} className="h-10 w-12 shrink-0" />
                     <span className="grid min-w-0 gap-0.5">
-                        <strong>{weapon.name}</strong>
-                        <span className="text-xs capitalize text-gold">{weapon.rarity} +{weapon.enhancement}</span>
+                        <WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={weapon.enhancement} className="font-bold" />
+                        <span className="text-xs capitalize text-muted">{weapon.rarity}</span>
                         <span className="text-xs text-muted wrap-anywhere">
                             {ships.find((ship) => ship.id === weapon.shipId)?.name ?? 'In inventory'}
                         </span>
@@ -171,11 +184,11 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
         </ul>
         <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="flex min-w-0 items-center gap-4">
-            <WeaponIcon designId={selected.designId} className="h-20 w-24 shrink-0" />
+            <WeaponIcon icon={selected.icon} className="h-20 w-24 shrink-0" />
             <div className="min-w-0">
                 <p className="text-sm capitalize text-muted">{selected.rarity} · {carrier ? <span className="normal-case">on {carrier.name}</span> : 'in inventory'}</p>
-                <h3 className="text-xl font-bold">{selected.name} <span className="text-gold">+{selected.enhancement}</span>
-                    <span className="text-sm font-normal text-muted"> / {foundry.maxEnhancement}</span></h3>
+                <h3 className="text-xl font-bold"><WeaponName name={selected.name} rarity={selected.rarity} enhancement={selected.enhancement} /></h3>
+                <p className="text-sm text-muted">Enhancement +{selected.enhancement} / {foundry.maxEnhancement}</p>
             </div>
             </div>
             <Details columns items={[

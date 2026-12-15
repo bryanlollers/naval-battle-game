@@ -58,6 +58,18 @@ class ExplorationTest extends TestCase
         $this->postJson('/api/fleets')->assertCreated();
         $spare = $player->fleets()->where('name', 'Fleet 2')->sole()->id;
 
+        // Longwake Reach covers levels 6–10.
+        $this->getJson('/api/exploration')->assertOk()
+            ->assertJsonPath('seas.0.missions.0.minLevel', 1)
+            ->assertJsonPath('seas.0.missions.0.levelReached', true)
+            ->assertJsonPath('seas.0.missions.2.id', 'longwake-reach-salvage')
+            ->assertJsonPath('seas.0.missions.2.minLevel', 6)
+            ->assertJsonPath('seas.0.missions.2.levelReached', false);
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'longwake-reach-salvage', 'hours' => 2])
+            ->assertUnprocessable()->assertJsonValidationErrors('missionId');
+        $this->assertFalse($player->fleets()->whereHas('salvageDispatch')->exists());
+        $player->update(['level' => 6]);
+
         $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'longwake-reach-salvage', 'hours' => 2])->assertCreated()
             ->assertJsonPath('fleets.0.salvage.missionId', 'longwake-reach-salvage')
             ->assertJsonPath('fleets.0.salvage.hours', 2)

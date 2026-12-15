@@ -47,6 +47,13 @@
     --color-danger: #f08a7c;
     --color-success: #7cc4a4;
 
+    /* Weapon rarities, used for weapon names (see shared/WeaponName.tsx) */
+    --color-rarity-common: #9ca3af;
+    --color-rarity-uncommon: #22c55e;
+    --color-rarity-rare: #3b82f6;
+    --color-rarity-epic: #a855f7;
+    --color-rarity-legendary: #f59e0b;
+
     /* Damage numbers pop in, hold while readable, then fade out. */
     --animate-hit: hit 1.6s ease-out both;
     --animate-hit-fade: hit-fade 1.6s linear both;

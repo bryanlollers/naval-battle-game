@@ -4,7 +4,6 @@ namespace App\Actions;
 
 use App\Catalogs\ShipCatalog;
 use App\Enums\ShipType;
-use App\Enums\WeaponRarity;
 use App\Models\OwnedShip;
 use App\Models\Player;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +12,7 @@ use LogicException;
 
 /**
  * Orders a new ship of the player's faction for its type's gold cost. It is under construction for its type's build hours.
- * Ships of different types can be built at once, but only one of each type at a time. Every ship is armed, so it is launched with a common standard cannon.
+ * Ships of different types can be built at once, but only one of each type at a time. Every ship is armed, so it is launched with a common Standard Cannon.
  */
 final readonly class BuildShip
 {
@@ -40,7 +39,6 @@ final readonly class BuildShip
 
             $weapon = $lockedPlayer->weapons()->create([
                 'design_id' => self::STARTER_WEAPON,
-                'rarity' => WeaponRarity::Common,
                 'enhancement' => 0,
             ]);
 

@@ -17,6 +17,10 @@ export interface Mission {
     /** Battle and boss only. */
     minEnemyLevel: number | null;
     maxEnemyLevel: number | null;
+    /** Salvage only: the player level needed to start it. */
+    minLevel: number | null;
+    /** Whether the player's level allows starting this mission. */
+    levelReached: boolean;
     /** Salvage only: each dispatch duration and the gold it pays; empty for other missions. */
     durations: SalvageDuration[];
 }

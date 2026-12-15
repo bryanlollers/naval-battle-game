@@ -1,3 +1,4 @@
+import { WeaponName } from '../../shared/WeaponName';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../shared/request';
@@ -62,10 +63,10 @@ function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponS
 
     return <section className={`grid gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} aria-labelledby={headingId}>
         <div className="flex items-center gap-3">
-            <WeaponIcon designId={weapon.designId} className="h-16 w-20 shrink-0" />
+            <WeaponIcon icon={weapon.icon} className="h-16 w-20 shrink-0" />
             <div className="grid gap-0.5">
-                <h3 id={headingId} className="text-lg font-bold">{weapon.name}</h3>
-                <span className="text-sm capitalize text-gold">{weapon.rarity} +{weapon.enhancement}</span>
+                <h3 id={headingId} className="text-lg font-bold"><WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={weapon.enhancement} /></h3>
+                <span className="text-sm capitalize text-muted">{weapon.rarity}</span>
             </div>
         </div>
         <Details columns items={[

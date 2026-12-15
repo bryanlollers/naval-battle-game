@@ -3,7 +3,7 @@
 namespace App\Actions;
 
 use App\Data\TargetCandidate;
-use App\Data\WeaponDesign;
+use App\Data\WeaponType;
 use App\Enums\WeaponTargeting;
 use InvalidArgumentException;
 use Random\Randomizer;
@@ -31,7 +31,7 @@ class SelectEnemyTargets
      * @param  list<TargetCandidate>  $candidates  The surviving player ships.
      * @return list<string> The id of the target of each hit, in order.
      */
-    public function execute(WeaponDesign $weapon, array $candidates): array
+    public function execute(WeaponType $weapon, array $candidates): array
     {
         if ($candidates === []) {
             throw new InvalidArgumentException('Enemy targeting needs at least one surviving target.');

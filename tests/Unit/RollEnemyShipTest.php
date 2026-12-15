@@ -72,8 +72,7 @@ class RollEnemyShipTest extends TestCase
             $this->assertSame(ShipFaction::Pirate, $ships->find($enemy->designId)->faction);
             $this->assertGreaterThanOrEqual(21, $enemy->level);
             $this->assertLessThanOrEqual(25, $enemy->level);
-            $this->assertNotNull($weapons->find($enemy->weaponDesignId));
-            $this->assertSame(WeaponRarity::Rare, $enemy->weaponRarity);
+            $this->assertSame(WeaponRarity::Rare, $weapons->find($enemy->weaponDesignId)?->rarity);
             $this->assertSame($enemy->level - 21, $enemy->weaponEnhancement);
             $this->assertSame(intdiv($enemy->level, 5), $enemy->upgrades->hull);
         }
