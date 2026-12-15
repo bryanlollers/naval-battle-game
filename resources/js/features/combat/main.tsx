@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Anchor, Hourglass, LocateFixed, Shield, BookOpen, Swords, X } from 'lucide-react';
+import { Anchor, Hourglass, LocateFixed, Shield, BookOpen, Swords } from 'lucide-react';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { SkillIcon } from '../../shared/SkillIcon';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { WeaponName } from '../../shared/WeaponName';
 import { targetingLabel } from '../../shared/weaponData';
@@ -13,6 +12,9 @@ import { activateSkill, activeUnit, attack, buildLoadouts, buildUnits, canWait, 
 import type { Battle, Unit } from './battle';
 import { BattleScene } from './BattleScene';
 import { BattleSetup } from './BattleSetup';
+import { SkillPopup } from './SkillPopup';
+import { playAttack, playSkill } from './sounds';
+import type { Shot } from './sounds';
 import { loadCatalog } from './catalog';
 import type { CaptainSkill, Catalog } from './catalog';
 import { loadConfig, saveConfig } from './config';
@@ -86,6 +88,26 @@ function Encounter({ catalog }: { catalog: Catalog }) {
         }), 1600);
         return () => window.clearTimeout(timer);
     }, [enemyTurn, configuring, battle]);
+
+    // Sound each attack: every attack (even a full miss) records its shots; a Rapid Reload follow-up volley's shots carry the skill.
+    useEffect(() => {
+        if (battle.hits.length === 0) return;
+        // The last landed shot on a ship now at 0 hull is the one that sank it.
+        const sinking = new Set(Object.keys(battle.hp).filter((id) => battle.hp[id] <= 0)
+            .map((id) => [...battle.hits].reverse().find((hit) => hit.target === id && !hit.missed)).filter((hit) => hit !== undefined));
+        const volleys = [battle.hits.filter((hit) => !hit.skill), battle.hits.filter((hit) => hit.skill)]
+            .filter((shots) => shots.length > 0)
+            .map((shots) => shots.map((hit): Shot => hit.missed ? 'miss' : sinking.has(hit) ? 'destroyed' : 'hit'));
+        playAttack(volleys);
+    }, [battle.hits]);
+
+    // Sound each skill activation, by either side: the count of used skills only rises when one activates (a restart resets it).
+    const skillsUsed = battle.usedSkills.player.length + battle.usedSkills.enemy.length;
+    const previousSkillsUsed = useRef(skillsUsed);
+    useEffect(() => {
+        if (skillsUsed > previousSkillsUsed.current) playSkill();
+        previousSkillsUsed.current = skillsUsed;
+    }, [skillsUsed]);
 
     function restart(next: BattleConfig = config) {
         setBattle(newBattle(catalog, next));
@@ -239,7 +261,8 @@ function Encounter({ catalog }: { catalog: Catalog }) {
                     </div>
                 </section>}
                 </div>
-                {skillsOpen && playerTurn && <SkillPopup battle={battle} unit={active} onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
+                {skillsOpen && playerTurn && <SkillPopup skills={loadout.map((skill) => ({ skill, blocker: skillBlocker(battle, active, skill) }))}
+                    onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
                 {battle.outcome && (
                     <div className="absolute inset-0 grid content-center justify-items-center gap-2.5 bg-ink/80">
                         <p>{battle.outcome === 'Victory' ? 'Passage secured' : 'Your fleet has fallen'}</p>
@@ -263,50 +286,6 @@ function Encounter({ catalog }: { catalog: Catalog }) {
         </div>
         </div>
     </>;
-}
-
-interface SkillPopupProps {
-    battle: Battle;
-    unit: Unit;
-    onChoose: (skill: CaptainSkill) => void;
-    onClose: () => void;
-}
-
-/** The side's loadout. Consumed and ineligible skills stay listed, disabled, with the reason. Picking a skill only selects it; Confirm activates it. */
-function SkillPopup({ battle, unit, onChoose, onClose }: SkillPopupProps) {
-    const first = useRef<HTMLButtonElement>(null);
-    const [picked, setPicked] = useState<CaptainSkill | null>(null);
-    useEffect(() => first.current?.focus(), []);
-
-    return <div role="dialog" aria-labelledby="skill-popup-heading" data-scroll-lock
-        className="absolute top-1/2 left-1/2 z-10 grid max-h-[calc(100%-1rem)] w-[26rem] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 gap-2 overflow-y-auto rounded border border-brass bg-deep/95 p-3">
-        <div className="flex items-center justify-between gap-2">
-            <h2 id="skill-popup-heading" className="text-lg font-bold">Skills</h2>
-            <button type="button" className="grid size-8 place-items-center rounded text-muted hover:text-text" aria-label="Close skills" onClick={onClose}>
-                <X className="size-5" aria-hidden="true" />
-            </button>
-        </div>
-        <ul className="grid gap-1.5">
-            {battle.loadouts[unit.side].map((skill, index) => {
-                const blocker = skillBlocker(battle, unit, skill);
-                return <li key={skill.id}>
-                    <button ref={index === 0 ? first : undefined} type="button" disabled={blocker !== null} aria-pressed={picked?.id === skill.id}
-                        onClick={() => setPicked(picked?.id === skill.id ? null : skill)}
-                        className="flex w-full items-start gap-3 rounded border border-line bg-raised px-3 py-2 text-left enabled:hover:border-gold disabled:opacity-50 aria-pressed:border-gold aria-pressed:bg-gold/15">
-                        <SkillIcon skillId={skill.id} className="size-12 shrink-0" />
-                        <span className="grid gap-0.5">
-                            <strong className="text-sm">{skill.name}</strong>
-                            <span className="text-xs text-muted">{skill.description}</span>
-                            {blocker && <span className="text-xs font-semibold text-enemy">{blocker}</span>}
-                        </span>
-                    </button>
-                </li>;
-            })}
-        </ul>
-        <Button variant="confirm" disabled={picked === null} onClick={() => picked && onChoose(picked)}>
-            Confirm
-        </Button>
-    </div>;
 }
 
 createRoot(document.getElementById('app')!).render(<CombatPage />);

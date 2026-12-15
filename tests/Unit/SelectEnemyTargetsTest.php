@@ -46,9 +46,9 @@ class SelectEnemyTargetsTest extends TestCase
 
     public function test_single_target_weapons_hit_one_ship_for_every_hit(): void
     {
-        $this->assertCount(1, $this->action()->execute($this->weapon('standard-cannon'), $this->fleet()));
+        $this->assertCount(1, $this->action()->execute($this->weapon('standard-cannon')->targeting, $this->weapon('standard-cannon')->count, $this->fleet()));
 
-        $hits = $this->action()->execute($this->weapon('twin-cannon'), $this->fleet());
+        $hits = $this->action()->execute($this->weapon('twin-cannon')->targeting, $this->weapon('twin-cannon')->count, $this->fleet());
         $this->assertCount(2, $hits);
         $this->assertSame($hits[0], $hits[1]);
     }
@@ -56,7 +56,7 @@ class SelectEnemyTargetsTest extends TestCase
     public function test_distinct_target_weapons_pick_different_ships(): void
     {
         for ($seed = 1; $seed <= 50; $seed++) {
-            $hits = $this->action($seed)->execute($this->weapon('carronade'), $this->fleet());
+            $hits = $this->action($seed)->execute($this->weapon('carronade')->targeting, $this->weapon('carronade')->count, $this->fleet());
 
             $this->assertCount(2, $hits);
             $this->assertNotSame($hits[0], $hits[1]);
@@ -65,22 +65,22 @@ class SelectEnemyTargetsTest extends TestCase
 
     public function test_distinct_target_weapons_lose_coverage_as_ships_sink(): void
     {
-        $hits = $this->action()->execute($this->weapon('swivel-gun'), [new TargetCandidate('last', 10, 85, 40)]);
+        $hits = $this->action()->execute($this->weapon('swivel-gun')->targeting, $this->weapon('swivel-gun')->count, [new TargetCandidate('last', 10, 85, 40)]);
 
         $this->assertSame(['last'], $hits);
     }
 
     public function test_random_weapons_may_repeat_targets(): void
     {
-        $hits = $this->action()->execute($this->weapon('scatter-cannon'), [new TargetCandidate('last', 10, 85, 40)]);
+        $hits = $this->action()->execute($this->weapon('scatter-cannon')->targeting, $this->weapon('scatter-cannon')->count, [new TargetCandidate('last', 10, 85, 40)]);
 
         $this->assertSame(['last', 'last', 'last'], $hits);
-        $this->assertCount(1, $this->action()->execute($this->weapon('mortar'), $this->fleet()));
+        $this->assertCount(1, $this->action()->execute($this->weapon('mortar')->targeting, $this->weapon('mortar')->count, $this->fleet()));
     }
 
     public function test_all_enemy_weapons_hit_every_surviving_ship_once(): void
     {
-        $this->assertSame(['sloop', 'frigate', 'galleon'], $this->action()->execute($this->weapon('bombard'), $this->fleet()));
+        $this->assertSame(['sloop', 'frigate', 'galleon'], $this->action()->execute($this->weapon('bombard')->targeting, $this->weapon('bombard')->count, $this->fleet()));
     }
 
     public function test_weighted_targeting_prefers_vulnerable_ships(): void
@@ -93,7 +93,7 @@ class SelectEnemyTargetsTest extends TestCase
         $tally = ['healthy-evasive' => 0, 'damaged-exposed' => 0];
 
         for ($i = 0; $i < 2_000; $i++) {
-            $tally[$action->execute($this->weapon('standard-cannon'), $candidates)[0]]++;
+            $tally[$action->execute($this->weapon('standard-cannon')->targeting, $this->weapon('standard-cannon')->count, $candidates)[0]]++;
         }
 
         // Weights are 1.0 and 3.8, so the exposed ship should be chosen about 79% of the time.
@@ -105,7 +105,7 @@ class SelectEnemyTargetsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->action()->execute($this->weapon('standard-cannon'), []);
+        $this->action()->execute($this->weapon('standard-cannon')->targeting, $this->weapon('standard-cannon')->count, []);
     }
 
     public function test_candidates_must_be_afloat(): void

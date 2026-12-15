@@ -69,6 +69,8 @@ interface Props {
     selecting: boolean;
     selected: string[];
     onSelect: (id: string) => void;
+    /** Ships to mark as targeted; when omitted, the targets planned for the active ship. */
+    aimed?: string[];
 }
 
 /** Matches the hit animation duration in app.css. */
@@ -78,14 +80,14 @@ const hitStaggerMs = 120;
 const hitFlashMs = 450;
 
 /** Mount with a new key whenever the fleets change: the scene is built once from battle.units. */
-export function BattleScene({ battle, background, selecting, selected, onSelect }: Props) {
+export function BattleScene({ battle, background, selecting, selected, onSelect, aimed }: Props) {
     const mount = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-    const render = useRef<(battle: Battle, selected: string[], selecting: boolean, flashing: boolean) => void>(null);
+    const render = useRef<(battle: Battle, selected: string[], selecting: boolean, flashing: boolean, aimed: string[] | undefined) => void>(null);
     // Ships damaged by the latest attack flash red until this matches battle.hits.
     const [flashedHits, setFlashedHits] = useState<Battle['hits'] | null>(null);
     const flashing = flashedHits !== battle.hits && battle.hits.length > 0;
-    const latest = useRef({ battle, selected, selecting, flashing });
+    const latest = useRef({ battle, selected, selecting, flashing, aimed });
     const [fleetLayout] = useState(() => battle.units.map(layout));
     const oceanUrl = backgroundUrl(background);
     // Damage numbers are removed once their fade ends, so they never linger even if the CSS animation does not run.
@@ -99,9 +101,9 @@ export function BattleScene({ battle, background, selecting, selected, onSelect 
     }, [battle.hits]);
 
     useEffect(() => {
-        latest.current = { battle, selected, selecting, flashing };
-        render.current?.(battle, selected, selecting, flashing);
-    }, [battle, selected, selecting, flashing]);
+        latest.current = { battle, selected, selecting, flashing, aimed };
+        render.current?.(battle, selected, selecting, flashing, aimed);
+    }, [battle, selected, selecting, flashing, aimed]);
 
     useEffect(() => {
         if (battle.hits.length === 0) return;
@@ -161,10 +163,10 @@ export function BattleScene({ battle, background, selecting, selected, onSelect 
                 return { unit, vessel, sprite, active, target };
             });
 
-            render.current = (state, chosen, choosing, flash) => {
+            render.current = (state, chosen, choosing, flash, aim) => {
                 const actor = state.queue[0];
                 const actorSide = state.units.find((unit) => unit.id === actor)?.side;
-                const targets = plannedTargets(state, chosen);
+                const targets = aim ?? plannedTargets(state, chosen);
                 const damaged = flash ? state.hits.filter((hit) => !hit.missed).map((hit) => hit.target) : [];
                 for (const { unit, vessel, sprite, active, target } of vessels) {
                     sprite.tint = damaged.includes(unit.id) ? hitTint : 0xffffff;
@@ -177,7 +179,8 @@ export function BattleScene({ battle, background, selecting, selected, onSelect 
                 app.render();
             };
             host?.appendChild(app.canvas);
-            render.current(latest.current.battle, latest.current.selected, latest.current.selecting, latest.current.flashing);
+            const current = latest.current;
+            render.current(current.battle, current.selected, current.selecting, current.flashing, current.aimed);
             setStatus('ready');
         }
 

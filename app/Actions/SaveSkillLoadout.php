@@ -15,6 +15,7 @@ final readonly class SaveSkillLoadout
     {
         DB::transaction(function () use ($player, $position, $name, $skillIds): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
+            $lockedPlayer->ensureNotInBattle('skillIds', 'Skill loadouts');
             $loadout = $lockedPlayer->skillLoadouts()->where('position', $position)->firstOrFail();
             $learned = $lockedPlayer->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all();
 

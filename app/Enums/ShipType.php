@@ -37,6 +37,17 @@ enum ShipType: string
         };
     }
 
+    /** Minutes a ship of this type spends under repair after being destroyed in battle. Provisional balancing value. */
+    public function repairMinutes(): int
+    {
+        return match ($this) {
+            self::Sloop => 10,
+            self::Brig => 20,
+            self::Frigate => 40,
+            self::Galleon => 60,
+        };
+    }
+
     /** Hours a ship of this type spends under construction. */
     public function buildHours(): int
     {

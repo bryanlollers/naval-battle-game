@@ -3,7 +3,6 @@
 namespace App\Actions;
 
 use App\Data\TargetCandidate;
-use App\Data\WeaponType;
 use App\Enums\WeaponTargeting;
 use InvalidArgumentException;
 use Random\Randomizer;
@@ -28,18 +27,19 @@ class SelectEnemyTargets
     public function __construct(private Randomizer $randomizer = new Randomizer) {}
 
     /**
+     * @param  ?int  $count  The weapon's hit or target count; null for one hit per enemy.
      * @param  list<TargetCandidate>  $candidates  The surviving player ships.
      * @return list<string> The id of the target of each hit, in order.
      */
-    public function execute(WeaponType $weapon, array $candidates): array
+    public function execute(WeaponTargeting $targeting, ?int $count, array $candidates): array
     {
         if ($candidates === []) {
             throw new InvalidArgumentException('Enemy targeting needs at least one surviving target.');
         }
 
-        $count = $weapon->count ?? 1;
+        $count ??= 1;
 
-        return match ($weapon->targeting) {
+        return match ($targeting) {
             WeaponTargeting::SingleTarget => array_fill(0, $count, $this->weightedPick($candidates)->id),
             WeaponTargeting::DistinctTargets => $this->distinctPicks($candidates, $count),
             WeaponTargeting::RandomTargets => array_map(

@@ -21,6 +21,7 @@ final readonly class UpgradeShipPart
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
             $ship = $lockedPlayer->ships()->findOrFail($shipId);
             $ship->ensureBuilt('part');
+            $lockedPlayer->ensureShipCanChange($ship->id, 'part');
 
             $design = $this->ships->find($ship->design_id) ?? throw new LogicException('Unknown owned ship design.');
             $cost = ShipUpgrades::cost($design->type, $ship->upgrades()->level($part));

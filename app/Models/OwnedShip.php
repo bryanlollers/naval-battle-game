@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['design_id', 'name', 'owned_weapon_id', 'completes_at'])]
+#[Fillable(['design_id', 'name', 'owned_weapon_id', 'completes_at', 'repair_completes_at'])]
 class OwnedShip extends Model
 {
     public function weapon(): BelongsTo
@@ -29,6 +29,21 @@ class OwnedShip extends Model
         }
     }
 
+    public function isUnderRepair(): bool
+    {
+        return $this->repair_completes_at?->isFuture() ?? false;
+    }
+
+    /** Rejects sending a ship that is still under construction or repair on a battle or salvage. */
+    public function ensureReadyToSail(string $field): void
+    {
+        $this->ensureBuilt($field);
+
+        if ($this->isUnderRepair()) {
+            throw ValidationException::withMessages([$field => "{$this->name} is under repair."]);
+        }
+    }
+
     public function upgrades(): ShipUpgrades
     {
         return new ShipUpgrades($this->hull, $this->armor_plating, $this->rudder, $this->sails, $this->bulkheads);
@@ -44,6 +59,7 @@ class OwnedShip extends Model
             'bulkheads' => 'integer',
             'owned_weapon_id' => 'integer',
             'completes_at' => 'datetime',
+            'repair_completes_at' => 'datetime',
         ];
     }
 }

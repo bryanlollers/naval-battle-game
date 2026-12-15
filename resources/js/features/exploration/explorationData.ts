@@ -17,7 +17,7 @@ export interface Mission {
     /** Battle and boss only. */
     minEnemyLevel: number | null;
     maxEnemyLevel: number | null;
-    /** Salvage only: the player level needed to start it. */
+    /** The player level needed to start it; null for the sea's boss. */
     minLevel: number | null;
     /** Whether the player's level allows starting this mission. */
     levelReached: boolean;
@@ -48,13 +48,30 @@ export interface Sea {
 export interface Fleet {
     id: number;
     name: string;
-    ships: { id: number; name: string }[];
+    ships: {
+        id: number;
+        name: string;
+        /** Destroyed in battle: the ship cannot sail until this time. */
+        repairCompletesAt: string | null;
+    }[];
     /** The salvage the fleet is away on; null while in port. */
     salvage: Salvage | null;
 }
 
 export interface Exploration {
     gold: number;
+    /** The unfinished battle to return to; a player has at most one. */
+    activeBattleId: number | null;
     fleets: Fleet[];
     seas: Sea[];
 }
+
+/** When the last ship of the fleet under repair is ready, or null when none is. */
+export function repairedAt(fleet: Fleet, now: number): string | null {
+    return fleet.ships.map((ship) => ship.repairCompletesAt)
+        .filter((at): at is string => at !== null && Date.parse(at) > now)
+        .sort().at(-1) ?? null;
+}
+
+/** A fleet that can sail on a mission: in port, with ships, none of them under repair. */
+export const canSail = (fleet: Fleet, now: number) => fleet.salvage === null && fleet.ships.length > 0 && repairedAt(fleet, now) === null;

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Catalogs\PlayerProgressionCatalog;
 use App\Data\SeaDefinition;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable(['name', 'name_key', 'faction', 'level', 'experience', 'gold', 'active_skill_loadout'])]
 class Player extends Model
@@ -39,6 +42,81 @@ class Player extends Model
     public function salvageDispatches(): HasMany
     {
         return $this->hasMany(SalvageDispatch::class);
+    }
+
+    public function battles(): HasMany
+    {
+        return $this->hasMany(Battle::class);
+    }
+
+    /** The unfinished battle, if any. A player has at most one. */
+    public function activeBattle(): HasOne
+    {
+        return $this->hasOne(Battle::class, 'active_player_id');
+    }
+
+    /** Rejects changes that the active battle locks (plan section 12). */
+    public function ensureNotInBattle(string $field, string $what): void
+    {
+        if ($this->activeBattle()->exists()) {
+            throw ValidationException::withMessages([$field => "{$what} cannot be changed during a battle."]);
+        }
+    }
+
+    public function fleetInBattle(int $fleetId): bool
+    {
+        return $this->activeBattle()->where('fleet_id', $fleetId)->exists();
+    }
+
+    /**
+     * Rejects changes to an owned ship (upgrades, weapon swaps, weapon enhancement) while it is at sea: in the active
+     * battle, or in a fleet away on salvage.
+     */
+    public function ensureShipCanChange(int $shipId, string $field): void
+    {
+        if ($this->shipInBattle($shipId)) {
+            throw ValidationException::withMessages([$field => 'Ships cannot be changed during their battle.']);
+        }
+
+        $salvaging = $this->fleets()
+            ->whereHas('slots', fn ($slots) => $slots->where('owned_ship_id', $shipId))
+            ->whereHas('salvageDispatch', fn ($dispatches) => $dispatches->where('completes_at', '>', now()))
+            ->value('name');
+
+        if ($salvaging !== null) {
+            throw ValidationException::withMessages([$field => "Ships cannot be changed while {$salvaging} is away on salvage."]);
+        }
+    }
+
+    /** Whether the owned ship sails in the active battle. */
+    public function shipInBattle(int $shipId): bool
+    {
+        return BattleCombatant::query()
+            ->where('owned_ship_id', $shipId)
+            ->whereHas('battle', fn ($battles) => $battles->where('active_player_id', $this->id))
+            ->exists();
+    }
+
+    /**
+     * Adds experience, levelling up while it covers the next level's requirement. Experience stops accruing at the
+     * maximum level. Does not save.
+     *
+     * @return int Levels gained.
+     */
+    public function gainExperience(int $xp, PlayerProgressionCatalog $progression): int
+    {
+        $levels = 0;
+        $experience = $this->experience + $xp;
+
+        while (($needed = $progression->xpToNextLevel($this->level)) !== null && $experience >= $needed) {
+            $experience -= $needed;
+            $this->level++;
+            $levels++;
+        }
+
+        $this->experience = $progression->xpToNextLevel($this->level) === null ? 0 : $experience;
+
+        return $levels;
     }
 
     /** Whether the player may sail this sea. Sea boss victories are not stored yet, so only the starting sea is open. */

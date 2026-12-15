@@ -4,6 +4,7 @@ import { errorMessage } from '../../shared/request';
 import { Modal } from '../../shared/Modal';
 import { Select } from '../../shared/Select';
 import { Button, ErrorText, radioClass } from '../../shared/ui';
+import { canSail, repairedAt } from './explorationData';
 import type { Fleet, Mission } from './explorationData';
 
 interface SalvageDialogProps {
@@ -19,19 +20,29 @@ const optionClass = 'flex cursor-pointer items-center gap-3 rounded-md border bo
 
 /** Modal for choosing how long to salvage and which fleet to send. */
 export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: SalvageDialogProps) {
-    const isAvailable = (fleet: Fleet) => fleet.salvage === null && fleet.ships.length > 0;
+    const isAvailable = (fleet: Fleet) => canSail(fleet, now);
     const [hours, setHours] = useState(mission.durations[0]?.hours ?? 1);
     const [fleetId, setFleetId] = useState(fleets.find(isAvailable)?.id ?? null);
-    const selectedFleet = fleets.find((entry) => entry.id === fleetId);
+    // The chosen fleet, only while it can still sail: a repair, a return or another trip can change that while the dialog is open.
+    const selectedFleet = fleets.find((entry) => entry.id === fleetId && isAvailable(entry));
+    const anyAvailable = fleets.some(isAvailable);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
+
+    function availability(fleet: Fleet): string {
+        if (fleet.ships.length === 0) return 'No ships assigned';
+        const ships = fleet.ships.map((ship) => ship.name).join(', ');
+        if (fleet.salvage) return `${ships} · away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
+        const repaired = repairedAt(fleet, now);
+        return repaired ? `${ships} · under repair for ${countdown(repaired, now)}` : ships;
+    }
 
     async function confirm() {
         setPending(true);
         setError('');
         try {
-            if (fleetId === null) return;
-            await onConfirm(fleetId, mission.id, hours);
+            if (!selectedFleet) return;
+            await onConfirm(selectedFleet.id, mission.id, hours);
         } catch (failure) {
             setError(errorMessage(failure));
             setPending(false);
@@ -62,13 +73,13 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
             <span className="text-sm font-semibold uppercase tracking-wider text-gold">Fleet</span>
             {fleets.length === 0
                 ? <span className="text-sm text-muted">You have no fleets. Create one on the Fleet page.</span>
-                : <Select value={fleetId === null ? '' : String(fleetId)} disabled={pending} placeholder="No fleet available"
+                : <Select value={selectedFleet ? String(selectedFleet.id) : ''} disabled={pending || !anyAvailable}
+                    placeholder={anyAvailable ? 'Choose a fleet' : 'No fleet available'}
                     onChange={(value) => setFleetId(Number(value))}
                     options={fleets.map((entry) => ({
                         value: String(entry.id),
                         label: entry.name,
-                        description: (entry.ships.length === 0 ? 'No ships assigned' : entry.ships.map((ship) => ship.name).join(', '))
-                            + (entry.salvage ? ` · away, returns in ${countdown(entry.salvage.completesAt, now)}` : ''),
+                        description: availability(entry),
                         disabled: !isAvailable(entry),
                     }))} />}
             {selectedFleet && <span className="text-sm text-muted">
@@ -80,7 +91,7 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
 
         <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={onClose}>Cancel</Button>
-            <Button variant="primary" disabled={pending || fleetId === null} onClick={() => void confirm()}>
+            <Button variant="primary" disabled={pending || !selectedFleet} onClick={() => void confirm()}>
                 {pending ? 'Setting Sail…' : 'Confirm'}
             </Button>
         </div>

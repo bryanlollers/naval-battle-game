@@ -5,6 +5,7 @@ import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import type { Salvage } from '../../shared/salvage';
 import { ShipPortrait } from '../../shared/ShipPortrait';
+import { isUnderRepair, type Ship } from '../../shared/shipData';
 import { Select } from '../../shared/Select';
 import { Button, ErrorText, Field, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 
@@ -13,6 +14,7 @@ interface FleetShip {
     name: string;
     faction: string;
     type: string;
+    repair: Ship['repair'];
 }
 
 export interface Fleet {
@@ -158,6 +160,9 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                         <span className="grid min-w-0">
                             <strong className="wrap-anywhere">{ship.name}</strong>
                             <span className="text-xs capitalize text-muted">{ship.faction} · {ship.type}</span>
+                            {ship.repair && isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy" role="status">
+                                Under repair · <span className="tabular-nums">{countdown(ship.repair.completesAt, now)}</span>
+                            </span>}
                         </span>
                     </div>
                     <div className="flex flex-wrap gap-2">

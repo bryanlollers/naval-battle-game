@@ -19,6 +19,10 @@ final class DeleteFleet
                 throw ValidationException::withMessages(['fleet' => "{$fleet->name} is away on salvage."]);
             }
 
+            if ($lockedPlayer->fleetInBattle($fleet->id)) {
+                throw ValidationException::withMessages(['fleet' => "{$fleet->name} is in battle."]);
+            }
+
             $fleet->delete();
         }, 3);
     }

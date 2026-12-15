@@ -3,11 +3,27 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, request } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { parts, stats } from '../../shared/shipData';
+import { RepairProgress } from '../../shared/RepairProgress';
+import { SalvageProgress, type Salvage } from '../../shared/salvage';
+import { isUnderRepair, parts, stats } from '../../shared/shipData';
 import type { Ship } from '../../shared/shipData';
 import { Button, Details, ErrorText, Field, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 
-export function ShipsPage({ ships, onRename }: { ships: Ship[]; onRename: (id: number, name: string) => void }) {
+/** A ship's fleet trip, while the fleet is away on salvage. */
+interface AwayTrip {
+    fleetName: string;
+    salvage: Salvage;
+}
+
+interface ShipsPageProps {
+    ships: Ship[];
+    /** Trips of the ships whose fleet is away on salvage, by ship id. */
+    away: Record<number, AwayTrip>;
+    now: number;
+    onRename: (id: number, name: string) => void;
+}
+
+export function ShipsPage({ ships, away, now, onRename }: ShipsPageProps) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
 
@@ -21,12 +37,14 @@ export function ShipsPage({ ships, onRename }: { ships: Ship[]; onRename: (id: n
                         <span className="grid min-w-0 gap-0.5">
                             <strong className="wrap-anywhere">{ship.name}</strong>
                             <span className="text-xs capitalize text-muted">{ship.faction} · {ship.type}</span>
+                            {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
+                            {away[ship.id] && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
                         </span>
                     </button>
                 </li>)}
             </ul>
             <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
-                <ShipDetails key={selected.id} ship={selected} onRename={(name) => onRename(selected.id, name)} />
+                <ShipDetails key={selected.id} ship={selected} trip={away[selected.id]} now={now} onRename={(name) => onRename(selected.id, name)} />
             </div>
         </div> : <p className="text-muted">No owned ships.</p>}
     </Panel>;
@@ -34,7 +52,7 @@ export function ShipsPage({ ships, onRename }: { ships: Ship[]; onRename: (id: n
 
 const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold';
 
-function ShipDetails({ ship, onRename }: { ship: Ship; onRename: (name: string) => void }) {
+function ShipDetails({ ship, trip, now, onRename }: { ship: Ship; trip: AwayTrip | undefined; now: number; onRename: (name: string) => void }) {
     const [name, setName] = useState(ship.name);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -66,6 +84,15 @@ function ShipDetails({ ship, onRename }: { ship: Ship; onRename: (name: string) 
                 <h3 className="text-xl font-bold wrap-anywhere">{ship.name}</h3>
             </div>
         </div>
+        {ship.repair && isUnderRepair(ship, now) && <div className="grid gap-1">
+            <RepairProgress ship={{ ...ship, repair: ship.repair }} now={now} />
+            <p className="text-xs text-muted">Sunk in battle: it cannot sail into battle or on salvage until repairs finish.</p>
+        </div>}
+        {trip && <div className="grid gap-1">
+            <SalvageProgress fleetName={trip.fleetName} salvage={trip.salvage} now={now}
+                label={`${trip.fleetName} · Salvage at ${trip.salvage.regionName}`} />
+            <p className="text-xs text-muted">Away on salvage: its parts and weapon cannot be changed until the fleet returns.</p>
+        </div>}
         <form className="flex flex-wrap items-end gap-2" onSubmit={rename}>
             <div className="min-w-48 flex-1">
                 <Field label="Ship name" value={name} maxLength={40} required disabled={pending}

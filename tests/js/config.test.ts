@@ -53,3 +53,12 @@ describe('combat configuration weapons', () => {
         assert.ok(isValid(defaultConfig, catalog));
     });
 });
+
+describe('battle background', () => {
+    test('is stable per battle and uses every variant', async () => {
+        const { backgrounds, battleBackground } = await import('../../resources/js/features/combat/backgrounds.ts');
+        assert.equal(battleBackground(7), battleBackground(7));
+        const seen = new Set(Array.from({ length: 30 }, (_, id) => battleBackground(id + 1)));
+        assert.deepEqual([...seen].sort(), [...backgrounds].sort());
+    });
+});

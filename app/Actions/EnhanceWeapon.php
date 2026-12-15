@@ -18,6 +18,11 @@ final readonly class EnhanceWeapon
         DB::transaction(function () use ($player, $weaponId): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
             $weapon = $lockedPlayer->weapons()->findOrFail($weaponId);
+            $holderId = $weapon->ship()->value('id');
+
+            if ($holderId !== null) {
+                $lockedPlayer->ensureShipCanChange($holderId, 'weapon');
+            }
             $design = $this->weapons->find($weapon->design_id)
                 ?? throw new LogicException('Unknown owned weapon design.');
             $cost = $design->enhancementCost($weapon->enhancement);

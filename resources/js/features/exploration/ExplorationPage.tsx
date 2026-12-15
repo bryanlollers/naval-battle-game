@@ -3,7 +3,9 @@ import { errorMessage, request } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
 import { Button, Details, ErrorText, FrameLayers, Panel, framedBox, insetPanel } from '../../shared/ui';
 import { Modal } from '../../shared/Modal';
+import { BattleDialog } from './BattleDialog';
 import { SalvageDialog } from './SalvageDialog';
+import { canSail } from './explorationData';
 import type { Exploration, Fleet, Mission, MissionType, Sea, SeaDanger } from './explorationData';
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
@@ -32,15 +34,18 @@ interface ExplorationPageProps {
     now: number;
     /** Called with the player's gold whenever the server reports it, e.g. after salvage pays out. */
     onGold: (gold: number) => void;
+    /** Called once a battle has started, or to return to the one in progress. */
+    onBattle: () => void;
 }
 
-/** Sea chart where the player picks a sea and sends the fleet on its missions. Only salvage can be started so far. */
-export function ExplorationPage({ now, onGold }: ExplorationPageProps) {
+/** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
+export function ExplorationPage({ now, onGold, onBattle }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [salvageMission, setSalvageMission] = useState<Mission | null>(null);
+    const [battleMission, setBattleMission] = useState<Mission | null>(null);
     const seas = exploration?.seas;
     const selected = seas?.find((sea) => sea.id === selectedId);
     const fleets = exploration?.fleets ?? [];
@@ -73,6 +78,11 @@ export function ExplorationPage({ now, onGold }: ExplorationPageProps) {
         setSalvageMission(null);
     }
 
+    async function startBattle(fleetId: number, missionId: string) {
+        await request('/api/battles', { method: 'POST', data: { fleetId, missionId } });
+        onBattle();
+    }
+
     function onKey(event: KeyboardEvent, id: string) {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -89,7 +99,13 @@ export function ExplorationPage({ now, onGold }: ExplorationPageProps) {
 
     if (!seas) return <p className="text-muted" role="status">Loading the charts…</p>;
 
+    const inBattle = exploration?.activeBattleId != null;
+
     return <div className="grid gap-6">
+        {inBattle && <Panel className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status">Your fleet is in battle. Its ships and your skill loadouts are locked until it ends.</p>
+            <Button variant="primary" onClick={onBattle}>Return to Battle</Button>
+        </Panel>}
         <section aria-label="Sea chart" className={framedBox.panel}>
             <FrameLayers frame="panel" className="bg-[url('/textures/parchment.webp')] bg-cover bg-center" />
             <div className="relative">
@@ -120,7 +136,8 @@ export function ExplorationPage({ now, onGold }: ExplorationPageProps) {
                 </svg>
             </div>
         </section>
-        {selected && <SeaDetails sea={selected} fleets={fleets} now={now} onSalvage={setSalvageMission} onClose={() => setSelectedId(null)} />}
+        {selected && <SeaDetails sea={selected} fleets={fleets} now={now} inBattle={inBattle}
+            onSalvage={setSalvageMission} onBattle={setBattleMission} onClose={() => setSelectedId(null)} />}
         {exploration && salvageMission && <SalvageDialog
             mission={salvageMission}
             fleets={exploration.fleets}
@@ -128,13 +145,23 @@ export function ExplorationPage({ now, onGold }: ExplorationPageProps) {
             onConfirm={startSalvage}
             onClose={() => setSalvageMission(null)}
         />}
+        {exploration && battleMission && <BattleDialog
+            mission={battleMission}
+            fleets={exploration.fleets}
+            now={now}
+            onConfirm={startBattle}
+            onClose={() => setBattleMission(null)}
+        />}
     </div>;
 }
 
 interface MissionActions {
     fleets: Fleet[];
     now: number;
+    /** A battle is in progress, so no other can start. */
+    inBattle: boolean;
     onSalvage: (mission: Mission) => void;
+    onBattle: (mission: Mission) => void;
 }
 
 /** The selected sea's details and missions, in a modal over the chart. */
@@ -172,8 +199,9 @@ function SeaDetails({ sea, onClose, ...actions }: MissionActions & { sea: Sea; o
     </Modal>;
 }
 
-function MissionList({ missions, fleets, now, onSalvage }: MissionActions & { missions: Mission[] }) {
-    const inPort = fleets.some((fleet) => fleet.salvage === null && fleet.ships.length > 0);
+function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: MissionActions & { missions: Mission[] }) {
+    // A fleet in port with ships, none of them under repair.
+    const ready = fleets.some((fleet) => canSail(fleet, now));
 
     return <ul className="grid gap-2 sm:grid-cols-2">
         {missions.map((mission) => {
@@ -185,8 +213,13 @@ function MissionList({ missions, fleets, now, onSalvage }: MissionActions & { mi
                     <span className="block text-sm text-muted">{missionReward(mission)}</span>
                 </div>
                 {away.map((fleet) => fleet.salvage && <SalvageProgress key={fleet.id} fleetName={fleet.name} salvage={fleet.salvage} now={now} />)}
-                {mission.type === 'salvage' && <Button className="justify-self-start" disabled={!inPort || !mission.levelReached} onClick={() => onSalvage(mission)}>
-                    {!mission.levelReached ? `Requires Level ${mission.minLevel}` : inPort ? 'Start Salvage' : 'No Fleet Available'}
+                {mission.type === 'salvage' && <Button className="justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
+                    {!mission.levelReached ? `Requires Level ${mission.minLevel}` : ready ? 'Start Salvage' : 'No Fleet Available'}
+                </Button>}
+                {mission.type === 'battle' && <Button className="justify-self-start" disabled={inBattle || !ready || !mission.levelReached}
+                    onClick={() => onBattle(mission)}>
+                    {!mission.levelReached ? `Requires Level ${mission.minLevel}` : inBattle ? 'Battle in Progress'
+                        : ready ? 'Start Battle' : 'No Fleet Available'}
                 </Button>}
             </li>;
         })}

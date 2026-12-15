@@ -54,9 +54,17 @@ final readonly class StartSalvage
                 throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is already away."]);
             }
 
-            if (! $fleet->slots()->exists()) {
+            if ($lockedPlayer->fleetInBattle($fleet->id)) {
+                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is in battle."]);
+            }
+
+            $ships = $fleet->slots()->with('ship')->get()->pluck('ship');
+
+            if ($ships->isEmpty()) {
                 throw ValidationException::withMessages(['fleetId' => "{$fleet->name} has no ships."]);
             }
+
+            $ships->each->ensureReadyToSail('fleetId');
 
             $fleet->salvageDispatch()->create([
                 'player_id' => $lockedPlayer->id,

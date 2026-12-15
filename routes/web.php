@@ -16,6 +16,7 @@ Route::view('/shipyard', 'spa');
 Route::view('/foundry', 'spa');
 Route::view('/quarters', 'spa');
 Route::view('/exploration', 'spa');
+Route::view('/battle', 'spa');
 
 Route::get('/session', [AccountController::class, 'session']);
 Route::post('/sign-in', [AccountController::class, 'login'])->middleware('throttle:10,1');

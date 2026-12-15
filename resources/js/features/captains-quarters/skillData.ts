@@ -12,6 +12,8 @@ export interface SkillEntry {
     researchCost: number;
     researchHours: number;
     state: ResearchState;
+    /** When research began; null until it does. */
+    startedAt: string | null;
     completesAt: string | null;
 }
 

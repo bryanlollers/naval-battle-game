@@ -119,6 +119,30 @@ class ExplorationTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
     }
 
+    public function test_ships_cannot_be_changed_while_their_fleet_is_away_on_salvage(): void
+    {
+        $this->onboardPlayer();
+        $player = Player::sole();
+        $player->update(['gold' => 1_000_000]);
+        $ship = $player->ships()->sole();
+        $spare = $player->weapons()->create(['design_id' => 'standard-cannon'])->id;
+        $this->postJson('/api/salvage', ['fleetId' => $player->fleets()->sole()->id, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
+            ->assertCreated();
+
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])->assertUnprocessable()
+            ->assertJsonValidationErrors(['part' => 'Ships cannot be changed while Fleet 1 is away on salvage.']);
+        $this->putJson("/api/ships/{$ship->id}/weapon", ['weaponId' => $spare])->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->postJson("/api/weapons/{$ship->owned_weapon_id}/enhancements")->assertUnprocessable()->assertJsonValidationErrors('weapon');
+        $this->assertSame(0, $ship->refresh()->hull);
+
+        // A spare weapon is not at sea and can still be enhanced.
+        $this->postJson("/api/weapons/{$spare}/enhancements")->assertSuccessful();
+
+        $this->travel(61)->minutes();
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])->assertSuccessful();
+        $this->putJson("/api/ships/{$ship->id}/weapon", ['weaponId' => $spare])->assertSuccessful();
+    }
+
     public function test_guests_cannot_view_exploration_or_salvage(): void
     {
         $this->getJson('/api/exploration')->assertUnauthorized();

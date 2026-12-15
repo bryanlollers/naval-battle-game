@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BattleController;
 use App\Http\Controllers\ExplorationController;
 use App\Http\Controllers\GameController;
 use App\Http\Controllers\OnboardingController;
@@ -13,6 +14,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/game', [GameController::class, 'show']);
         Route::get('/exploration', [ExplorationController::class, 'show']);
         Route::post('/salvage', [ExplorationController::class, 'startSalvage']);
+        Route::post('/battles', [BattleController::class, 'store']);
+        Route::get('/battles/active', [BattleController::class, 'active']);
+        Route::get('/battles/{battle}', [BattleController::class, 'show'])->whereNumber('battle');
+        Route::post('/battles/{battle}/actions', [BattleController::class, 'act'])->whereNumber('battle');
         Route::post('/ships', [GameController::class, 'buildShip']);
         Route::post('/ships/{ship}/upgrades', [GameController::class, 'upgradeShip'])->whereNumber('ship');
         Route::patch('/ships/{ship}', [GameController::class, 'rename'])->whereNumber('ship');

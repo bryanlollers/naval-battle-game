@@ -20,6 +20,7 @@ final class EquipWeapon
             $ship = $lockedPlayer->ships()->findOrFail($shipId);
             $weapon = $lockedPlayer->weapons()->findOrFail($weaponId);
             $ship->ensureBuilt('weaponId');
+            $lockedPlayer->ensureShipCanChange($ship->id, 'weaponId');
 
             if ($ship->owned_weapon_id === $weapon->id) {
                 return;
@@ -29,6 +30,7 @@ final class EquipWeapon
 
             if ($holder instanceof OwnedShip) {
                 $holder->ensureBuilt('weaponId');
+                $lockedPlayer->ensureShipCanChange($holder->id, 'weaponId');
                 // Clear first: owned_weapon_id is unique, so the swap goes through null.
                 $replaced = $ship->owned_weapon_id;
                 $ship->update(['owned_weapon_id' => null]);

@@ -20,7 +20,8 @@ The project is still in development. Official readme will be updated once planne
 | World exploration | Implemented |
 | Salvage missions | Implemented |
 | Enemy fleet generation | Implemented |
-| Combat simulation | Standalone prototype |
-| Production battle missions | Pending |
-| Experience acquisition | Pending integration |
+| Combat simulation | Implemented |
+| Production battle missions | Implemented |
+| Ship repair after battle | Implemented |
+| Experience acquisition | Implemented |
 | Boss progression | Pending integration |

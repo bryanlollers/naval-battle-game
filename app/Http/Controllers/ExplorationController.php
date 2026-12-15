@@ -51,10 +51,17 @@ class ExplorationController extends Controller
     {
         return [
             'gold' => $player->gold,
+            // The unfinished battle to return to; a player has at most one.
+            'activeBattleId' => $player->activeBattle()->value('id'),
             'fleets' => $player->fleets()->with(['slots.ship', 'salvageDispatch'])->get()->map(fn (Fleet $fleet): array => [
                 'id' => $fleet->id,
                 'name' => $fleet->name,
-                'ships' => $fleet->slots->map(fn (FleetSlot $slot): array => ['id' => $slot->ship->id, 'name' => $slot->ship->name])->values(),
+                'ships' => $fleet->slots->map(fn (FleetSlot $slot): array => [
+                    'id' => $slot->ship->id,
+                    'name' => $slot->ship->name,
+                    // Destroyed in battle: the ship cannot sail until this time.
+                    'repairCompletesAt' => $slot->ship->isUnderRepair() ? $slot->ship->repair_completes_at->toIso8601String() : null,
+                ])->values(),
                 'salvage' => $fleet->salvageDispatch?->summary($this->missions, $this->world),
             ]),
             'seas' => array_map(function (SeaDefinition $sea) use ($player): array {
@@ -85,6 +92,8 @@ class ExplorationController extends Controller
     private function mission(MissionDefinition $mission, Player $player): array
     {
         $salvage = $mission->type === MissionType::Salvage;
+        // Salvage and battle missions need their subarea's minimum level; the boss is listed only once it is reached.
+        $minLevel = $mission->subareaId === null ? null : $this->salvageAction->minLevel($mission);
 
         return [
             'id' => $mission->id,
@@ -93,9 +102,9 @@ class ExplorationController extends Controller
             'subareaId' => $mission->subareaId,
             'minEnemyLevel' => $salvage ? null : $mission->minEnemyLevel,
             'maxEnemyLevel' => $salvage ? null : $mission->maxEnemyLevel,
-            // Salvage only: the player level needed to start it, and whether the player has it.
-            'minLevel' => $salvage ? $this->salvageAction->minLevel($mission) : null,
-            'levelReached' => ! $salvage || $player->level >= $this->salvageAction->minLevel($mission),
+            // The player level needed to start it, and whether the player has it.
+            'minLevel' => $minLevel,
+            'levelReached' => $minLevel === null || $player->level >= $minLevel,
             // Salvage only: each dispatch duration and the gold it pays.
             'durations' => $salvage ? array_map(fn (int $hours): array => [
                 'hours' => $hours,

@@ -28,7 +28,7 @@ final readonly class MissionDefinition
      * @param  ?string  $subareaId  Null for a sea's boss mission.
      * @param  int  $tier  Subarea tier for salvage and battle; the sea's last subarea tier for a boss.
      * @param  array<string, int>  $enemyShipWeights  Battle only: percent chance of each enemy ship type, keyed by ShipType value.
-     *                                                 Empty for salvage and for bosses, whose encounter is fixed.
+     *                                                Empty for salvage and for bosses, whose encounter is fixed.
      * @param  array<int, int>  $enemyFleetSizeWeights  Battle only: percent chance of each enemy fleet size, keyed by ship count.
      */
     public function __construct(

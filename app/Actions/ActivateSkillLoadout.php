@@ -10,6 +10,7 @@ final readonly class ActivateSkillLoadout
     public function execute(Player $player, int $position): void
     {
         $player->skillLoadouts()->where('position', $position)->firstOrFail();
+        $player->ensureNotInBattle('position', 'The active skill loadout');
         $player->update(['active_skill_loadout' => $position]);
     }
 }

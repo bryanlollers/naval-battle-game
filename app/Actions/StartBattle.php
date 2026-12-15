@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Actions;
+
+use App\Catalogs\MissionCatalog;
+use App\Catalogs\ShipCatalog;
+use App\Catalogs\WeaponCatalog;
+use App\Catalogs\WorldCatalog;
+use App\Combat\Combatant;
+use App\Combat\CombatEngine;
+use App\Combat\Side;
+use App\Data\EnemyShip;
+use App\Enums\MissionType;
+use App\Models\Battle;
+use App\Models\FleetSlot;
+use App\Models\Player;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use LogicException;
+
+/**
+ * Starts a battle mission with one of the player's fleets: snapshots the fleet and the active skill loadout, rolls the
+ * enemy fleet, and persists the initial state. Enemy ships faster than the whole player fleet act at once.
+ */
+final readonly class StartBattle
+{
+    public function __construct(
+        private MissionCatalog $missions,
+        private WorldCatalog $world,
+        private ShipCatalog $ships,
+        private WeaponCatalog $weapons,
+        private CombatEngine $engine,
+        private RollEnemyFleet $rollEnemies,
+        private RecordBattleProgress $record,
+    ) {}
+
+    public function execute(Player $player, int $fleetId, string $missionId): Battle
+    {
+        $mission = $this->missions->find($missionId);
+
+        if ($mission === null || $mission->type !== MissionType::Battle) {
+            throw ValidationException::withMessages(['missionId' => 'Unknown battle mission.']);
+        }
+
+        $sea = $this->world->findSea($mission->seaId) ?? throw new LogicException('Unknown mission sea.');
+        $subarea = $this->world->findSubarea((string) $mission->subareaId) ?? throw new LogicException('Unknown mission subarea.');
+
+        if (! $player->hasOpenedSea($sea)) {
+            throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
+        }
+
+        return DB::transaction(function () use ($player, $fleetId, $mission, $subarea): Battle {
+            $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
+
+            if ($lockedPlayer->level < $subarea->minLevel) {
+                throw ValidationException::withMessages(['missionId' => "This battle requires level {$subarea->minLevel}."]);
+            }
+
+            if ($lockedPlayer->activeBattle()->exists()) {
+                throw ValidationException::withMessages(['missionId' => 'Finish the current battle first.']);
+            }
+
+            $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
+
+            if ($fleet->isAway()) {
+                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is away on salvage."]);
+            }
+
+            $slots = $fleet->slots()->with('ship.weapon')->get();
+
+            if ($slots->isEmpty()) {
+                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} has no ships."]);
+            }
+
+            $combatants = $slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer->level))->all();
+            $enemies = $this->rollEnemies->execute($mission, $lockedPlayer->faction);
+            foreach ($enemies as $index => $enemy) {
+                $combatants[] = $this->enemyCombatant($enemy, $index + 1);
+            }
+
+            $loadout = $lockedPlayer->skillLoadouts()->where('position', $lockedPlayer->active_skill_loadout)->first();
+            [$state, $events] = $this->engine->start($combatants, ['player' => $loadout->skill_ids ?? []]);
+            $resolved = $this->engine->resolveEnemyTurns($state);
+
+            $battle = $lockedPlayer->battles()->create([
+                'active_player_id' => $lockedPlayer->id,
+                'fleet_id' => $fleet->id,
+                'mission_id' => $mission->id,
+                'rules_version' => CombatEngine::RULES_VERSION,
+                'version' => 0,
+                'state' => $state->toArray(),
+            ]);
+
+            foreach ($state->combatants as $combatant) {
+                $battle->combatants()->create([
+                    'combatant_key' => $combatant->id,
+                    'side' => $combatant->side,
+                    'position' => $combatant->position,
+                    'owned_ship_id' => $combatant->shipId,
+                    'snapshot' => $combatant->toArray(),
+                    'hull' => $combatant->stats->hullPoints,
+                ]);
+            }
+
+            $this->record->execute($battle, $state, $events, $resolved);
+
+            return $battle->refresh();
+        }, 3);
+    }
+
+    private function playerCombatant(FleetSlot $slot, int $level): Combatant
+    {
+        $ship = $slot->ship;
+        $ship->ensureReadyToSail('fleetId');
+        $design = $this->ships->find($ship->design_id) ?? throw new LogicException('Unknown owned ship design.');
+        $weapon = $this->weapons->find($ship->weapon->design_id) ?? throw new LogicException('Unknown owned weapon design.');
+
+        return Combatant::fromShip(
+            id: "p{$slot->position}",
+            side: Side::Player,
+            position: $slot->position,
+            name: $ship->name,
+            design: $design,
+            upgrades: $ship->upgrades(),
+            weapon: $weapon,
+            enhancement: $ship->weapon->enhancement,
+            level: $level,
+            shipId: $ship->id,
+        );
+    }
+
+    private function enemyCombatant(EnemyShip $enemy, int $position): Combatant
+    {
+        $design = $this->ships->find($enemy->designId) ?? throw new LogicException('Unknown enemy ship design.');
+        $weapon = $this->weapons->find($enemy->weaponDesignId) ?? throw new LogicException('Unknown enemy weapon design.');
+
+        return Combatant::fromShip(
+            id: "e{$position}",
+            side: Side::Enemy,
+            position: $position,
+            name: $design->name,
+            design: $design,
+            upgrades: $enemy->upgrades,
+            weapon: $weapon,
+            enhancement: $enemy->weaponEnhancement,
+            level: $enemy->level,
+        );
+    }
+}

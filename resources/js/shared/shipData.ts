@@ -28,9 +28,13 @@ export interface Ship {
     weapon: Pick<Weapon, 'name' | 'rarity' | 'enhancement'>;
     /** ISO time the ship leaves construction. Until then it cannot join the fleet, be upgraded or change weapons. */
     completesAt: string;
+    /** Destroyed in battle: under repair until completesAt, and cannot sail into battle or salvage until then. */
+    repair: { startedAt: string; completesAt: string } | null;
 }
 
 export const isBuilt = (ship: Ship, now: number) => Date.parse(ship.completesAt) <= now;
+
+export const isUnderRepair = (ship: Pick<Ship, 'repair'>, now: number) => ship.repair !== null && Date.parse(ship.repair.completesAt) > now;
 
 export interface ShipyardDesign {
     type: string;

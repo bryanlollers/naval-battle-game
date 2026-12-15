@@ -1,5 +1,7 @@
 import { Link } from 'react-router';
+import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
+import { isUnderRepair, type Ship } from '../../shared/shipData';
 import { insetPanel, Panel, ProgressBar, woodTexture } from '../../shared/ui';
 
 export interface DockPlayer {
@@ -20,6 +22,14 @@ interface DockFleet {
     salvage: Salvage | null;
 }
 
+/** A skill under research in the Captain's Quarters. */
+export interface DockResearch {
+    name: string;
+    /** ISO timestamps. */
+    startedAt: string;
+    completesAt: string;
+}
+
 interface DocksProps {
     player: DockPlayer;
     fleets: DockFleet[];
@@ -28,9 +38,13 @@ interface DocksProps {
     fleetCount: number;
     maxFleets: number;
     weaponCount: number;
+    /** The player's ships; those under repair get a progress bar. */
+    ships: Ship[];
+    /** Skills under research. */
+    research: DockResearch[];
 }
 
-export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, weaponCount }: DocksProps) {
+export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, weaponCount, ships, research }: DocksProps) {
     const cards = [
         ['/ships', 'Ships', `${shipCount} owned`],
         ['/fleet', 'Fleet', `${fleetCount} of ${maxFleets} fleets`],
@@ -41,6 +55,7 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
 
     const next = player.experienceToNextLevel;
     const atSea = fleets.filter((fleet) => fleet.salvage !== null);
+    const repairing = ships.filter((ship) => isUnderRepair(ship, now));
 
     return <Panel>
         <section className={`mb-4 grid gap-2 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-experience-heading">
@@ -66,6 +81,33 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
                     </li>)}
                 </ul>}
         </section>
+        {repairing.length > 0 && <section className={`mb-4 grid gap-3 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-repairs-heading">
+            <h2 id="docks-repairs-heading" className="text-lg font-bold">Ships Under Repair</h2>
+            <p className="text-sm text-muted">Ships sunk in battle cannot sail into battle or on salvage until their repairs finish.</p>
+            <ul className="grid gap-3">
+                {repairing.map((ship) => ship.repair && <li key={ship.id}><RepairProgress ship={{ ...ship, repair: ship.repair }} now={now} /></li>)}
+            </ul>
+        </section>}
+        {research.length > 0 && <section className={`mb-4 grid gap-3 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-research-heading">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="docks-research-heading" className="text-lg font-bold">Research in Progress</h2>
+                <Link to="/quarters" className="text-sm">Open the quarters</Link>
+            </div>
+            <ul className="grid gap-3">
+                {research.map((skill) => {
+                    const start = Date.parse(skill.startedAt);
+                    const end = Date.parse(skill.completesAt);
+                    const minutes = Math.max(0, Math.ceil((end - now) / 60_000));
+                    return <li key={skill.name} className="grid gap-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                            <strong>{skill.name}</strong>
+                            <span className="text-muted">{minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m left` : `${minutes}m left`}</span>
+                        </div>
+                        <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${skill.name} research progress`} />
+                    </li>;
+                })}
+            </ul>
+        </section>}
         <section aria-labelledby="docks-overview-heading">
             <h2 id="docks-overview-heading" className="sr-only">Overview</h2>
             <ul className="grid gap-3 sm:grid-cols-2">

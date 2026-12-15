@@ -4,12 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Actions\ActivateSkillLoadout;
 use App\Actions\BuildShip;
-use App\Actions\CollectSalvage;
 use App\Actions\BuyWeapon;
-use App\Actions\EnhanceWeapon;
-use App\Actions\EquipWeapon;
+use App\Actions\CollectSalvage;
 use App\Actions\CreateFleet;
 use App\Actions\DeleteFleet;
+use App\Actions\EnhanceWeapon;
+use App\Actions\EquipWeapon;
 use App\Actions\SaveFleet;
 use App\Actions\SaveSkillLoadout;
 use App\Actions\StartSkillResearch;
@@ -202,6 +202,7 @@ class GameController extends Controller
                     'researchCost' => $skill->researchCost,
                     'researchHours' => $skill->researchHours,
                     'state' => $state,
+                    'startedAt' => $entry?->created_at->toIso8601String(),
                     'completesAt' => $entry?->completes_at->toIso8601String(),
                 ];
             }, $catalog),
@@ -248,6 +249,11 @@ class GameController extends Controller
                     ),
                     'weapon' => $summaries[$ship->owned_weapon_id] ?? throw new LogicException('Ship has no weapon.'),
                     'completesAt' => $ship->completes_at->toIso8601String(),
+                    // Destroyed in battle: under repair until completesAt, and cannot sail until then.
+                    'repair' => $ship->isUnderRepair() ? [
+                        'startedAt' => $ship->repair_completes_at->copy()->subMinutes($design->type->repairMinutes())->toIso8601String(),
+                        'completesAt' => $ship->repair_completes_at->toIso8601String(),
+                    ] : null,
                 ];
             }),
             'weapons' => $weapons->map(fn (OwnedWeapon $weapon): array => [

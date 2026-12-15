@@ -23,6 +23,10 @@ final class SaveFleet
                 throw ValidationException::withMessages(['shipIds' => "{$fleet->name} is away on salvage."]);
             }
 
+            if ($lockedPlayer->fleetInBattle($fleet->id)) {
+                throw ValidationException::withMessages(['shipIds' => "{$fleet->name} is in battle."]);
+            }
+
             $taken = $lockedPlayer->fleets()->whereKeyNot($fleet->id)
                 ->whereHas('slots', fn ($slots) => $slots->whereIn('owned_ship_id', $shipIds))->value('name');
 

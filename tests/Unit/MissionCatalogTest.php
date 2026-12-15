@@ -3,16 +3,16 @@
 namespace Tests\Unit;
 
 use App\Catalogs\MissionCatalog;
+use App\Catalogs\ShipCatalog;
 use App\Catalogs\WorldCatalog;
 use App\Enums\MissionType;
-use App\Catalogs\ShipCatalog;
 use App\Enums\ShipFaction;
 use App\Enums\ShipType;
-use LogicException;
 use InvalidArgumentException;
+use LogicException;
+use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
-use PHPUnit\Framework\TestCase;
 
 class MissionCatalogTest extends TestCase
 {

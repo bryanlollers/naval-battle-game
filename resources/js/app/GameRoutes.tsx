@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Outlet, useLocation, useOutletContext } from 'react-router';
+import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { GameBanner } from './GameBanner';
+import { BattlePage } from '../features/combat/BattlePage';
 import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuartersPage';
+import { researchState } from '../features/captains-quarters/skillData';
 import type { Skills } from '../features/captains-quarters/skillData';
 import { Docks } from '../features/docks/Docks';
 import type { DockPlayer } from '../features/docks/Docks';
@@ -39,6 +41,7 @@ const pageTitles: Record<string, string> = {
     '/foundry': 'Foundry',
     '/quarters': 'Captain’s Quarters',
     '/exploration': 'Exploration',
+    '/battle': 'Battle',
 };
 
 interface GameContext {
@@ -60,6 +63,8 @@ interface GameContext {
     saveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
     activateLoadout: (position: number) => Promise<void>;
     setGold: (gold: number) => void;
+    /** Reload the player's data, e.g. after a battle changed what is locked or under repair. */
+    reload: () => void;
 }
 
 /** Layout route for the signed-in game pages: loads the player's data once and shares it with every page. */
@@ -150,6 +155,7 @@ export function GameLayout() {
             setData(await request<GameData>(`/api/skill-loadouts/${position}`, { method: 'PUT', data: { name, skillIds } }));
         },
         setGold,
+        reload: () => setAttempt((current) => current + 1),
         async activateLoadout(position) {
             setData(await request<GameData>('/api/skill-loadouts/active', { method: 'PUT', data: { position } }));
         },
@@ -165,12 +171,19 @@ const useGame = () => useOutletContext<GameContext>();
 
 export function DocksRoute() {
     const { data, now } = useGame();
-    return <Docks player={data.player} fleets={data.fleets} now={now} shipCount={data.ships.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} />;
+    const research = data.skills.catalog.flatMap((skill) => researchState(skill, now) === 'researching' && skill.startedAt && skill.completesAt
+        ? [{ name: skill.name, startedAt: skill.startedAt, completesAt: skill.completesAt }]
+        : []);
+    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={data.ships.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} ships={data.ships} />;
 }
 
 export function ShipsRoute() {
-    const { builtShips, renameShip } = useGame();
-    return <ShipsPage ships={builtShips} onRename={renameShip} />;
+    const { data, builtShips, now, renameShip } = useGame();
+    // Ships whose fleet is away on salvage, with that trip.
+    const away = Object.fromEntries(data.fleets.flatMap(({ name, salvage, shipIds }) => salvage && Date.parse(salvage.completesAt) > now
+        ? shipIds.map((id) => [id, { fleetName: name, salvage }])
+        : []));
+    return <ShipsPage ships={builtShips} away={away} now={now} onRename={renameShip} />;
 }
 
 export function FleetRoute() {
@@ -204,5 +217,12 @@ export function QuartersRoute() {
 
 export function ExplorationRoute() {
     const { now, setGold } = useGame();
-    return <ExplorationPage now={now} onGold={setGold} />;
+    const navigate = useNavigate();
+    return <ExplorationPage now={now} onGold={setGold} onBattle={() => navigate('/battle')} />;
+}
+
+export function BattleRoute() {
+    const { reload } = useGame();
+    const navigate = useNavigate();
+    return <BattlePage onExit={() => { reload(); navigate('/exploration'); }} />;
 }
