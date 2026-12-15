@@ -1,0 +1,256 @@
+import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { useEffect, useRef, useState } from 'react';
+import { Crosshair, LocateFixed } from 'lucide-react';
+import { backgroundUrl } from './backgrounds';
+import type { BackgroundId } from './backgrounds';
+import { gridColumns, gridPoint, gridRows, plannedTargets } from './battle';
+import type { Battle, Unit } from './battle';
+import { shipSheetUrl, shipSprites } from '../../shared/shipSprites';
+
+// Square battlefield. gridOffsetY centers the formation (grid plus the tallest sprites) vertically.
+const width = 1440;
+const height = 1440;
+const gridOffsetY = 410;
+// Keep at or below the sheet frame height (about 250 px); larger values blur the sprites.
+const spriteHeight = { sloop: 175, brig: 200, frigate: 220, galleon: 250 };
+const meterClass = 'm-0 block h-[clamp(11px,1.2vw,17px)] w-full appearance-none [&::-webkit-meter-bar]:rounded-[5px] [&::-webkit-meter-bar]:border-0 '
+    + '[&::-webkit-meter-bar]:bg-abyss [&::-webkit-meter-optimum-value]:rounded-[5px] [&::-moz-meter-bar]:rounded-[5px]';
+const allyMeter = '[&::-webkit-meter-optimum-value]:bg-ally [&::-moz-meter-bar]:bg-ally';
+const enemyMeter = '[&::-webkit-meter-optimum-value]:bg-enemy [&::-moz-meter-bar]:bg-enemy';
+
+const activeColor = 0xffd185;
+const playerColor = 0x4fe3dc;
+const targetColor = 0xff8371;
+/** Tint applied to a ship sprite while it flashes from a hit. */
+const hitTint = 0xff4a3d;
+
+/** Corner points of a grid cell in canvas coordinates, for Graphics.poly. */
+function cellPolygon(row: number, column: number) {
+    return [[row - 0.5, column - 0.5], [row - 0.5, column + 0.5], [row + 0.5, column + 0.5], [row + 0.5, column - 0.5]]
+        .flatMap(([r, c]) => {
+            const { x, y } = gridPoint(r, c);
+            return [x, y + gridOffsetY];
+        });
+}
+
+// Development overlay for the 4×3 placement grid. Open the page with ?grid to show it.
+const showGrid = new URLSearchParams(window.location.search).has('grid');
+const playerRows = [2, 3];
+
+function gridLayer() {
+    const layer = new Container();
+    for (const row of gridRows) {
+        for (const column of gridColumns) {
+            const color = playerRows.includes(row) ? playerColor : targetColor;
+            layer.addChild(new Graphics().poly(cellPolygon(row, column))
+                .fill({ color, alpha: 0.08 }).stroke({ color, width: 2, alpha: 0.7 }));
+            const center = gridPoint(row, column);
+            const label = new Text({ text: `${row},${column}`, style: { fill: color, fontSize: 16, fontWeight: 'bold' } });
+            label.anchor.set(0.5);
+            label.position.set(center.x, center.y + gridOffsetY);
+            layer.addChild(label);
+        }
+    }
+    return layer;
+}
+
+function layout(unit: Unit) {
+    const sheet = shipSprites[unit.sprite];
+    const frame = sheet.se;
+    const scale = spriteHeight[unit.type] / frame.height;
+    const { x, y } = gridPoint(unit.row, unit.column);
+    return { unit, sheet, frame, scale, x, y: y + gridOffsetY };
+}
+
+interface Props {
+    battle: Battle;
+    background: BackgroundId;
+    /** Player is choosing targets for the active ship's weapon. */
+    selecting: boolean;
+    selected: string[];
+    onSelect: (id: string) => void;
+}
+
+/** Matches the hit animation duration in app.css. */
+const hitDisplayMs = 1600;
+const hitStaggerMs = 120;
+/** How long a damaged ship stays tinted red. */
+const hitFlashMs = 450;
+
+/** Mount with a new key whenever the fleets change: the scene is built once from battle.units. */
+export function BattleScene({ battle, background, selecting, selected, onSelect }: Props) {
+    const mount = useRef<HTMLDivElement>(null);
+    const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+    const render = useRef<(battle: Battle, selected: string[], selecting: boolean, flashing: boolean) => void>(null);
+    // Ships damaged by the latest attack flash red until this matches battle.hits.
+    const [flashedHits, setFlashedHits] = useState<Battle['hits'] | null>(null);
+    const flashing = flashedHits !== battle.hits && battle.hits.length > 0;
+    const latest = useRef({ battle, selected, selecting, flashing });
+    const [fleetLayout] = useState(() => battle.units.map(layout));
+    const oceanUrl = backgroundUrl(background);
+    // Damage numbers are removed once their fade ends, so they never linger even if the CSS animation does not run.
+    const [fadedHits, setFadedHits] = useState<Battle['hits'] | null>(null);
+
+    useEffect(() => {
+        if (battle.hits.length === 0) return;
+        const hits = battle.hits;
+        const timer = window.setTimeout(() => setFadedHits(hits), hitDisplayMs + (hits.length - 1) * hitStaggerMs);
+        return () => window.clearTimeout(timer);
+    }, [battle.hits]);
+
+    useEffect(() => {
+        latest.current = { battle, selected, selecting, flashing };
+        render.current?.(battle, selected, selecting, flashing);
+    }, [battle, selected, selecting, flashing]);
+
+    useEffect(() => {
+        if (battle.hits.length === 0) return;
+        const hits = battle.hits;
+        const timer = window.setTimeout(() => setFlashedHits(hits), hitFlashMs);
+        return () => window.clearTimeout(timer);
+    }, [battle.hits]);
+
+    useEffect(() => {
+        const host = mount.current;
+        if (!host) return;
+        let disposed = false;
+        let initialized = false;
+        let loaded = false;
+        const app = new Application();
+        const frameTextures: Texture[] = [];
+        const assetUrls = [...new Set([oceanUrl, ...fleetLayout.map(({ unit }) => shipSheetUrl(unit.sprite))])];
+
+        async function load() {
+            await app.init({ width, height, preference: 'webgl', backgroundColor: 0x0b1825, autoStart: false });
+            initialized = true;
+            if (disposed) {
+                app.destroy();
+                return;
+            }
+            const textures = await Assets.load<Texture>(assetUrls);
+            loaded = true;
+            if (disposed) return;
+            const ocean = new Sprite(textures[oceanUrl]);
+            const scale = Math.max(width / ocean.texture.width, height / ocean.texture.height);
+            ocean.scale.set(scale);
+            ocean.anchor.set(0.5);
+            ocean.position.set(width / 2, height / 2);
+            app.stage.addChild(ocean);
+            if (showGrid) app.stage.addChild(gridLayer());
+
+            const highlights = new Container();
+            const fleet = new Container({ sortableChildren: true });
+            app.stage.addChild(highlights, fleet);
+            const vessels = fleetLayout.map(({ unit, x, y, frame, scale }) => {
+                const vessel = new Container({ x, y, zIndex: y });
+                const cell = (color: number) => new Graphics().poly(cellPolygon(unit.row, unit.column))
+                    .fill({ color, alpha: 0.22 }).stroke({ color, width: 3, alpha: 0.9 });
+                const active = cell(unit.side === 'player' ? playerColor : activeColor);
+                const target = cell(targetColor);
+                highlights.addChild(active, target);
+                const texture = new Texture({
+                    source: textures[shipSheetUrl(unit.sprite)].source,
+                    frame: new Rectangle(frame.x, frame.y, frame.width, frame.height),
+                });
+                frameTextures.push(texture);
+                const sprite = new Sprite(texture);
+                sprite.anchor.set(frame.anchor.x, frame.anchor.y);
+                sprite.scale.set(scale);
+                vessel.addChild(sprite);
+                fleet.addChild(vessel);
+                return { unit, vessel, sprite, active, target };
+            });
+
+            render.current = (state, chosen, choosing, flash) => {
+                const actor = state.queue[0];
+                const actorSide = state.units.find((unit) => unit.id === actor)?.side;
+                const targets = plannedTargets(state, chosen);
+                const damaged = flash ? state.hits.filter((hit) => !hit.missed).map((hit) => hit.target) : [];
+                for (const { unit, vessel, sprite, active, target } of vessels) {
+                    sprite.tint = damaged.includes(unit.id) ? hitTint : 0xffffff;
+                    const afloat = state.hp[unit.id] > 0;
+                    vessel.visible = afloat;
+                    active.visible = afloat && actor === unit.id;
+                    // While choosing, mark every ship that can be targeted.
+                    target.visible = afloat && (targets.includes(unit.id) || (choosing && unit.side !== actorSide));
+                }
+                app.render();
+            };
+            host?.appendChild(app.canvas);
+            render.current(latest.current.battle, latest.current.selected, latest.current.selecting, latest.current.flashing);
+            setStatus('ready');
+        }
+
+        void load().catch(() => {
+            if (!disposed) setStatus('failed');
+        });
+        return () => {
+            disposed = true;
+            render.current = null;
+            if (initialized) app.destroy({ removeView: true }, { children: true });
+            frameTextures.forEach((texture) => texture.destroy());
+            if (loaded) void Assets.unload(assetUrls);
+        };
+    }, [fleetLayout, oceanUrl]);
+
+    const visibleFleet = fleetLayout.filter(({ unit }) => battle.hp[unit.id] > 0);
+    const actor = battle.units.find((unit) => unit.id === battle.queue[0]);
+    const selectable = selecting && actor ? visibleFleet.filter(({ unit }) => unit.side !== actor.side) : [];
+
+    return (
+        <div className="relative bg-deep bg-cover bg-center" data-renderer={status} style={{ aspectRatio: `${width} / ${height}`, backgroundImage: `url(${oceanUrl})` }}>
+            <div className="absolute inset-0 [&>canvas]:block [&>canvas]:size-full" ref={mount} aria-hidden="true" />
+            {status === 'failed' && (
+                <div className="absolute inset-0" aria-hidden="true">
+                    {visibleFleet.map(({ unit, sheet, frame, scale, x, y }) => (
+                        <div key={unit.id} className="absolute bg-no-repeat" style={{
+                            left: `${x / width * 100}%`,
+                            top: `${y / height * 100}%`,
+                            width: `${frame.width * scale / width * 100}%`,
+                            aspectRatio: `${frame.width} / ${frame.height}`,
+                            transform: `translate(-${frame.anchor.x * 100}%, -${frame.anchor.y * 100}%)`,
+                            backgroundImage: `url(${shipSheetUrl(unit.sprite)})`,
+                            backgroundSize: `${sheet.width / frame.width * 100}% ${sheet.height / frame.height * 100}%`,
+                            backgroundPosition: `${frame.x / (sheet.width - frame.width) * 100}% ${frame.y / (sheet.height - frame.height) * 100}%`,
+                        }} />
+                    ))}
+                </div>
+            )}
+            {visibleFleet.map(({ unit, frame, scale, x, y }) => {
+                const spriteTop = y - frame.height * scale * frame.anchor.y;
+                const hp = battle.hp[unit.id];
+                return (
+                    <div key={unit.id} data-ship={unit.id}
+                        className="pointer-events-none absolute min-w-[clamp(58px,8vw,125px)] -translate-x-1/2 text-center text-[clamp(8px,1vw,13px)] leading-[1.1] whitespace-nowrap text-white [text-shadow:0_1px_2px_var(--color-abyss),0_0_3px_var(--color-abyss)]"
+                        style={{ left: `${x / width * 100}%`, bottom: `calc(${100 - spriteTop / height * 100}% + 2px)` }}>
+                        <strong className={battle.queue[0] === unit.id ? 'text-gold' : undefined}>{unit.name}</strong>
+                        <div className="mt-0.5 grid items-center *:col-start-1 *:row-start-1">
+                            <meter className={`${meterClass} ${unit.side === 'enemy' ? enemyMeter : allyMeter}`} min={0} max={unit.stats.hullPoints} value={hp} aria-label={`${unit.name} hull points`} />
+                            <span className="z-10 text-[max(8px,.85em)] font-bold" aria-hidden="true">{hp} / {unit.stats.hullPoints}</span>
+                        </div>
+                    </div>
+                );
+            })}
+            {selectable.map(({ unit, x, y }, index) => {
+                const chosen = selected.includes(unit.id);
+                return <button key={unit.id} type="button" aria-pressed={chosen} onClick={() => onSelect(unit.id)}
+                    className={`absolute grid size-14 -translate-x-1/2 -translate-y-full cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 drop-shadow-[0_0_2px_var(--color-abyss)] max-[510px]:size-10 ${chosen ? 'text-enemy' : 'text-maroon-light opacity-60 hover:opacity-100'}`}
+                    style={{ left: `${x / width * 100}%`, top: `calc(${(y - 90) / height * 100}% + 9%)` }}
+                    aria-label={`${chosen ? 'Deselect' : 'Target'} ${unit.name}`}>
+                    {chosen ? <LocateFixed className="size-10 max-[510px]:size-7" aria-hidden="true" /> : <Crosshair className="size-10 max-[510px]:size-7" aria-hidden="true" />}
+                </button>;
+            })}
+            {fadedHits !== battle.hits && battle.hits.map((hit, index) => {
+                const impact = fleetLayout.find(({ unit }) => unit.id === hit.target);
+                if (!impact) return null;
+                // Stack repeated hits on the same ship.
+                const stack = battle.hits.slice(0, index).filter((earlier) => earlier.target === hit.target).length;
+                return <span key={`${battle.log.length}-${index}`} aria-hidden="true"
+                    className={`pointer-events-none absolute animate-hit font-numeric font-black [text-shadow:0_1px_5px_var(--color-abyss),0_0_12px_var(--color-fire)] motion-reduce:-translate-x-1/2 motion-reduce:animate-hit-fade ${hit.missed ? 'text-[clamp(.65rem,1.4vw,1.1rem)] text-text' : hit.critical ? 'text-[clamp(.9rem,2.5vw,2rem)] text-gold' : 'text-[clamp(.75rem,2vw,1.6rem)] text-hit'}`}
+                    style={{ left: `${impact.x / width * 100}%`, top: `${(impact.y - 65 - stack * 55) / height * 100}%`, animationDelay: `${index * hitStaggerMs}ms` }}>
+                    {hit.missed ? 'Miss' : `−${hit.damage}${hit.critical ? '!' : ''}`}
+                </span>;
+            })}
+        </div>
+    );
+}

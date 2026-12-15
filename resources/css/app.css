@@ -1,0 +1,102 @@
+/*
+ * Standardization only: fonts, the color palette and base element defaults.
+ * Component and page styling belongs in Tailwind classes, not here.
+ */
+@import 'tailwindcss';
+@import '@fontsource-variable/alegreya/wght.css';
+@import '@fontsource-variable/cinzel/wght.css';
+@import '@fontsource-variable/inter/wght.css';
+
+@source '../js';
+@source '../views';
+
+@theme {
+    --font-sans: 'Alegreya Variable', Georgia, 'Times New Roman', ui-serif, serif;
+    --font-display: 'Cinzel Variable', Georgia, 'Times New Roman', ui-serif, serif;
+    --font-numeric: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+    /* Captain's Quarters theme. Surfaces (dark wood), darkest to lightest */
+    --color-abyss: #0d0a08;
+    --color-ink: #14100c;
+    --color-deep: #1a1410;
+    --color-surface: #211a14;
+    --color-raised: #2b2119;
+
+    /* Lines and text */
+    --color-line: #5a4630;
+    --color-brass: #856b49;
+    --color-text: #ede3cf;
+    --color-muted: #a8997f;
+
+    /* Accents */
+    --color-gold: #d9b36c;
+    --color-gold-light: #ecc983;
+    --color-ally: #73aeaa;
+    --color-enemy: #ed7767;
+    --color-enemy-deep: #32202a;
+    --color-maroon: #6b1c24;
+    --color-maroon-light: #8a2630;
+    --color-hit: #fff3c8;
+    --color-fire: #ff6c32;
+    --color-danger: #f08a7c;
+    --color-success: #7cc4a4;
+
+    /* Damage numbers pop in, hold while readable, then fade out. */
+    --animate-hit: hit 1.6s ease-out both;
+    --animate-hit-fade: hit-fade 1.6s linear both;
+
+    @keyframes hit {
+        0% {
+            transform: translate(-50%, 10px);
+            opacity: 0;
+        }
+        15% {
+            transform: translate(-50%, -10px);
+            opacity: 1;
+        }
+        60% {
+            transform: translate(-50%, -18px);
+            opacity: 1;
+        }
+        100% {
+            transform: translate(-50%, -34px);
+            opacity: 0;
+        }
+    }
+
+    @keyframes hit-fade {
+        0%,
+        60% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0;
+        }
+    }
+}
+
+@layer base {
+    html {
+        color-scheme: dark;
+        /* Reserve the scrollbar space so layouts do not shift when a scrollbar appears. */
+        scrollbar-gutter: stable;
+    }
+
+    body {
+        @apply min-h-screen bg-ink font-sans text-text antialiased;
+    }
+
+    h1,
+    h2,
+    h3 {
+        @apply font-display;
+    }
+
+    a {
+        @apply text-gold underline-offset-2 hover:underline;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-gold;
+    }
+}

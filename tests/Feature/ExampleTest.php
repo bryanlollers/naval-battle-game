@@ -1,0 +1,31 @@
+<?php
+
+namespace Tests\Feature;
+
+// use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ExampleTest extends TestCase
+{
+    public function test_known_spa_urls_share_the_shell_and_combat_stays_public(): void
+    {
+        $this->withoutVite();
+
+        foreach (['/', '/sign-in', '/sign-up', '/onboarding', '/docks', '/ships', '/fleet', '/weapons', '/shipyard'] as $path) {
+            $this->get($path)->assertOk()->assertViewIs('spa');
+        }
+
+        $this->get('/combat')->assertOk()->assertViewIs('combat');
+        $this->getJson('/combat/catalog')->assertOk()
+            ->assertJsonCount(12, 'ships')
+            ->assertJsonCount(10, 'weapons')
+            ->assertJsonCount(5, 'rarities')
+            ->assertJsonPath('ships.0.baseStats.hullPoints', 85)
+            ->assertJsonPath('parts.1', ['id' => 'armor-plating', 'label' => 'Armor Plating', 'stat' => 'defense', 'bonusPercentPerLevel' => 5])
+            ->assertJsonPath('referenceDamage', 20);
+        $this->get('/unknown')->assertNotFound();
+        $this->get('/docks/unknown')->assertNotFound();
+        $this->getJson('/api/unknown')->assertNotFound()->assertJsonStructure(['message']);
+        $this->get('/session')->assertOk()->assertJsonPath('state', 'guest');
+    }
+}

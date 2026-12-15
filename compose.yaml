@@ -1,0 +1,46 @@
+﻿services:
+    laravel.test:
+        build:
+            context: ./docker
+            args:
+                WWWGROUP: ${WWWGROUP:-1000}
+                WWWUSER: ${WWWUSER:-1000}
+        image: naval-battle-sail:local
+        user: "${APP_CONTAINER_USER:-root}"
+        ports:
+            - "127.0.0.1:${APP_PORT:-8000}:8000"
+        environment:
+            LARAVEL_SAIL: 1
+        volumes:
+            - ".:/var/www/html"
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+    mysql:
+        image: mysql:8.4
+        environment:
+            MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+            MYSQL_DATABASE: ${DB_DATABASE}
+            MYSQL_USER: ${DB_USERNAME}
+            MYSQL_PASSWORD: ${DB_PASSWORD}
+        volumes:
+            - sail-mysql:/var/lib/mysql
+        healthcheck:
+            test: ["CMD-SHELL", "mysql --protocol=tcp -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+            interval: 5s
+            timeout: 5s
+            retries: 12
+    redis:
+        image: redis:alpine
+        volumes:
+            - sail-redis:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+volumes:
+    sail-mysql:
+    sail-redis:

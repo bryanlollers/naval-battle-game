@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { errorMessage } from '../../shared/request';
+import { ShipPortrait } from '../../shared/ShipPortrait';
+import { Button, Details, ErrorText, inputClass, NoticeText, Panel } from '../../shared/ui';
+import { WeaponIcon } from '../../shared/WeaponIcon';
+import { targetingLabel } from '../../shared/weaponData';
+import type { Weapon } from '../../shared/weaponData';
+
+interface WeaponShip {
+    id: number;
+    name: string;
+    faction: string;
+    type: string;
+}
+
+interface Props {
+    ships: WeaponShip[];
+    weapons: Weapon[];
+    onEquip: (shipId: number, weaponId: number) => Promise<void>;
+}
+
+export function WeaponsPage({ ships, weapons, onEquip }: Props) {
+    return <Panel>
+        <p className="mb-4 text-sm text-muted">Every ship carries exactly one weapon. Equipping a weapon that another ship carries swaps their weapons; otherwise the replaced weapon returns to your inventory.</p>
+        <ul className="grid gap-4" aria-label="Owned weapons">
+            {weapons.map((weapon) => <li key={weapon.id}>
+                <WeaponCard weapon={weapon} ships={ships} onEquip={onEquip} />
+            </li>)}
+        </ul>
+    </Panel>;
+}
+
+function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponShip[]; onEquip: Props['onEquip'] }) {
+    const [target, setTarget] = useState('');
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const holder = ships.find((ship) => ship.id === weapon.shipId);
+    const candidates = ships.filter((ship) => ship.id !== weapon.shipId);
+    const headingId = `weapon-${weapon.id}`;
+
+    async function equip(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const ship = candidates.find((entry) => entry.id === Number(target));
+        if (!ship) return;
+        setPending(true);
+        setError('');
+        setNotice('');
+
+        try {
+            await onEquip(ship.id, weapon.id);
+            setTarget('');
+            setNotice(`${weapon.name} equipped on ${ship.name}.`);
+        } catch (failure) {
+            setError(errorMessage(failure));
+        } finally {
+            setPending(false);
+        }
+    }
+
+    return <section className="grid gap-4 rounded-lg border border-line bg-deep p-4" aria-labelledby={headingId}>
+        <div className="flex items-center gap-3">
+            <WeaponIcon designId={weapon.designId} className="h-16 w-20 shrink-0" />
+            <div className="grid gap-0.5">
+                <h3 id={headingId} className="text-lg font-bold">{weapon.name}</h3>
+                <span className="text-sm capitalize text-gold">{weapon.rarity} +{weapon.enhancement}</span>
+            </div>
+        </div>
+        <Details columns items={[
+            ['Base damage', weapon.baseDamage],
+            ['Accuracy', `${weapon.accuracy}%`],
+            ['Targeting', targetingLabel(weapon)],
+        ]} />
+        {holder ? <div className="flex items-center gap-3 text-sm">
+            <ShipPortrait faction={holder.faction} type={holder.type} className="w-10 shrink-0" />
+            <span>Equipped on <strong>{holder.name}</strong></span>
+        </div> : <p className="text-sm text-muted">In inventory</p>}
+        {candidates.length > 0 && <form className="flex flex-wrap items-end gap-2" onSubmit={equip}>
+            <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">Equip on
+                <select className={inputClass} value={target} disabled={pending} onChange={(event) => { setTarget(event.target.value); setNotice(''); }}>
+                    <option value="">Choose a ship</option>
+                    {candidates.map((ship) => <option key={ship.id} value={ship.id}>{ship.name}</option>)}
+                </select>
+            </label>
+            <Button type="submit" variant="primary" disabled={pending || !target}>{pending ? 'Equipping…' : 'Equip'}</Button>
+        </form>}
+        {error && <ErrorText>{error}</ErrorText>}
+        {notice && <NoticeText>{notice}</NoticeText>}
+    </section>;
+}

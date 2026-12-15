@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Data;
+
+use App\Enums\MissionType;
+use App\Enums\ShipFaction;
+use App\Enums\ShipType;
+use InvalidArgumentException;
+use Random\Randomizer;
+
+final readonly class MissionDefinition
+{
+    /** Salvage dispatch durations in hours. */
+    public const SALVAGE_HOURS = [1, 2, 4, 8];
+
+    public const SALVAGE_GOLD_PER_TIER_HOUR = 2_000;
+
+    public const BATTLE_XP_PER_TIER = 100;
+
+    public const BATTLE_GOLD_PER_TIER = 1_000;
+
+    public const BATTLE_MIN_ENEMIES = 1;
+
+    public const BATTLE_MAX_ENEMIES = 3;
+
+    /**
+     * @param  ?string  $subareaId  Null for a sea's boss mission.
+     * @param  int  $tier  Subarea tier for salvage and battle; the sea's last subarea tier for a boss.
+     * @param  array<string, int>  $enemyShipWeights  Battle only: percent chance of each enemy ship type, keyed by ShipType value.
+     *                                                 Empty for salvage and for bosses, whose encounter is fixed.
+     * @param  array<int, int>  $enemyFleetSizeWeights  Battle only: percent chance of each enemy fleet size, keyed by ship count.
+     */
+    public function __construct(
+        public string $id,
+        public MissionType $type,
+        public string $seaId,
+        public ?string $subareaId,
+        public int $tier,
+        public int $minEnemyLevel,
+        public int $maxEnemyLevel,
+        public array $enemyShipWeights = [],
+        public array $enemyFleetSizeWeights = [],
+    ) {
+        if (($type === MissionType::Boss) !== ($subareaId === null)) {
+            throw new InvalidArgumentException('Only boss missions have no subarea.');
+        }
+
+        if ($type !== MissionType::Battle) {
+            if ($enemyShipWeights !== [] || $enemyFleetSizeWeights !== []) {
+                throw new InvalidArgumentException('Only battle missions roll random enemy ship types.');
+            }
+
+            return;
+        }
+
+        foreach ($enemyShipWeights as $shipType => $weight) {
+            if (ShipType::tryFrom($shipType) === null || $weight < 0) {
+                throw new InvalidArgumentException("Invalid enemy ship weight for {$shipType}.");
+            }
+        }
+
+        if (array_sum($enemyShipWeights) !== 100) {
+            throw new InvalidArgumentException('Enemy ship weights must total 100.');
+        }
+
+        foreach ($enemyFleetSizeWeights as $size => $weight) {
+            if ($size < self::BATTLE_MIN_ENEMIES || $size > self::BATTLE_MAX_ENEMIES || $weight < 0) {
+                throw new InvalidArgumentException("Invalid enemy fleet size weight for {$size} ships.");
+            }
+        }
+
+        if (array_sum($enemyFleetSizeWeights) !== 100) {
+            throw new InvalidArgumentException('Enemy fleet size weights must total 100.');
+        }
+    }
+
+    /** Rolls how many enemy ships a battle has. */
+    public function rollEnemyFleetSize(Randomizer $random): int
+    {
+        return $this->pickWeighted($this->enemyFleetSizeWeights, $random);
+    }
+
+    /** Rolls the type of one enemy ship in a battle. */
+    public function rollEnemyShipType(Randomizer $random): ShipType
+    {
+        return ShipType::from($this->pickWeighted($this->enemyShipWeights, $random));
+    }
+
+    /**
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, int>  $weights  Percent weights totalling 100.
+     * @return TKey
+     */
+    private function pickWeighted(array $weights, Randomizer $random): int|string
+    {
+        if ($this->type !== MissionType::Battle) {
+            throw new InvalidArgumentException('Only battle missions roll random enemies.');
+        }
+
+        $roll = $random->getInt(1, 100);
+
+        foreach ($weights as $key => $weight) {
+            $roll -= $weight;
+
+            if ($roll <= 0) {
+                return $key;
+            }
+        }
+
+        throw new \LogicException('Weights do not cover the roll.');
+    }
+
+    /** Rolls one enemy ship's level within the subarea's level range. */
+    public function rollEnemyLevel(Randomizer $random): int
+    {
+        if ($this->type !== MissionType::Battle) {
+            throw new InvalidArgumentException('Only battle missions roll random enemy levels.');
+        }
+
+        return $random->getInt($this->minEnemyLevel, $this->maxEnemyLevel);
+    }
+
+    /** Rolls one enemy ship's design id: a ship of the player's opposing faction, of a rolled type. */
+    public function rollEnemyShipDesignId(ShipFaction $playerFaction, Randomizer $random): string
+    {
+        return $playerFaction->opponent()->value.'-'.$this->rollEnemyShipType($random)->value;
+    }
+
+    public function isRepeatable(): bool
+    {
+        return $this->type !== MissionType::Boss;
+    }
+
+    public function salvageGold(int $hours): int
+    {
+        if ($this->type !== MissionType::Salvage) {
+            throw new InvalidArgumentException('Only salvage missions pay per hour.');
+        }
+
+        if (! in_array($hours, self::SALVAGE_HOURS, true)) {
+            throw new InvalidArgumentException('Salvage duration must be one of '.implode(', ', self::SALVAGE_HOURS).' hours.');
+        }
+
+        return self::SALVAGE_GOLD_PER_TIER_HOUR * $this->tier * $hours;
+    }
+
+    /** XP for a victory. Salvage pays none; boss rewards are defined in a later phase. */
+    public function victoryXp(): int
+    {
+        return $this->type === MissionType::Battle ? self::BATTLE_XP_PER_TIER * $this->tier : 0;
+    }
+
+    /** Gold for a battle victory. Boss rewards are defined in a later phase. */
+    public function victoryGold(): int
+    {
+        return $this->type === MissionType::Battle ? self::BATTLE_GOLD_PER_TIER * $this->tier : 0;
+    }
+}

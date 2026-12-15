@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { errorMessage, request } from '../../shared/request';
+import { ShipPortrait } from '../../shared/ShipPortrait';
+import { parts, stats } from '../../shared/shipData';
+import type { Ship } from '../../shared/shipData';
+import { Button, Details, ErrorText, Field, NoticeText, Panel } from '../../shared/ui';
+
+export function ShipsPage({ ships, onRename }: { ships: Ship[]; onRename: (id: number, name: string) => void }) {
+    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
+
+    return <Panel>
+        {selected ? <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+            <ul className="grid content-start gap-2" aria-label="Owned ships">
+                {ships.map((ship) => <li key={ship.id}>
+                    <button type="button" aria-pressed={selected.id === ship.id} onClick={() => setSelectedId(ship.id)}
+                        className="flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
+                        <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
+                        <span className="grid min-w-0 gap-0.5">
+                            <strong className="wrap-anywhere">{ship.name}</strong>
+                            <span className="text-xs capitalize text-muted">{ship.faction} · {ship.type}</span>
+                        </span>
+                    </button>
+                </li>)}
+            </ul>
+            <div className="grid min-w-0 content-start gap-4 rounded-lg border border-line bg-deep p-4">
+                <ShipDetails key={selected.id} ship={selected} onRename={(name) => onRename(selected.id, name)} />
+            </div>
+        </div> : <p className="text-muted">No owned ships.</p>}
+    </Panel>;
+}
+
+const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold';
+
+function ShipDetails({ ship, onRename }: { ship: Ship; onRename: (name: string) => void }) {
+    const [name, setName] = useState(ship.name);
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+
+    async function rename(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setPending(true);
+        setError('');
+        setNotice('');
+
+        try {
+            const result = await request<{ name: string }>('/api/ships/' + ship.id, { method: 'PATCH', data: { name } });
+            onRename(result.name);
+            setName(result.name);
+            setNotice('Ship renamed.');
+        } catch (failure) {
+            setError(errorMessage(failure));
+        } finally {
+            setPending(false);
+        }
+    }
+
+    return <>
+        <div className="grid justify-items-center gap-3 text-center">
+            <ShipPortrait faction={ship.faction} type={ship.type} className="w-48" />
+            <div className="min-w-0">
+                <p className="text-sm capitalize text-muted">{ship.faction} · {ship.type}</p>
+                <h3 className="text-xl font-bold wrap-anywhere">{ship.name}</h3>
+            </div>
+        </div>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={rename}>
+            <div className="min-w-48 flex-1">
+                <Field label="Ship name" value={name} maxLength={40} required disabled={pending}
+                    onChange={(event) => { setName(event.target.value); setNotice(''); }} />
+            </div>
+            <Button type="submit" disabled={pending || !name.trim() || name.trim() === ship.name}>
+                {pending ? 'Saving…' : 'Rename Ship'}
+            </Button>
+        </form>
+        {error && <ErrorText>{error}</ErrorText>}
+        {notice && <NoticeText>{notice}</NoticeText>}
+        <h4 className={sectionHeading}>Equipped Weapon</h4>
+        <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line bg-deep px-3 py-2">
+            <strong>{ship.weapon.name}</strong>
+            <span className="text-sm capitalize text-gold">{ship.weapon.rarity} +{ship.weapon.enhancement}</span></p>
+        <h4 className={sectionHeading}>Ship Stats</h4>
+        <Details columns items={stats.map(([key, label, unit]) => [label, <>{ship.stats[key]}{unit}</>])} />
+        <h4 className={sectionHeading}>Part Upgrades</h4>
+        <Details columns items={parts.map(([key, label]) => [label, '+' + ship.upgrades[key]])} />
+    </>;
+}
+

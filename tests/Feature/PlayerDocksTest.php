@@ -1,0 +1,328 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Data\ShipUpgrades;
+use App\Enums\ShipType;
+use App\Enums\WeaponRarity;
+use App\Models\Player;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class PlayerDocksTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_registration_creates_an_account_and_signs_in_pending_onboarding(): void
+    {
+        $this->postJson('/sign-up', [
+            'email' => '  Captain@Example.test  ',
+            'password' => 'harbor-password',
+            'password_confirmation' => 'different-password',
+        ])->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->assertGuest();
+
+        $this->postJson('/sign-up', [
+            'email' => 'captain@example.test',
+            'password' => "harbor\0password",
+            'password_confirmation' => "harbor\0password",
+        ])->assertUnprocessable()->assertJsonValidationErrors('password');
+
+        $this->postJson('/sign-up', [
+            'email' => '  Captain@Example.test  ',
+            'password' => 'harbor-password',
+            'password_confirmation' => 'harbor-password',
+        ])->assertNoContent();
+
+        $user = User::query()->sole();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame('captain@example.test', $user->email);
+        $this->assertNull($user->name);
+        $this->assertDatabaseCount('players', 0);
+        $this->getJson('/session')->assertOk()->assertJsonPath('state', 'onboarding');
+        $this->getJson('/api/game')->assertForbidden();
+        $this->withoutVite()->get('/onboarding')->assertOk();
+
+        $this->postJson('/sign-out')->assertNoContent();
+        $this->assertGuest();
+        $this->getJson('/session')->assertJsonPath('state', 'guest');
+        $this->postJson('/sign-up', [
+            'email' => 'CAPTAIN@example.test',
+            'password' => 'harbor-password',
+            'password_confirmation' => 'harbor-password',
+        ])->assertUnprocessable()->assertJsonValidationErrors('email');
+
+        $this->postJson('/sign-in', ['email' => $user->email, 'password' => 'wrong-password'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->postJson('/sign-in', ['email' => 'CAPTAIN@example.test', 'password' => 'harbor-password'])
+            ->assertNoContent();
+        $this->getJson('/session')->assertJsonPath('state', 'onboarding');
+    }
+
+    #[DataProvider('starterFactions')]
+    public function test_confirmation_provisions_one_starter_ship_and_equipped_cannon(string $faction): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $this->postJson('/api/onboarding', ['name' => '  Sea   Captain  ', 'faction' => $faction, 'confirmed' => true])
+            ->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Other Captain', 'faction' => 'naval', 'confirmed' => true])
+            ->assertNoContent();
+
+        $player = $user->player()->sole();
+        $ship = $player->ships()->sole();
+        $this->assertSame('Sea Captain', $player->name);
+        $this->assertSame($faction, $player->faction->value);
+        $this->assertSame(1, $player->level);
+        $this->assertSame($faction.'-sloop', $ship->design_id);
+        $weapon = $player->weapons()->sole();
+        $this->assertSame($weapon->id, $ship->owned_weapon_id);
+        $this->assertSame('standard-cannon', $weapon->design_id);
+        $this->assertSame(WeaponRarity::Common, $weapon->rarity);
+        $this->assertSame(0, $weapon->enhancement);
+        $this->assertSame($ship->id, $player->fleetSlots()->sole()->owned_ship_id);
+        $this->assertSame(1, $player->fleetSlots()->sole()->position);
+
+        $this->getJson('/session')->assertOk()->assertJsonPath('state', 'ready')
+            ->assertHeaderContains('Cache-Control', 'no-store');
+        $this->withoutVite()->get('/docks')->assertOk();
+        $this->getJson('/api/game')->assertOk()
+            ->assertJsonPath('player.level', 1)
+            ->assertJsonPath('ships.0.weapon.name', 'Standard Cannon')
+            ->assertJsonPath('ships.0.weapon.rarity', 'common')
+            ->assertJsonPath('ships.0.weapon.enhancement', 0)
+            ->assertJsonPath('ships.0.weapon.baseDamage', 20)
+            ->assertJsonPath('weapons.0.shipId', $ship->id)
+            ->assertJsonPath('ships.0.stats.hullPoints', 85)
+            ->assertJsonPath('ships.0.upgrades.rudder', 0)
+            ->assertJsonPath('fleet', [$ship->id]);
+    }
+
+    public static function starterFactions(): array
+    {
+        return [['naval'], ['pirate']];
+    }
+
+    public function test_confirmation_requires_a_valid_name_faction_and_explicit_confirmation(): void
+    {
+        $this->getJson('/api/game')->assertUnauthorized();
+        $this->postJson('/sign-out')->assertUnauthorized();
+        $this->postJson('/api/onboarding')->assertUnauthorized();
+
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/api/onboarding', ['name' => '-Bad Name', 'faction' => 'ghost'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'faction', 'confirmed']);
+        $this->assertDatabaseCount('players', 0);
+
+        $this->postJson('/api/onboarding', ['name' => 'Sea Captain', 'faction' => 'pirate', 'confirmed' => true])
+            ->assertNoContent();
+
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/api/onboarding', ['name' => 'sea captain', 'faction' => 'naval', 'confirmed' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertDatabaseCount('players', 1);
+        $this->assertDatabaseCount('owned_ships', 1);
+        $this->assertDatabaseCount('fleet_slots', 1);
+        $this->assertDatabaseCount('owned_weapons', 1);
+    }
+
+    public function test_ship_renames_and_fleet_edits_are_scoped_to_the_player(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $this->postJson('/api/onboarding', ['name' => 'Fleet Captain', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $player = $user->player()->sole();
+        $first = $player->ships()->sole()->id;
+        $second = $this->addShip($player);
+        $third = $this->addShip($player);
+        $fourth = $this->addShip($player);
+        $otherPlayer = User::factory()->create()->player()->create([
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1,
+        ]);
+        $foreign = $this->addShip($otherPlayer);
+
+        $this->getJson('/api/game')->assertOk()->assertJsonCount(4, 'ships');
+        $this->patchJson("/api/ships/{$foreign}", ['name' => 'Stolen'])->assertNotFound();
+        $this->patchJson("/api/ships/{$first}", ['name' => '  Sea Wren  '])->assertOk()->assertJsonPath('name', 'Sea Wren');
+        $this->patchJson("/api/ships/{$first}", ['name' => ' '])->assertUnprocessable();
+        $this->getJson('/api/game')->assertJsonPath('ships.0.name', 'Sea Wren');
+
+        $this->putJson('/api/fleet', ['shipIds' => [$second, $third, $first]])
+            ->assertOk()->assertJsonPath('fleet', [$second, $third, $first]);
+        $this->putJson('/api/fleet', ['shipIds' => [$first, $first]])->assertUnprocessable();
+        $this->putJson('/api/fleet', ['shipIds' => [$first, $second, $third, $fourth]])->assertUnprocessable();
+        $this->putJson('/api/fleet', ['shipIds' => [$first, $foreign]])->assertNotFound();
+        $this->getJson('/api/game')->assertJsonPath('fleet', [$second, $third, $first]);
+        $this->putJson('/api/fleet', ['shipIds' => []])->assertOk()->assertJsonPath('fleet', []);
+        $this->getJson('/api/game')->assertJsonPath('fleet', []);
+    }
+
+    public function test_weapons_can_be_equipped_from_inventory_or_swapped_between_ships(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $this->postJson('/api/onboarding', ['name' => 'Gun Captain', 'faction' => 'pirate', 'confirmed' => true])->assertNoContent();
+        $player = $user->player()->sole();
+        $first = $player->ships()->sole();
+        $starter = $first->owned_weapon_id;
+        $second = $player->ships()->findOrFail($this->addShip($player));
+        $secondWeapon = $second->owned_weapon_id;
+        $spare = $this->addWeapon($player, 'long-gun');
+        $otherPlayer = User::factory()->create()->player()->create([
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'naval', 'level' => 1,
+        ]);
+        $foreignWeapon = $this->addWeapon($otherPlayer, 'mortar');
+        $foreignShip = $this->addShip($otherPlayer);
+
+        // From inventory: the replaced weapon returns to the inventory.
+        $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $spare])->assertOk()
+            ->assertJsonPath('ships.0.weapon.name', 'Long Gun')
+            ->assertJsonPath('weapons.0.id', $starter)
+            ->assertJsonPath('weapons.0.shipId', null);
+
+        // From another ship: the two ships swap weapons.
+        $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $secondWeapon])->assertOk();
+        $this->assertSame($secondWeapon, $first->refresh()->owned_weapon_id);
+        $this->assertSame($spare, $second->refresh()->owned_weapon_id);
+
+        // Re-equipping the current weapon changes nothing.
+        $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $secondWeapon])->assertOk();
+        $this->assertSame($secondWeapon, $first->refresh()->owned_weapon_id);
+
+        $this->putJson("/api/ships/{$first->id}/weapon", [])->assertUnprocessable();
+        $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $foreignWeapon])->assertNotFound();
+        $this->putJson("/api/ships/{$foreignShip}/weapon", ['weaponId' => $starter])->assertNotFound();
+        $this->assertSame(3, $player->weapons()->count());
+        $this->assertSame(0, $player->ships()->whereNull('owned_weapon_id')->count());
+    }
+
+    public function test_shipyard_builds_ships_of_the_player_faction_with_a_cannon(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $this->postJson('/api/onboarding', ['name' => 'Yard Captain', 'faction' => 'pirate', 'confirmed' => true])->assertNoContent();
+        $player = $user->player()->sole();
+
+        $this->getJson('/api/game')->assertOk()
+            ->assertJsonCount(4, 'shipyard.designs')
+            ->assertJsonPath('shipyard.designs.0.faction', 'pirate')
+            ->assertJsonPath('shipyard.maxUpgradeLevel', ShipUpgrades::MAX_LEVEL)
+            ->assertJsonPath('shipyard.upgradeBonusPercent.armor-plating', 5)
+            ->assertJsonPath('shipyard.designs.0.cost', 50_000)
+            ->assertJsonPath('shipyard.designs.3.cost', 200_000)
+            ->assertJsonPath('shipyard.designs.0.buildHours', 2)
+            ->assertJsonPath('shipyard.designs.1.buildHours', 4)
+            ->assertJsonPath('shipyard.designs.2.buildHours', 6)
+            ->assertJsonPath('shipyard.designs.3.buildHours', 8)
+            ->assertJsonPath('player.gold', 0);
+
+        $this->postJson('/api/ships', ['type' => 'sloop'])->assertUnprocessable()->assertJsonValidationErrors('type');
+        $player->update(['gold' => 205_000]);
+
+        $this->postJson('/api/ships', ['type' => 'galleon'])->assertCreated()
+            ->assertJsonPath('player.gold', 5_000)
+            ->assertJsonCount(2, 'ships')
+            ->assertJsonPath('ships.1.type', 'galleon')
+            ->assertJsonPath('ships.1.faction', 'pirate')
+            ->assertJsonPath('ships.1.name', 'Pirate Galleon')
+            ->assertJsonPath('ships.1.weapon.name', 'Standard Cannon')
+            ->assertJsonPath('fleet', [$player->ships()->orderBy('id')->first()->id]);
+
+        $this->postJson('/api/ships', ['type' => 'dinghy'])->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->postJson('/api/ships', [])->assertUnprocessable();
+        $this->assertSame(2, $player->ships()->count());
+        $this->assertSame(2, $player->weapons()->count());
+    }
+
+    public function test_ships_under_construction_cannot_be_used_until_their_build_time_passes(): void
+    {
+        $this->freezeSecond();
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $this->postJson('/api/onboarding', ['name' => 'Slow Builder', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $player = $user->player()->sole();
+        $player->update(['gold' => 150_000]);
+        $starter = $player->ships()->sole();
+        $starterWeapon = $starter->owned_weapon_id;
+
+        $this->postJson('/api/ships', ['type' => 'frigate'])->assertCreated()
+            ->assertJsonPath('ships.0.completesAt', now()->toIso8601String())
+            ->assertJsonPath('ships.1.completesAt', now()->addHours(6)->toIso8601String());
+        $frigate = $player->ships()->where('design_id', 'naval-frigate')->sole();
+        $player->update(['gold' => 400_000]);
+
+        $this->postJson('/api/ships', ['type' => 'frigate'])->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->postJson('/api/ships', ['type' => 'sloop'])->assertCreated();
+        $this->postJson('/api/ships', ['type' => 'brig'])->assertCreated()->assertJsonPath('player.gold', 250_000);
+
+        $this->putJson('/api/fleet', ['shipIds' => [$starter->id, $frigate->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors('shipIds');
+        $this->postJson("/api/ships/{$frigate->id}/upgrades", ['part' => 'hull'])
+            ->assertUnprocessable()->assertJsonValidationErrors('part');
+        $this->putJson("/api/ships/{$frigate->id}/weapon", ['weaponId' => $starterWeapon])
+            ->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->putJson("/api/ships/{$starter->id}/weapon", ['weaponId' => $frigate->owned_weapon_id])
+            ->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->assertSame([$starter->id], $player->fleetSlots()->pluck('owned_ship_id')->all());
+
+        $this->travel(6)->hours();
+
+        $this->postJson('/api/ships', ['type' => 'frigate'])->assertCreated();
+
+        $this->putJson('/api/fleet', ['shipIds' => [$starter->id, $frigate->id]])->assertOk();
+        $this->postJson("/api/ships/{$frigate->id}/upgrades", ['part' => 'hull'])->assertOk();
+    }
+
+    public function test_shipyard_upgrades_owned_ship_parts_up_to_the_maximum(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $this->postJson('/api/onboarding', ['name' => 'Refit Captain', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $ship = $user->player()->sole()->ships()->sole();
+        $otherPlayer = User::factory()->create()->player()->create([
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1,
+        ]);
+        $foreignShip = $this->addShip($otherPlayer);
+        $player = $user->player()->sole();
+        $cost = ShipUpgrades::cost(ShipType::Sloop, 0);
+        $player->update(['gold' => $cost - 1]);
+
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'armor-plating'])
+            ->assertUnprocessable()->assertJsonValidationErrors('part');
+        $this->assertSame(0, $ship->refresh()->armor_plating);
+
+        $player->update(['gold' => $cost + ShipUpgrades::cost(ShipType::Sloop, 1)]);
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'armor-plating'])->assertOk()
+            ->assertJsonPath('player.gold', ShipUpgrades::cost(ShipType::Sloop, 1))
+            ->assertJsonPath('ships.0.upgradeCosts.armor-plating', ShipUpgrades::cost(ShipType::Sloop, 1))
+            ->assertJsonPath('ships.0.upgrades.armorPlating', 1)
+            ->assertJsonPath('ships.0.stats.defense', 11);
+
+        $ship->forceFill(['hull' => ShipUpgrades::MAX_LEVEL])->save();
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])
+            ->assertUnprocessable()->assertJsonValidationErrors('part');
+        $this->assertSame(ShipUpgrades::MAX_LEVEL, $ship->refresh()->hull);
+
+        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'cannons'])->assertUnprocessable();
+        $this->postJson("/api/ships/{$foreignShip}/upgrades", ['part' => 'hull'])->assertNotFound();
+        $this->assertSame(0, $otherPlayer->ships()->sole()->hull);
+    }
+
+    private function addShip(Player $player): int
+    {
+        return $player->ships()->create([
+            'design_id' => 'naval-brig',
+            'name' => 'Brig',
+            'owned_weapon_id' => $this->addWeapon($player, 'standard-cannon'),
+            'completes_at' => now(),
+        ])->id;
+    }
+
+    private function addWeapon(Player $player, string $designId): int
+    {
+        return $player->weapons()->create(['design_id' => $designId, 'rarity' => WeaponRarity::Common])->id;
+    }
+}
