@@ -5,7 +5,7 @@ import type { Battle, Unit } from '../../resources/js/features/combat/battle.ts'
 import type { CaptainSkill, Targeting } from '../../resources/js/features/combat/catalog.ts';
 
 // Mirrors CaptainSkillCatalog (tests/Unit/CaptainSkillCatalogTest.php pins the same values on the backend).
-const base = { category: 'test', description: '', modifiers: {}, duration: 0, healPercent: 0, attackPercents: [], maxHullPercent: null, requiredTargeting: null };
+const base = { category: 'test', description: '', modifiers: {}, duration: 0, healPercent: 0, maxHullPercent: null, requiredTargeting: null };
 const skills: Record<string, CaptainSkill> = Object.fromEntries(([
     { id: 'full-broadside', name: 'Full Broadside', target: 'self', modifiers: { 'damage-dealt': 75 }, duration: 2 },
     { id: 'deadeye', name: 'Deadeye', target: 'self', modifiers: { accuracy: 20 }, duration: 2 },

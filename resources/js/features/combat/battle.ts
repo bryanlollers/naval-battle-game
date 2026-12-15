@@ -47,7 +47,7 @@ export interface Hit {
     damage: number;
     missed: boolean;
     critical: boolean;
-    /** The skill whose activation fired this hit. */
+    /** The skill buff (follow-up volley) that fired this hit. */
     skill?: string;
 }
 
@@ -212,11 +212,10 @@ export function attack(battle: Battle, selected: string[], random: Random = Math
     return endTurn(next);
 }
 
-/** One firing of a weapon's full attack sequence. Skills fire a weaker volley or force random hits onto one ship. */
+/** One firing of a weapon's full attack sequence. A follow-up volley buff fires another at reduced damage. */
 interface Volley {
     percent: number;
     skill?: Pick<CaptainSkill, 'id' | 'name'>;
-    focus?: string;
 }
 
 /** Fire the attacker's weapon into `next`, which the caller has already copied. */
@@ -235,8 +234,8 @@ function fire(next: Battle, attacker: Unit, selected: string[], random: Random, 
             targets = selected.slice(0, weapon.count ?? 1).map((id) => () => unitById(next, id));
             break;
         case 'random-targets': {
-            const focusId = volley.focus ?? (focused(next, attacker) ? selected[0] : undefined);
-            const focus = focusId === undefined ? undefined : unitById(next, focusId);
+            // A focused-fire buff sends every random hit at the selected enemy.
+            const focus = focused(next, attacker) ? unitById(next, selected[0]) : undefined;
             targets = Array.from({ length: weapon.count ?? 1 }, () => () => {
                 if (focus) return focus;
                 const pool = alive();
@@ -350,7 +349,6 @@ export function skillBlocker(battle: Battle, unit: Unit, skill: CaptainSkill): s
 /** How many enemies the player picks to activate this skill for the unit. */
 export function skillTargetsToSelect(battle: Battle, unit: Unit, skill: CaptainSkill): number {
     if (skill.target === 'enemy') return 1;
-    if (skill.target === 'weapon') return targetsToSelect(battle, unit);
     return 0;
 }
 
@@ -381,11 +379,6 @@ export function activateSkill(battle: Battle, skillId: string, selected: string[
         next.log.push(`${unit.name} restores ${restored} hull HP.`);
     }
 
-    for (const percent of skill.attackPercents) {
-        if (opponents(next, unit).length === 0) break;
-        fire(next, unit, selected, random, { percent, skill });
-    }
-
     if (skill.duration > 0) {
         const recipients = skill.target === 'self' ? [unit]
             : skill.target === 'enemy' ? [unitById(battle, selected[0])!]
@@ -400,8 +393,8 @@ export function activateSkill(battle: Battle, skillId: string, selected: string[
         next.log.push(`${skill.name}: ${describeModifiers(skill.modifiers)} on ${recipients.map((recipient) => recipient.name).join(', ')} for ${skill.duration} turns.`);
     }
 
-    // A skill's volleys can end the battle; otherwise the same ship stays active.
-    return next.units.some((other) => other.side !== unit.side && next.hp[other.id] > 0) ? next : endTurn(next);
+    // Skills deal no damage, so the battle continues and the same ship stays active.
+    return next;
 }
 
 /** Enemy AI: the first loadout skill it can activate this turn, with its targets, or null. */
@@ -412,8 +405,7 @@ export function enemySkill(battle: Battle): { skillId: string; targets: string[]
     for (const skill of battle.loadouts.enemy) {
         if (skillBlocker(battle, unit, skill)) continue;
         const pool = opponents(battle, unit);
-        const targets = skill.target === 'enemy' ? [pool[Math.floor(random() * pool.length)].id]
-            : skill.target === 'weapon' ? enemyTargets(battle) : [];
+        const targets = skill.target === 'enemy' ? [pool[Math.floor(random() * pool.length)].id] : [];
         if (targets.length === skillTargetsToSelect(battle, unit, skill)) return { skillId: skill.id, targets };
     }
     return null;

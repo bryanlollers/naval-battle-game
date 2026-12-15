@@ -53,7 +53,6 @@ class CombatCatalogController extends Controller
                 'modifiers' => (object) $skill->modifiers,
                 'duration' => $skill->duration,
                 'healPercent' => $skill->healPercent,
-                'attackPercents' => $skill->attackPercents,
                 'maxHullPercent' => $skill->maxHullPercent,
                 'requiredTargeting' => $skill->requiredTargeting?->value,
             ], $skills->all()),

@@ -5,7 +5,7 @@ export interface SkillEntry {
     id: string;
     name: string;
     description: string;
-    target: 'self' | 'enemy' | 'allies' | 'weapon';
+    target: 'self' | 'enemy' | 'allies';
     requiredTargeting: string | null;
     /** Name of the sea whose opening makes the skill eligible for research. */
     sea: string;

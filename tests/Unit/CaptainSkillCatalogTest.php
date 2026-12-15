@@ -16,19 +16,19 @@ class CaptainSkillCatalogTest extends TestCase
     {
         $catalog = new CaptainSkillCatalog;
         $expected = [
-            ['full-broadside', SkillTarget::Self, ['damage-dealt' => 75], 2, 0, [], null, null],
-            ['deadeye', SkillTarget::Self, ['accuracy' => 20], 2, 0, [], null, null],
-            ['evasive-maneuver', SkillTarget::Self, ['evasion' => 15], 2, 0, [], null, null],
-            ['armor-piercing', SkillTarget::Self, ['armor-ignored' => 60], 2, 0, [], null, null],
-            ['emergency-repairs', SkillTarget::Self, [], 0, 30, [], null, null],
-            ['rapid-reload', SkillTarget::Self, ['follow-up-volley' => 60], 1, 0, [], null, null],
-            ['expose-weakness', SkillTarget::Enemy, ['damage-taken' => 25], 2, 0, [], null, null],
-            ['suppressing-fire', SkillTarget::Enemy, ['accuracy' => -20], 2, 0, [], null, null],
-            ['crippling-shot', SkillTarget::Enemy, ['damage-dealt' => -25], 2, 0, [], null, null],
-            ['focused-assault', SkillTarget::Self, ['focused-fire' => 100], 1, 0, [], null, WeaponTargeting::RandomTargets],
-            ['rally-the-fleet', SkillTarget::Allies, ['damage-dealt' => 15], 2, 0, [], null, null],
-            ['defensive-formation', SkillTarget::Allies, ['damage-taken' => -20], 2, 0, [], null, null],
-            ['last-stand', SkillTarget::Self, ['damage-dealt' => 50, 'damage-taken' => -25], 2, 0, [], 25, null],
+            ['full-broadside', SkillTarget::Self, ['damage-dealt' => 75], 2, 0, null, null],
+            ['deadeye', SkillTarget::Self, ['accuracy' => 20], 2, 0, null, null],
+            ['evasive-maneuver', SkillTarget::Self, ['evasion' => 15], 2, 0, null, null],
+            ['armor-piercing', SkillTarget::Self, ['armor-ignored' => 60], 2, 0, null, null],
+            ['emergency-repairs', SkillTarget::Self, [], 0, 30, null, null],
+            ['rapid-reload', SkillTarget::Self, ['follow-up-volley' => 60], 1, 0, null, null],
+            ['expose-weakness', SkillTarget::Enemy, ['damage-taken' => 25], 2, 0, null, null],
+            ['suppressing-fire', SkillTarget::Enemy, ['accuracy' => -20], 2, 0, null, null],
+            ['crippling-shot', SkillTarget::Enemy, ['damage-dealt' => -25], 2, 0, null, null],
+            ['focused-assault', SkillTarget::Self, ['focused-fire' => 100], 1, 0, null, WeaponTargeting::RandomTargets],
+            ['rally-the-fleet', SkillTarget::Allies, ['damage-dealt' => 15], 2, 0, null, null],
+            ['defensive-formation', SkillTarget::Allies, ['damage-taken' => -20], 2, 0, null, null],
+            ['last-stand', SkillTarget::Self, ['damage-dealt' => 50, 'damage-taken' => -25], 2, 0, 25, null],
         ];
 
         $actual = [];
@@ -39,7 +39,6 @@ class CaptainSkillCatalogTest extends TestCase
                 $skill->modifiers,
                 $skill->duration,
                 $skill->healPercent,
-                $skill->attackPercents,
                 $skill->maxHullPercent,
                 $skill->requiredTargeting,
             ];

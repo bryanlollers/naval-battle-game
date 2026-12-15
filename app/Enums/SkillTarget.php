@@ -11,6 +11,4 @@ enum SkillTarget: string
     case Enemy = 'enemy';
     /** Every surviving allied ship, the activating ship included. */
     case Allies = 'allies';
-    /** Whatever the equipped weapon targets. */
-    case Weapon = 'weapon';
 }
