@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { errorMessage, post } from './request';
 import { Button, ErrorText } from './ui';
 
-export function SignOut({ onComplete }: { onComplete: () => Promise<void> }) {
+/** `link` shows it as underlined text instead of a button. */
+export function SignOut({ onComplete, link = false }: { onComplete: () => Promise<void>; link?: boolean }) {
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
 
@@ -22,6 +23,9 @@ export function SignOut({ onComplete }: { onComplete: () => Promise<void> }) {
 
     return <div className="flex items-center gap-3">
         {error && <ErrorText>{error}</ErrorText>}
-        <Button onClick={() => void signOut()} disabled={pending}>{pending ? 'Signing Out…' : 'Sign Out'}</Button>
+        {link
+            ? <button type="button" className="cursor-pointer text-sm text-muted underline underline-offset-2 hover:text-text disabled:cursor-default disabled:opacity-60"
+                onClick={() => void signOut()} disabled={pending}>{pending ? 'Signing out…' : 'Sign out'}</button>
+            : <Button onClick={() => void signOut()} disabled={pending}>{pending ? 'Signing Out…' : 'Sign Out'}</Button>}
     </div>;
 }

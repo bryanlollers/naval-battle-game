@@ -21,7 +21,7 @@ final readonly class StartSkillResearch
         $sea = $this->world->findSea($skill->seaId)
             ?? throw new LogicException('Unknown skill research sea.');
 
-        return $player->level >= $sea->entryLevel;
+        return $player->hasOpenedSea($sea);
     }
 
     public function execute(Player $player, string $skillId): void

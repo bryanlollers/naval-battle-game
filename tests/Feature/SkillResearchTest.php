@@ -68,8 +68,13 @@ class SkillResearchTest extends TestCase
 
     public function test_area_unlock_makes_a_batch_eligible_without_granting_it(): void
     {
-        $this->signInPlayer(level: 11, gold: 100_000);
+        $player = $this->signInPlayer(level: 11, gold: 100_000);
 
+        // Reaching the level is not enough: the Trade Wind Sea opens with the Black Lantern's defeat.
+        $states = collect($this->getJson('/api/game')->json('skills.catalog'))->pluck('state', 'id');
+        $this->assertSame('locked', $states['rapid-reload']);
+
+        $player->bossVictories()->create(['boss_id' => 'black-lantern']);
         $states = collect($this->getJson('/api/game')->json('skills.catalog'))->pluck('state', 'id');
         $this->assertSame('available', $states['rapid-reload']);
         $this->assertSame('available', $states['deadeye']);

@@ -3,6 +3,7 @@
 namespace App\Combat;
 
 use App\Catalogs\CaptainSkillCatalog;
+use App\Data\BossSkill;
 use App\Data\CaptainSkill;
 use App\Enums\SkillModifier;
 use App\Enums\SkillTarget;
@@ -17,7 +18,7 @@ use Random\Randomizer;
 final class CombatEngine
 {
     /** Bump when a rule change would resolve a stored battle differently. */
-    public const RULES_VERSION = 1;
+    public const RULES_VERSION = 2;
 
     /** Round 50 resolves normally; no victor at its end is a player loss. */
     public const MAX_ROUNDS = 50;
@@ -42,9 +43,10 @@ final class CombatEngine
     /**
      * @param  list<Combatant>  $combatants
      * @param  array{player?: list<string>, enemy?: list<string>}  $loadouts  Skill ids per side.
+     * @param  array<string, list<BossSkill>>  $bossSkills  Boss skills by the flagship's combatant id.
      * @return array{BattleState, list<CombatEvent>}
      */
-    public function start(array $combatants, array $loadouts = []): array
+    public function start(array $combatants, array $loadouts = [], array $bossSkills = []): array
     {
         usort($combatants, fn (Combatant $a, Combatant $b) => [$a->side !== Side::Player, $a->position] <=> [$b->side !== Side::Player, $b->position]);
 
@@ -71,7 +73,14 @@ final class CombatEngine
             combatants: $byId,
             hull: array_map(fn (Combatant $c) => $c->stats->hullPoints, $byId),
             loadouts: $sides,
+            bossSkills: $bossSkills,
         );
+
+        foreach ($bossSkills as $id => $skills) {
+            if (($byId[$id] ?? null)?->side !== Side::Enemy) {
+                throw new InvalidArgumentException("Boss skills need an enemy flagship, not [{$id}].");
+            }
+        }
 
         foreach (Side::cases() as $side) {
             if ($state->surviving($side) === []) {
@@ -144,8 +153,10 @@ final class CombatEngine
 
         while (! $state->isOver() && $state->active()?->side === Side::Enemy) {
             $actor = $state->active()->id;
+            // A flagship's boss skill activates at the start of its turn, before it chooses its action.
+            $bossEvents = $this->activateBossSkill($state, $state->active());
             $action = $ai->choose($state);
-            $resolved[] = new ResolvedAction($action, Side::Enemy, $actor, $this->act($state, $action));
+            $resolved[] = new ResolvedAction($action, Side::Enemy, $actor, [...$bossEvents, ...$this->act($state, $action)]);
         }
 
         return $resolved;
@@ -319,6 +330,70 @@ final class CombatEngine
         $this->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
     }
 
+    /**
+     * The flagship activates at most one unused boss skill whose hull threshold it has reached: the highest threshold
+     * first. It does not consume the turn. Remaining eligible skills wait for later turns.
+     *
+     * @return list<CombatEvent>
+     */
+    private function activateBossSkill(BattleState $state, Combatant $actor): array
+    {
+        $this->events = [];
+        $eligible = array_filter(
+            $state->bossSkills[$actor->id] ?? [],
+            fn (BossSkill $skill) => ! in_array($skill->id, $state->usedSkills[$actor->side->value], true)
+                && $actor->stats->hullPoints * $skill->hullThreshold >= $state->hull[$actor->id] * 100,
+        );
+
+        if ($eligible === [] || ! $state->afloat($actor->id)) {
+            return [];
+        }
+
+        usort($eligible, fn (BossSkill $a, BossSkill $b) => $b->hullThreshold <=> $a->hullThreshold);
+        $skill = $eligible[0];
+
+        $state->usedSkills[$actor->side->value][] = $skill->id;
+        $state->skillThisTurn = true;
+        $this->emit(CombatEventType::SkillActivated, ['combatant' => $actor->id, 'skill' => $skill->id, 'targets' => [], 'name' => $skill->name]);
+        $this->applySkillEffects($state, $actor, $skill->id, $skill->healPercent, $skill->modifiers, $skill->duration, match ($skill->target) {
+            SkillTarget::Allies => $state->surviving($actor->side),
+            default => [$actor],
+        });
+
+        return $this->flush();
+    }
+
+    /**
+     * Restores the actor's hull, then gives each recipient the skill's effects.
+     *
+     * @param  array<string, int>  $modifiers
+     * @param  list<Combatant>  $recipients
+     */
+    private function applySkillEffects(BattleState $state, Combatant $actor, string $skillId, int $healPercent, array $modifiers, ?int $duration, array $recipients): void
+    {
+        if ($healPercent > 0) {
+            $max = $actor->stats->hullPoints;
+            $restored = min($max - $state->hull[$actor->id], (int) round($max * $healPercent / 100));
+            $state->hull[$actor->id] += $restored;
+            $this->emit(CombatEventType::HealingApplied, ['target' => $actor->id, 'amount' => $restored, 'hull' => $state->hull[$actor->id]]);
+        }
+
+        if ($modifiers === []) {
+            return;
+        }
+
+        foreach ($recipients as $recipient) {
+            // Identical effects do not stack: reapplying refreshes the duration.
+            $state->effects = array_values(array_filter(
+                $state->effects,
+                fn (Effect $effect) => ! ($effect->combatantId === $recipient->id && $effect->skillId === $skillId),
+            ));
+            $effect = new Effect($recipient->id, $skillId, $modifiers, $duration);
+            $state->effects[] = $effect;
+            $this->emit(CombatEventType::EffectApplied, ['target' => $recipient->id, 'skill' => $skillId, 'modifiers' => $modifiers, 'turns' => $effect->turnsLeft]);
+        }
+    }
+
     /** @param  list<string>  $targets */
     private function activateSkill(BattleState $state, Combatant $actor, string $skillId, array $targets): void
     {
@@ -333,34 +408,13 @@ final class CombatEngine
         $state->skillThisTurn = true;
         $this->emit(CombatEventType::SkillActivated, ['combatant' => $actor->id, 'skill' => $skill->id, 'targets' => $targets]);
 
-        if ($skill->healPercent > 0) {
-            $max = $actor->stats->hullPoints;
-            $restored = min($max - $state->hull[$actor->id], (int) round($max * $skill->healPercent / 100));
-            $state->hull[$actor->id] += $restored;
-            $this->emit(CombatEventType::HealingApplied, ['target' => $actor->id, 'amount' => $restored, 'hull' => $state->hull[$actor->id]]);
-        }
-
-        if ($skill->modifiers === []) {
-            return;
-        }
-
         $recipients = match ($skill->target) {
             SkillTarget::Self => [$actor],
             SkillTarget::Enemy => [$state->combatant($targets[0])],
             SkillTarget::Allies => $state->surviving($actor->side),
         };
         $untilAttack = isset($skill->modifiers[SkillModifier::FollowUpVolley->value]) || isset($skill->modifiers[SkillModifier::FocusedFire->value]);
-
-        foreach ($recipients as $recipient) {
-            // Identical effects do not stack: reapplying refreshes the duration.
-            $state->effects = array_values(array_filter(
-                $state->effects,
-                fn (Effect $effect) => ! ($effect->combatantId === $recipient->id && $effect->skillId === $skill->id),
-            ));
-            $effect = new Effect($recipient->id, $skill->id, $skill->modifiers, $untilAttack ? null : $skill->duration);
-            $state->effects[] = $effect;
-            $this->emit(CombatEventType::EffectApplied, ['target' => $recipient->id, 'skill' => $skill->id, 'modifiers' => $skill->modifiers, 'turns' => $effect->turnsLeft]);
-        }
+        $this->applySkillEffects($state, $actor, $skill->id, $skill->healPercent, $skill->modifiers, $untilAttack ? null : $skill->duration, $recipients);
     }
 
     /** Attack and Defend complete the actor's turn: its timed effects lose a turn, then the next combatant acts. */
@@ -395,11 +449,15 @@ final class CombatEngine
         }
     }
 
-    /** Initiative: surviving ships by speed, fastest first; ties go to the player fleet, then formation order. */
+    /**
+     * Initiative: surviving ships by speed (with speed effects), fastest first; ties go to the player fleet, then
+     * formation order.
+     */
     private function startRound(BattleState $state): void
     {
         $order = [...$state->surviving(Side::Player), ...$state->surviving(Side::Enemy)];
-        usort($order, fn (Combatant $a, Combatant $b) => $b->stats->speed <=> $a->stats->speed);
+        $speed = fn (Combatant $c) => $c->stats->speed * max(0, 100 + $this->modifier($state, $c->id, SkillModifier::Speed));
+        usort($order, fn (Combatant $a, Combatant $b) => $speed($b) <=> $speed($a));
 
         $state->queue = array_map(fn (Combatant $c) => $c->id, $order);
         $state->defendedLastRound = $state->round === 1 ? [] : $state->defending;

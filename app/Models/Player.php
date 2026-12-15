@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Catalogs\BossCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
+use App\Data\BossDefinition;
 use App\Data\SeaDefinition;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -60,6 +62,16 @@ class Player extends Model
     public function battles(): HasMany
     {
         return $this->hasMany(Battle::class);
+    }
+
+    public function bossVictories(): HasMany
+    {
+        return $this->hasMany(BossVictory::class);
+    }
+
+    public function hasDefeatedBoss(BossDefinition $boss): bool
+    {
+        return $this->bossVictories()->where('boss_id', $boss->id)->exists();
     }
 
     /** The unfinished battle, if any. A player has at most one. */
@@ -132,10 +144,16 @@ class Player extends Model
         return $levels;
     }
 
-    /** Whether the player may sail this sea. Sea boss victories are not stored yet, so only the starting sea is open. */
+    /** Whether the player may sail this sea: the starting sea always, every other once its predecessor's boss is defeated. */
     public function hasOpenedSea(SeaDefinition $sea): bool
     {
-        return $sea->predecessorId === null;
+        if ($sea->predecessorId === null) {
+            return true;
+        }
+
+        $gate = (new BossCatalog)->forSea($sea->predecessorId);
+
+        return $gate !== null && $this->hasDefeatedBoss($gate);
     }
 
     protected function casts(): array

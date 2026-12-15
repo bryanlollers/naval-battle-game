@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CollectSalvage;
 use App\Actions\StartSalvage;
+use App\Catalogs\BossCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\WorldCatalog;
 use App\Data\MissionDefinition;
@@ -23,6 +24,7 @@ class ExplorationController extends Controller
         private MissionCatalog $missions,
         private CollectSalvage $collect,
         private StartSalvage $salvageAction,
+        private BossCatalog $bosses,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -49,7 +51,12 @@ class ExplorationController extends Controller
     /** Every sea with the missions offered there, and the player's fleets with any salvage they are away on. */
     private function exploration(Player $player): array
     {
+        $defeated = $player->bossVictories()->pluck('boss_id')->all();
+        $finalBoss = $this->bosses->all()[array_key_last($this->bosses->all())];
+
         return [
+            // Every boss is defeated: the base game is complete.
+            'gameCompleted' => in_array($finalBoss->id, $defeated, true),
             'gold' => $player->gold,
             // The unfinished battle to return to; a player has at most one.
             'activeBattleId' => $player->activeBattle()->value('id'),
@@ -64,8 +71,9 @@ class ExplorationController extends Controller
                 ])->values(),
                 'salvage' => $fleet->salvageDispatch?->summary($this->missions, $this->world),
             ]),
-            'seas' => array_map(function (SeaDefinition $sea) use ($player): array {
+            'seas' => array_map(function (SeaDefinition $sea) use ($player, $defeated): array {
                 $unlocked = $player->hasOpenedSea($sea);
+                $boss = $this->bosses->forSea($sea->id);
 
                 return [
                     'id' => $sea->id,
@@ -82,8 +90,21 @@ class ExplorationController extends Controller
                         'maxLevel' => $subarea->maxLevel,
                     ], $sea->subareas),
                     'missions' => $unlocked
-                        ? array_map(fn (MissionDefinition $mission) => $this->mission($mission, $player), $this->missions->availableIn($sea->id, $player->level))
+                        ? array_map(fn (MissionDefinition $mission) => $this->mission($mission, $player), $this->missions->repeatableIn($sea->id))
                         : [],
+                    // The sea's final challenge; its first defeat opens the next sea.
+                    'boss' => $boss === null ? null : [
+                        'missionId' => $boss->missionId,
+                        'name' => $boss->name,
+                        'description' => $boss->description,
+                        'level' => $boss->flagship()->level,
+                        'shipCount' => count($boss->combatants),
+                        'minLevel' => $boss->requiredLevel,
+                        'levelReached' => $player->level >= $boss->requiredLevel,
+                        'xp' => $boss->xp,
+                        'gold' => $boss->gold,
+                        'defeated' => in_array($boss->id, $defeated, true),
+                    ],
                 ];
             }, $this->world->seas()),
         ];
@@ -92,8 +113,7 @@ class ExplorationController extends Controller
     private function mission(MissionDefinition $mission, Player $player): array
     {
         $salvage = $mission->type === MissionType::Salvage;
-        // Salvage and battle missions need their subarea's minimum level; the boss is listed only once it is reached.
-        $minLevel = $mission->subareaId === null ? null : $this->salvageAction->minLevel($mission);
+        $minLevel = $this->salvageAction->minLevel($mission);
 
         return [
             'id' => $mission->id,
@@ -104,7 +124,7 @@ class ExplorationController extends Controller
             'maxEnemyLevel' => $salvage ? null : $mission->maxEnemyLevel,
             // The player level needed to start it, and whether the player has it.
             'minLevel' => $minLevel,
-            'levelReached' => $minLevel === null || $player->level >= $minLevel,
+            'levelReached' => $player->level >= $minLevel,
             // Salvage only: each dispatch duration and the gold it pays.
             'durations' => $salvage ? array_map(fn (int $hours): array => [
                 'hours' => $hours,

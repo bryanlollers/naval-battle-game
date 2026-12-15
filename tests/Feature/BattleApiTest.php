@@ -32,6 +32,7 @@ class BattleApiTest extends TestCase
 
         $response = $this->postJson('/api/battles', ['fleetId' => $fleet->id, 'missionId' => self::MISSION])->assertCreated()
             ->assertJsonPath('missionId', self::MISSION)
+            ->assertJsonPath('seaId', 'lantern-sea')
             ->assertJsonPath('fleetId', $fleet->id)
             ->assertJsonPath('version', 1)
             ->assertJsonPath('round', 1)

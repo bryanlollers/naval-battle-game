@@ -6,6 +6,7 @@ use App\Data\ShipDesign;
 use App\Data\ShipStats;
 use App\Data\ShipUpgrades;
 use App\Data\WeaponDesign;
+use App\Enums\BossRole;
 use App\Enums\ShipType;
 use InvalidArgumentException;
 
@@ -24,6 +25,7 @@ final readonly class Combatant
     /**
      * @param  int  $position  Fleet formation slot, also the initiative tie-break within a side.
      * @param  ?int  $shipId  The owned ship this combatant snapshots; null for enemies.
+     * @param  ?BossRole  $role  Its place in a boss fleet; null outside boss encounters.
      */
     public function __construct(
         public string $id,
@@ -36,6 +38,7 @@ final readonly class Combatant
         public ShipStats $stats,
         public CombatWeapon $weapon,
         public ?int $shipId = null,
+        public ?BossRole $role = null,
     ) {
         if ($stats->hullPoints < 1) {
             throw new InvalidArgumentException("Combatant [{$id}] needs positive hull points.");
@@ -93,6 +96,7 @@ final readonly class Combatant
             'stats' => get_object_vars($this->stats),
             'weapon' => $this->weapon->toArray(),
             'shipId' => $this->shipId,
+            'role' => $this->role?->value,
         ];
     }
 
@@ -110,6 +114,7 @@ final readonly class Combatant
             stats: new ShipStats(...$data['stats']),
             weapon: CombatWeapon::fromArray($data['weapon']),
             shipId: $data['shipId'],
+            role: BossRole::tryFrom($data['role'] ?? ''),
         );
     }
 }

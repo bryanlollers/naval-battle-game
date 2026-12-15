@@ -37,12 +37,20 @@ const formations: Record<number, { rank: 0 | 1; column: number }[]> = {
     3: [{ rank: 0, column: 0 }, { rank: 0, column: 2 }, { rank: 1, column: 1 }],
 };
 
+/** Boss fleets: escorts first, the flagship last, held in the rear center. */
+const bossFormations: Record<number, { rank: 0 | 1; column: number }[]> = {
+    1: [{ rank: 1, column: 1 }],
+    2: [{ rank: 0, column: 1 }, { rank: 1, column: 1 }],
+    3: [{ rank: 0, column: 0 }, { rank: 0, column: 2 }, { rank: 1, column: 1 }],
+};
+
 /**
  * Grid cell of the ship at `index` in a fleet of `size` ships. The enemy faces the player, so its formation is
  * mirrored: its left (`flank` 0) is grid column 2. `flank` is the column from the fleet's own point of view.
+ * A boss fleet uses the boss formation.
  */
-export function placement(side: Side, index: number, size: number): { row: number; column: number; flank: number; front: boolean } {
-    const slot = formations[size][index];
+export function placement(side: Side, index: number, size: number, boss = false): { row: number; column: number; flank: number; front: boolean } {
+    const slot = (boss ? bossFormations : formations)[size][index];
     const column = side === 'enemy' ? columnCount - 1 - slot.column : slot.column;
     return { row: sideRows[side][slot.rank], column, flank: slot.column, front: slot.rank === 0 };
 }

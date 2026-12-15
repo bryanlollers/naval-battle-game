@@ -13,10 +13,6 @@ const height = 1440;
 const gridOffsetY = 410;
 // Keep at or below the sheet frame height (about 250 px); larger values blur the sprites.
 const spriteHeight = { sloop: 175, brig: 200, frigate: 220, galleon: 250 };
-const meterClass = 'm-0 block h-[clamp(11px,1.2vw,17px)] w-full appearance-none [&::-webkit-meter-bar]:rounded-[5px] [&::-webkit-meter-bar]:border-0 '
-    + '[&::-webkit-meter-bar]:bg-abyss [&::-webkit-meter-optimum-value]:rounded-[5px] [&::-moz-meter-bar]:rounded-[5px]';
-const allyMeter = '[&::-webkit-meter-optimum-value]:bg-ally [&::-moz-meter-bar]:bg-ally';
-const enemyMeter = '[&::-webkit-meter-optimum-value]:bg-enemy [&::-moz-meter-bar]:bg-enemy';
 
 const activeColor = 0xffd185;
 const playerColor = 0x4fe3dc;
@@ -71,6 +67,8 @@ interface Props {
     onSelect: (id: string) => void;
     /** Ships to mark as targeted; when omitted, the targets planned for the active ship. */
     aimed?: string[];
+    /** Called once the battlefield is on screen (or its fallback is). */
+    onReady?: () => void;
 }
 
 /** Matches the hit animation duration in app.css. */
@@ -80,7 +78,7 @@ const hitStaggerMs = 120;
 const hitFlashMs = 450;
 
 /** Mount with a new key whenever the fleets change: the scene is built once from battle.units. */
-export function BattleScene({ battle, background, selecting, selected, onSelect, aimed }: Props) {
+export function BattleScene({ battle, background, selecting, selected, onSelect, aimed, onReady }: Props) {
     const mount = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
     const render = useRef<(battle: Battle, selected: string[], selecting: boolean, flashing: boolean, aimed: string[] | undefined) => void>(null);
@@ -99,6 +97,12 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
         const timer = window.setTimeout(() => setFadedHits(hits), hitDisplayMs + (hits.length - 1) * hitStaggerMs);
         return () => window.clearTimeout(timer);
     }, [battle.hits]);
+
+    const readyCallback = useRef(onReady);
+    readyCallback.current = onReady;
+    useEffect(() => {
+        if (status !== 'loading') readyCallback.current?.();
+    }, [status]);
 
     useEffect(() => {
         latest.current = { battle, selected, selecting, flashing, aimed };
@@ -233,10 +237,11 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                     <div data-ship={unit.id}
                         className="pointer-events-none absolute min-w-[clamp(58px,8vw,125px)] -translate-x-1/2 text-center text-[clamp(8px,1vw,13px)] leading-[1.1] whitespace-nowrap text-white [text-shadow:0_1px_2px_var(--color-abyss),0_0_3px_var(--color-abyss)]"
                         style={{ left: `${x / width * 100}%`, bottom: `calc(${100 - spriteTop / height * 100}% + 2px)` }}>
+                        {unit.flagship && <span className="block text-[max(8px,.8em)] font-bold tracking-wider text-gold uppercase">Flagship</span>}
                         <strong className={battle.queue[0] === unit.id ? 'text-gold' : undefined}>{unit.name}</strong>
                         {unit.level !== undefined && <LevelBadge level={unit.level} summary={levelGapSummary(battle, unit)} />}
                         <div className="mt-0.5 grid items-center *:col-start-1 *:row-start-1">
-                            <meter className={`${meterClass} ${unit.side === 'enemy' ? enemyMeter : allyMeter}`} min={0} max={unit.stats.hullPoints} value={hp} aria-label={`${unit.name} hull points`} />
+                            <HullBar hp={hp} max={unit.stats.hullPoints} enemy={unit.side === 'enemy'} label={`${unit.name} hull points`} />
                             <span className="z-10 text-[max(8px,.85em)] font-bold" aria-hidden="true">{hp} / {unit.stats.hullPoints}</span>
                         </div>
                     </div>
@@ -273,6 +278,16 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
             })}
         </div>
     );
+}
+
+/** Flat hull bar: a solid fill on a dark track, red for the opposing fleet. */
+function HullBar({ hp, max, enemy, label }: { hp: number; max: number; enemy: boolean; label: string }) {
+    const percent = max > 0 ? Math.min(100, Math.max(0, hp / max * 100)) : 0;
+
+    return <div className="h-[clamp(6px,.6vw,9px)] w-full overflow-hidden bg-abyss" role="meter" aria-label={label}
+        aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
+        <div className={`h-full transition-[width] duration-300 ${enemy ? 'bg-hull-enemy' : 'bg-hull-ally'}`} style={{ width: `${percent}%` }} />
+    </div>;
 }
 
 /** A ship's level. Hovering it lists the level-gap penalties on that ship's attacks. */

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Catalogs\BossCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
@@ -19,8 +20,9 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 
 /**
- * Starts a battle mission with one of the player's fleets: snapshots the fleet and the active skill loadout, rolls the
- * enemy fleet, and persists the initial state. Enemy ships faster than the whole player fleet act at once.
+ * Starts a battle or boss mission with one of the player's fleets: snapshots the fleet and the active skill loadout,
+ * rolls the enemy fleet (or builds the boss's fixed fleet), and persists the initial state. Enemy ships faster than the
+ * whole player fleet act at once.
  */
 final readonly class StartBattle
 {
@@ -32,28 +34,38 @@ final readonly class StartBattle
         private CombatEngine $engine,
         private RollEnemyFleet $rollEnemies,
         private RecordBattleProgress $record,
+        private BossCatalog $bosses,
+        private BuildBossFleet $buildBossFleet,
     ) {}
 
     public function execute(Player $player, int $fleetId, string $missionId): Battle
     {
         $mission = $this->missions->find($missionId);
 
-        if ($mission === null || $mission->type !== MissionType::Battle) {
+        if ($mission === null || $mission->type === MissionType::Salvage) {
             throw ValidationException::withMessages(['missionId' => 'Unknown battle mission.']);
         }
 
         $sea = $this->world->findSea($mission->seaId) ?? throw new LogicException('Unknown mission sea.');
-        $subarea = $this->world->findSubarea((string) $mission->subareaId) ?? throw new LogicException('Unknown mission subarea.');
+        $boss = $mission->type === MissionType::Boss
+            ? $this->bosses->forMission($mission->id) ?? throw new LogicException('Unknown mission boss.')
+            : null;
+        $minLevel = $boss?->requiredLevel
+            ?? ($this->world->findSubarea((string) $mission->subareaId) ?? throw new LogicException('Unknown mission subarea.'))->minLevel;
 
         if (! $player->hasOpenedSea($sea)) {
             throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
         }
 
-        return DB::transaction(function () use ($player, $fleetId, $mission, $subarea): Battle {
+        return DB::transaction(function () use ($player, $fleetId, $mission, $boss, $minLevel): Battle {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
 
-            if ($lockedPlayer->level < $subarea->minLevel) {
-                throw ValidationException::withMessages(['missionId' => "This battle requires level {$subarea->minLevel}."]);
+            if ($lockedPlayer->level < $minLevel) {
+                throw ValidationException::withMessages(['missionId' => "This battle requires level {$minLevel}."]);
+            }
+
+            if ($boss !== null && $lockedPlayer->hasDefeatedBoss($boss)) {
+                throw ValidationException::withMessages(['missionId' => "{$boss->name} has already been defeated."]);
             }
 
             if ($lockedPlayer->activeBattle()->exists()) {
@@ -73,13 +85,19 @@ final readonly class StartBattle
             }
 
             $combatants = $slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer->level))->all();
-            $enemies = $this->rollEnemies->execute($mission, $lockedPlayer->faction);
-            foreach ($enemies as $index => $enemy) {
-                $combatants[] = $this->enemyCombatant($enemy, $index + 1);
+            $bossSkills = [];
+            if ($boss !== null) {
+                $enemies = $this->buildBossFleet->execute($boss, $lockedPlayer->faction);
+                $bossSkills = [end($enemies)->id => $boss->skills];
+                array_push($combatants, ...$enemies);
+            } else {
+                foreach ($this->rollEnemies->execute($mission, $lockedPlayer->faction) as $index => $enemy) {
+                    $combatants[] = $this->enemyCombatant($enemy, $index + 1);
+                }
             }
 
             $loadout = $lockedPlayer->skillLoadouts()->where('position', $lockedPlayer->active_skill_loadout)->first();
-            [$state, $events] = $this->engine->start($combatants, ['player' => $loadout->skill_ids ?? []]);
+            [$state, $events] = $this->engine->start($combatants, ['player' => $loadout->skill_ids ?? []], $bossSkills);
             $resolved = $this->engine->resolveEnemyTurns($state);
 
             $battle = $lockedPlayer->battles()->create([

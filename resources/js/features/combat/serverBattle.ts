@@ -2,7 +2,8 @@ import type { Shot } from './sounds';
 import type { ShipSpriteId } from '../../shared/shipSprites';
 import type { Rarity } from '../../shared/weaponData';
 import type { Battle, Effect, Hit, LevelPenalty, Unit } from './battle';
-import type { Catalog, ShipStats, ShipType, SkillModifier, Targeting } from './catalog';
+import type { BackgroundId } from './backgrounds';
+import type { CaptainSkill, Catalog, ShipStats, ShipType, SkillModifier, Targeting } from './catalog';
 import { placement } from './config';
 import type { Side } from './config';
 
@@ -27,6 +28,8 @@ export interface ServerCombatant {
         count: number | null;
     };
     shipId: number | null;
+    /** Its place in a boss fleet; null outside boss encounters. */
+    role: 'flagship' | 'escort' | null;
     hull: number;
     maxHull: number;
     defending: boolean;
@@ -34,6 +37,18 @@ export interface ServerCombatant {
     effects: { skillId: string; modifiers: Partial<Record<SkillModifier, number>>; turnsLeft: number | null }[];
     /** Penalties on this ship's attacks by target id; targets without one are left out (an empty list when none). */
     levelPenalties: Record<string, LevelPenalty> | [];
+}
+
+/** A boss encounter (BattleController::boss). */
+export interface ServerBoss {
+    name: string;
+    background: BackgroundId;
+    skills: { id: string; name: string; description: string; hullThreshold: number; used: boolean }[];
+    /** This battle defeated the boss for the first time. */
+    defeated: boolean;
+    /** The sea its defeat opened; null otherwise and after the final boss. */
+    unlockedSea: { id: string; name: string } | null;
+    gameCompleted: boolean;
 }
 
 export type Outcome = 'victory' | 'defeat' | 'surrendered' | 'round-limit';
@@ -49,6 +64,8 @@ export interface BattleEvent {
 export interface ServerBattle {
     id: number;
     missionId: string;
+    /** The sea the mission sails. */
+    seaId: string;
     fleetId: number | null;
     version: number;
     round: number;
@@ -64,6 +81,8 @@ export interface ServerBattle {
     repairs: { shipId: number; repairCompletesAt: string | null }[];
     /** Paid when the battle was won; zero otherwise. */
     rewards: { xp: number; gold: number; levelsGained: number };
+    /** Boss encounters only. */
+    boss: ServerBoss | null;
     lastSequence: number;
     /** Events after the sequence the request asked from. */
     events: BattleEvent[];
@@ -82,7 +101,8 @@ export const outcomeLabels: Record<Outcome, string> = {
 export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]): Battle {
     const units: Unit[] = server.combatants.map((combatant) => {
         const fleet = server.combatants.filter((other) => other.side === combatant.side).sort((a, b) => a.position - b.position);
-        const { row, column } = placement(combatant.side, fleet.indexOf(combatant), fleet.length);
+        const boss = fleet.some((ship) => ship.role === 'flagship');
+        const { row, column } = placement(combatant.side, fleet.indexOf(combatant), fleet.length, boss);
         const weapon = catalog.weapons.find((design) => design.id === combatant.weapon.designId);
         return {
             id: combatant.id,
@@ -97,6 +117,7 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
             weapon: { ...combatant.weapon, icon: weapon?.icon ?? combatant.weapon.designId },
             level: combatant.level,
             levelPenalties: Array.isArray(combatant.levelPenalties) ? {} : combatant.levelPenalties,
+            flagship: combatant.role === 'flagship',
         };
     });
 
@@ -122,6 +143,47 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
         outcome: server.outcome === null ? null : server.outcome === 'victory' ? 'Victory' : 'Defeat',
         seed: 0,
     };
+}
+
+/**
+ * A new battle whose enemies acted before the player's first turn: the scene as it stood when the fleets met, so those
+ * opening enemy turns can be played back. Null when there is nothing to replay (the player has acted, or nobody has).
+ */
+export function openingBattle(server: ServerBattle, catalog: Catalog): Battle | null {
+    const sideOf = (id: unknown) => server.combatants.find((combatant) => combatant.id === id)?.side;
+    const acted = (side: Side) => server.events.some((event) =>
+        (event.type === 'turn_ended' || event.type === 'ship_waited' || event.type === 'skill_activated') && sideOf(event.payload.combatant) === side);
+    const firstRound = server.events.find((event) => event.type === 'round_started');
+
+    if (server.events[0]?.type !== 'battle_started' || !firstRound || acted('player') || !acted('enemy')) return null;
+
+    const start = toBattle({
+        ...server,
+        combatants: server.combatants.map((combatant) => ({ ...combatant, hull: combatant.maxHull, effects: [], defending: false, waited: false })),
+        round: 1,
+        outcome: null,
+        controls: null,
+    }, catalog, []);
+
+    return { ...start, queue: firstRound.payload.queue as string[] };
+}
+
+/** The catalog with the boss's skills added, so events and effects can name them. Boss skills are never selectable. */
+export function withBossSkills(catalog: Catalog, battle: ServerBattle): Catalog {
+    const skills: CaptainSkill[] = (battle.boss?.skills ?? []).map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        category: 'boss',
+        target: 'self',
+        modifiers: {},
+        duration: 0,
+        healPercent: 0,
+        maxHullPercent: skill.hullThreshold,
+        requiredTargeting: null,
+    }));
+
+    return skills.length === 0 ? catalog : { ...catalog, skills: [...catalog.skills, ...skills] };
 }
 
 const skillName = (catalog: Catalog, id: string) => catalog.skills.find((skill) => skill.id === id)?.name ?? id;

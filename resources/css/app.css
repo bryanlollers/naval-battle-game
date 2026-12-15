@@ -40,6 +40,9 @@
     --color-ally: #73aeaa;
     --color-enemy: #ed7767;
     --color-enemy-deep: #32202a;
+    /* Flat hull bar fills: lime green for the player's fleet, dark red for the opposing fleet */
+    --color-hull-ally: #5fa82a;
+    --color-hull-enemy: #9b2420;
     --color-maroon: #6b1c24;
     --color-maroon-light: #8a2630;
     --color-hit: #fff3c8;

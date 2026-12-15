@@ -5,18 +5,27 @@ import { Modal } from '../../shared/Modal';
 import { Select } from '../../shared/Select';
 import { Button, ErrorText } from '../../shared/ui';
 import { canSail, repairedAt } from './explorationData';
-import type { Fleet, Mission } from './explorationData';
+import type { Fleet } from './explorationData';
+
+/** What the dialog sails into: a battle mission or a sea boss. */
+export interface BattleChoice {
+    missionId: string;
+    title: string;
+    summary: string;
+    /** Enemy levels as shown, e.g. "6–10". */
+    enemyLevels: string;
+}
 
 interface BattleDialogProps {
-    mission: Mission;
+    battle: BattleChoice;
     fleets: Fleet[];
     now: number;
     onConfirm: (fleetId: number, missionId: string) => Promise<void>;
     onClose: () => void;
 }
 
-/** Modal for choosing which fleet sails into a battle mission. */
-export function BattleDialog({ mission, fleets, now, onConfirm, onClose }: BattleDialogProps) {
+/** Modal for choosing which fleet sails into a battle mission or against a sea boss. */
+export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: BattleDialogProps) {
     const [fleetId, setFleetId] = useState(fleets.find((fleet) => canSail(fleet, now))?.id ?? null);
     // The chosen fleet, only while it can still sail: a repair, a return or another trip can change that while the dialog is open.
     const selectedFleet = fleets.find((entry) => entry.id === fleetId && canSail(entry, now));
@@ -29,7 +38,7 @@ export function BattleDialog({ mission, fleets, now, onConfirm, onClose }: Battl
         setPending(true);
         setError('');
         try {
-            await onConfirm(selectedFleet.id, mission.id);
+            await onConfirm(selectedFleet.id, battle.missionId);
         } catch (failure) {
             setError(errorMessage(failure));
             setPending(false);
@@ -46,9 +55,9 @@ export function BattleDialog({ mission, fleets, now, onConfirm, onClose }: Battl
 
     return <Modal stacked labelledBy="battle-heading" onCancel={() => { if (!pending) onClose(); }}>
         <div>
-            <h2 id="battle-heading" className="font-display text-xl font-bold text-gold">Start Battle</h2>
-            <p className="text-sm text-muted">{mission.summary}</p>
-            <p className="text-sm text-muted">Enemy level {mission.minEnemyLevel}–{mission.maxEnemyLevel}. Your fleet and active skill loadout are locked until the battle ends.</p>
+            <h2 id="battle-heading" className="font-display text-xl font-bold text-gold">{battle.title}</h2>
+            <p className="text-sm text-muted">{battle.summary}</p>
+            <p className="text-sm text-muted">Enemy level {battle.enemyLevels}. Your fleet and active skill loadout are locked until the battle ends.</p>
         </div>
 
         <label className="grid gap-2">

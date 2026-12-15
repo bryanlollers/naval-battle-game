@@ -9,13 +9,13 @@ import { targetingLabel } from '../../shared/weaponData';
 import { Button, ErrorText, FrameLayers, Panel, framedBox, woodTexture } from '../../shared/ui';
 import type { Battle } from './battle';
 import { activeUnit, unitById } from './battle';
-import { battleBackground } from './backgrounds';
+import { battleBackground, chooseBackground } from './backgrounds';
 import { BattleScene } from './BattleScene';
 import { loadCatalog } from './catalog';
 import type { CaptainSkill, Catalog } from './catalog';
 import { SkillPopup } from './SkillPopup';
 import { playAttack, playSkill } from './sounds';
-import { beats, describeAll, outcomeLabels, playBeat, toBattle, volleysOf } from './serverBattle';
+import { beats, describeAll, openingBattle, outcomeLabels, playBeat, toBattle, volleysOf, withBossSkills } from './serverBattle';
 import type { ActionType, ServerBattle } from './serverBattle';
 
 const actionButton = 'size-[72px] shrink-0 flex-col gap-1 px-1 py-1 text-[.78rem] max-[510px]:size-14 max-[510px]:gap-0.5 max-[510px]:text-[.7rem]';
@@ -37,8 +37,11 @@ function actionId(): string {
     return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** How the player left the battle screen: after a finished battle (won or not), or with no battle to show. */
+export type BattleExit = { victory: boolean; seaId: string } | null;
+
 /** The player's battle, resolved by the server. Loads the active battle, so it also resumes one after a refresh. */
-export function BattlePage({ onExit }: { onExit: () => void }) {
+export function BattlePage({ onExit }: { onExit: (exit: BattleExit) => void }) {
     const [loaded, setLoaded] = useState<{ catalog: Catalog; battle: ServerBattle | null } | null>(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
@@ -49,7 +52,10 @@ export function BattlePage({ onExit }: { onExit: () => void }) {
             loadCatalog(controller.signal),
             request<{ battle: ServerBattle | null }>('/api/battles/active', { signal: controller.signal }),
         ])
-            .then(([catalog, active]) => { if (!controller.signal.aborted) setLoaded({ catalog, battle: active.battle }); })
+            .then(([catalog, active]) => {
+                if (controller.signal.aborted) return;
+                setLoaded({ catalog: active.battle ? withBossSkills(catalog, active.battle) : catalog, battle: active.battle });
+            })
             .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
         return () => controller.abort();
     }, [attempt]);
@@ -66,21 +72,25 @@ export function BattlePage({ onExit }: { onExit: () => void }) {
     if (!loaded.battle) {
         return <Panel className="grid justify-items-start gap-4">
             <p>No battle is in progress. Choose a battle mission on the sea chart.</p>
-            <Button variant="primary" onClick={onExit}>Return to Exploration</Button>
+            <Button variant="primary" onClick={() => onExit(null)}>Return to Exploration</Button>
         </Panel>;
     }
 
     return <Encounter catalog={loaded.catalog} initial={loaded.battle} onExit={onExit} />;
 }
 
-function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: ServerBattle; onExit: () => void }) {
+function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: ServerBattle; onExit: (exit: BattleExit) => void }) {
+    // Enemies that moved before the player's first turn are played back once the battlefield is on screen.
+    const [opening] = useState(() => openingBattle(initial, catalog));
+    const openingPlayed = useRef(false);
     const [server, setServer] = useState(initial);
     const [display, setDisplay] = useState<Battle>(() => {
+        if (opening) return opening;
         const battle = toBattle(initial, catalog, []);
         return { ...battle, log: describeAll(initial.events, battle, catalog) };
     });
     const [aimed, setAimed] = useState<string[] | undefined>(undefined);
-    const [animating, setAnimating] = useState(false);
+    const [animating, setAnimating] = useState(opening !== null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
     const [failed, setFailed] = useState<Submission & { clientActionId: string } | null>(null);
@@ -168,6 +178,12 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
         }
     }
 
+    function sceneReady() {
+        if (!opening || openingPlayed.current) return;
+        openingPlayed.current = true;
+        void play(initial);
+    }
+
     function submit(type: ActionType, targets: string[] = [], skillId: string | null = null) {
         void send({ type, targets, skillId, clientActionId: actionId() });
     }
@@ -232,7 +248,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                 attackButton.current?.focus();
             }}>
                 <div className="relative">
-                    <BattleScene battle={display} background={battleBackground(server.id)} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} />
+                    <BattleScene battle={display} background={server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id)} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
                     <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
                         max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
                         <span className={`${label} whitespace-nowrap text-gold max-[510px]:text-[.62rem]`}>Round {display.round} / {server.maxRounds}</span>
@@ -289,8 +305,9 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                     </div>
                     {skillsOpen && playerTurn && <SkillPopup skills={skillOptions} onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
                     {outcome && <div className="absolute inset-0 grid content-center justify-items-center gap-2.5 bg-ink/80 p-4 text-center">
-                        <p>{outcome === 'victory' ? 'Passage secured' : outcome === 'surrendered' ? 'You struck your colors' : 'Your fleet has fallen back'}</p>
-                        <h2 className="text-[clamp(1.8rem,5vw,3.6rem)] font-bold text-gold">{outcomeLabels[outcome]}</h2>
+                        <p>{server.boss?.defeated ? `${server.boss.name} has fallen` : outcome === 'victory' ? 'Passage secured'
+                            : outcome === 'surrendered' ? 'You struck your colors' : 'Your fleet has fallen back'}</p>
+                        <h2 className="text-[clamp(1.8rem,5vw,3.6rem)] font-bold text-gold">{server.boss?.defeated ? 'Boss Defeated' : outcomeLabels[outcome]}</h2>
                         {outcome === 'victory' && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
                             <li>+{server.rewards.xp.toLocaleString()} XP</li>
                             <li>+{server.rewards.gold.toLocaleString()} gold</li>
@@ -298,9 +315,13 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                                 {server.rewards.levelsGained === 1 ? 'Level up!' : `${server.rewards.levelsGained} levels gained!`}
                             </li>}
                         </ul>}
+                        {server.boss?.unlockedSea && <p className="font-semibold text-gold">{server.boss.unlockedSea.name} is now open.</p>}
+                        {server.boss?.gameCompleted && <p className="font-semibold text-gold">Every sea boss has fallen. You have conquered the known world.</p>}
                         {outcome !== 'victory' && <p className="text-sm text-muted">No experience or gold is earned.</p>}
                         {destroyed > 0 && <p className="text-sm text-muted">{destroyed === 1 ? 'One ship was' : `${destroyed} ships were`} sent for repairs.</p>}
-                        <Button variant="primary" onClick={onExit}>Return to Exploration</Button>
+                        <Button variant="primary" onClick={() => onExit({ victory: outcome === 'victory', seaId: server.seaId })}>
+                            {outcome === 'victory' ? 'Return to Exploration' : 'Return to Docks'}
+                        </Button>
                     </div>}
                 </div>
             </section>

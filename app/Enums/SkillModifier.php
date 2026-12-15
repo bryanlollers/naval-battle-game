@@ -13,6 +13,8 @@ enum SkillModifier: string
     case Accuracy = 'accuracy';
     /** Evasion, in percentage points. */
     case Evasion = 'evasion';
+    /** Speed, in percent: changes initiative from the next round. */
+    case Speed = 'speed';
     /** Share of the target's armor (defense) ignored by outgoing hits, in percent. */
     case ArmorIgnored = 'armor-ignored';
     /** An attack fires the weapon's full sequence again at this percent of normal damage. */

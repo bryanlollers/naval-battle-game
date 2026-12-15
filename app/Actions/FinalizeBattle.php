@@ -2,9 +2,12 @@
 
 namespace App\Actions;
 
+use App\Catalogs\BossCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Combat\Side;
+use App\Data\MissionDefinition;
+use App\Enums\MissionType;
 use App\Enums\ShipType;
 use App\Models\Battle;
 use App\Models\BattleCombatant;
@@ -14,14 +17,16 @@ use LogicException;
 
 /**
  * Closes a battle whose engine state has an outcome: pays victory rewards (XP and gold) and sends the player's
- * destroyed ships to repair. Idempotent: a finalized battle is left unchanged, so rewards are paid once. Callers run
- * it inside the transaction that recorded the final action.
+ * destroyed ships to repair. A boss's first defeat pays its fixed reward and records the victory, which opens the next
+ * sea. Idempotent: a finalized battle is left unchanged, so rewards are paid once. Callers run it inside the
+ * transaction that recorded the final action.
  */
 final readonly class FinalizeBattle
 {
     public function __construct(
         private MissionCatalog $missions,
         private PlayerProgressionCatalog $progression,
+        private BossCatalog $bosses,
     ) {}
 
     public function execute(Battle $battle): void
@@ -55,11 +60,10 @@ final readonly class FinalizeBattle
         if ($outcome->isVictory()) {
             $mission = $this->missions->find($battle->mission_id) ?? throw new LogicException('Unknown battle mission.');
             $player = Player::query()->lockForUpdate()->findOrFail($battle->player_id);
-            $enemyLevels = $battle->enemyLevels();
-            $xp = $mission->victoryXp($enemyLevels);
+            [$xp, $gold] = $this->victoryRewards($battle, $mission, $player);
             $rewards = [
                 'xp_reward' => $xp,
-                'gold_reward' => $mission->victoryGold($enemyLevels),
+                'gold_reward' => $gold,
                 'levels_gained' => $player->gainExperience($xp, $this->progression),
             ];
             $player->gold += $rewards['gold_reward'];
@@ -67,5 +71,30 @@ final readonly class FinalizeBattle
         }
 
         $battle->update(['active_player_id' => null, 'outcome' => $outcome, 'finished_at' => now(), ...$rewards]);
+    }
+
+    /**
+     * XP and gold for a victory. A boss pays its fixed reward on its first defeat only, recording that defeat; regular
+     * battles pay by tier and enemy bonus.
+     *
+     * @return array{int, int}
+     */
+    private function victoryRewards(Battle $battle, MissionDefinition $mission, Player $player): array
+    {
+        if ($mission->type !== MissionType::Boss) {
+            $enemyLevels = $battle->enemyLevels();
+
+            return [$mission->victoryXp($enemyLevels), $mission->victoryGold($enemyLevels)];
+        }
+
+        $boss = $this->bosses->forMission($mission->id) ?? throw new LogicException('Unknown mission boss.');
+
+        if ($player->hasDefeatedBoss($boss)) {
+            return [0, 0];
+        }
+
+        $player->bossVictories()->create(['boss_id' => $boss->id, 'battle_id' => $battle->id]);
+
+        return [$boss->xp, $boss->gold];
     }
 }

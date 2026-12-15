@@ -224,13 +224,20 @@ export function QuartersRoute() {
 export function ExplorationRoute() {
     const { now, setGold } = useGame();
     const navigate = useNavigate();
-    return <ExplorationPage now={now} onGold={setGold} onBattle={() => navigate('/battle')} />;
+    // After a won battle, the chart reopens the sea it was fought in.
+    const seaId = (useLocation().state as { seaId?: string } | null)?.seaId ?? null;
+    return <ExplorationPage now={now} onGold={setGold} onBattle={() => navigate('/battle')} initialSeaId={seaId} />;
 }
 
 export function BattleRoute() {
     const { reload } = useGame();
     const navigate = useNavigate();
-    return <BattlePage onExit={() => { reload(); navigate('/exploration'); }} />;
+    return <BattlePage onExit={(exit) => {
+        reload();
+        if (exit === null) navigate('/exploration');
+        else if (exit.victory) navigate('/exploration', { state: { seaId: exit.seaId } });
+        else navigate('/docks');
+    }} />;
 }
 
 export function SettingsRoute() {

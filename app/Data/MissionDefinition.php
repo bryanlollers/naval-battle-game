@@ -154,8 +154,8 @@ final readonly class MissionDefinition
     }
 
     /**
-     * XP for a victory: the tier's base, raised by the enemy bonus. Salvage pays none; boss rewards are defined in a
-     * later phase.
+     * XP for a battle victory: the tier's base, raised by the enemy bonus. Salvage and bosses pay none here; a boss's
+     * fixed reward is in BossCatalog.
      *
      * @param  list<int>  $enemyLevels  The level of every enemy ship in the battle.
      */
@@ -165,8 +165,8 @@ final readonly class MissionDefinition
     }
 
     /**
-     * Gold for a victory: the tier's base, raised by the enemy bonus. Salvage pays none; boss rewards are defined in a
-     * later phase.
+     * Gold for a battle victory: the tier's base, raised by the enemy bonus. Salvage and bosses pay none here; a boss's
+     * fixed reward is in BossCatalog.
      *
      * @param  list<int>  $enemyLevels  The level of every enemy ship in the battle.
      */

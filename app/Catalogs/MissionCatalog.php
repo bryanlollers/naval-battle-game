@@ -149,24 +149,15 @@ final readonly class MissionCatalog
     }
 
     /**
-     * Missions listed for a sea. The boss appears once the player reaches the sea's maximum level
-     * and disappears after its first victory.
+     * The repeatable salvage and battle missions of a sea. Its boss is offered separately (BossCatalog).
      *
-     * @param  list<string>  $completedMissionIds
      * @return list<MissionDefinition>
      */
-    public function availableIn(string $seaId, int $playerLevel, array $completedMissionIds = []): array
+    public function repeatableIn(string $seaId): array
     {
-        $sea = $this->world->findSea($seaId);
-
-        if ($sea === null) {
-            return [];
-        }
-
         return array_values(array_filter(
             $this->missions,
-            fn (MissionDefinition $mission) => $mission->seaId === $seaId && ($mission->isRepeatable()
-                || ($playerLevel >= $sea->bossLevel && ! in_array($mission->id, $completedMissionIds, true))),
+            fn (MissionDefinition $mission) => $mission->seaId === $seaId && $mission->isRepeatable(),
         ));
     }
 }

@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Actions\StartBattle;
 use App\Actions\SubmitBattleAction;
+use App\Catalogs\BossCatalog;
 use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\MissionCatalog;
+use App\Catalogs\WorldCatalog;
 use App\Combat\ActionType;
 use App\Combat\BattleState;
 use App\Combat\CombatAction;
@@ -13,9 +16,11 @@ use App\Combat\CombatEngine;
 use App\Combat\Effect;
 use App\Combat\LevelGap;
 use App\Combat\Side;
+use App\Data\BossSkill;
 use App\Models\Battle;
 use App\Models\BattleCombatant;
 use App\Models\BattleEvent;
+use App\Models\BossVictory;
 use App\Models\OwnedShip;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +35,9 @@ class BattleController extends Controller
     public function __construct(
         private CombatEngine $engine,
         private CaptainSkillCatalog $skills,
+        private BossCatalog $bosses,
+        private WorldCatalog $world,
+        private MissionCatalog $missions,
     ) {}
 
     public function store(Request $request, StartBattle $start): JsonResponse
@@ -94,6 +102,8 @@ class BattleController extends Controller
         return [
             'id' => $battle->id,
             'missionId' => $battle->mission_id,
+            // The sea the mission sails, so the client can return to it.
+            'seaId' => $this->missions->find($battle->mission_id)?->seaId,
             'fleetId' => $battle->fleet_id,
             'version' => $battle->version,
             'round' => $state->round,
@@ -117,10 +127,41 @@ class BattleController extends Controller
             ] : null,
             // Paid when the battle was won; zero otherwise.
             'rewards' => ['xp' => $battle->xp_reward, 'gold' => $battle->gold_reward, 'levelsGained' => $battle->levels_gained],
+            // Boss encounters only: the boss's skills, and what its defeat in this battle opened.
+            'boss' => $this->boss($battle, $state),
             'repairs' => $battle->isActive() ? [] : $this->repairs($battle),
             'lastSequence' => (int) $battle->events()->max('sequence'),
             'events' => $battle->events()->where('sequence', '>', $afterSequence)->get()
                 ->map(fn (BattleEvent $event): array => $event->toPresentation())->all(),
+        ];
+    }
+
+    /** @return ?array<string, mixed> */
+    private function boss(Battle $battle, BattleState $state): ?array
+    {
+        $boss = $this->bosses->forMission($battle->mission_id);
+
+        if ($boss === null) {
+            return null;
+        }
+
+        $defeated = ! $battle->isActive() && BossVictory::query()->where('battle_id', $battle->id)->exists();
+        $next = $this->world->successorOf($boss->seaId);
+
+        return [
+            'name' => $boss->name,
+            'background' => $boss->background,
+            'skills' => array_values(array_map(fn (BossSkill $skill): array => [
+                'id' => $skill->id,
+                'name' => $skill->name,
+                'description' => $skill->description,
+                'hullThreshold' => $skill->hullThreshold,
+                'used' => in_array($skill->id, $state->usedSkills['enemy'], true),
+            ], array_merge(...array_values($state->bossSkills)))),
+            // This battle defeated the boss for the first time.
+            'defeated' => $defeated,
+            'unlockedSea' => $defeated && $next !== null ? ['id' => $next->id, 'name' => $next->name] : null,
+            'gameCompleted' => $defeated && $next === null,
         ];
     }
 

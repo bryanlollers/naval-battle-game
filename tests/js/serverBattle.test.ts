@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import type { Catalog } from '../../resources/js/features/combat/catalog.ts';
-import { beats, playBeat, toBattle } from '../../resources/js/features/combat/serverBattle.ts';
+import { beats, describeAll, openingBattle, playBeat, toBattle, withBossSkills } from '../../resources/js/features/combat/serverBattle.ts';
 import type { BattleEvent, ServerBattle, ServerCombatant } from '../../resources/js/features/combat/serverBattle.ts';
 
 const stats = { hullPoints: 100, attack: 10, defense: 0, accuracy: 90, evasion: 0, speed: 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0 };
@@ -17,17 +17,17 @@ function combatant(id: string, side: 'player' | 'enemy', position: number): Serv
     return {
         id, side, position, name: id, designId: 'naval-sloop', shipType: 'sloop', level: 1, stats,
         weapon: { designId: 'standard-cannon', name: 'Standard Cannon', rarity: 'common', enhancement: 0, damage: 20, accuracy: 90, targeting: 'single-target', count: 1 },
-        shipId: null, hull: 100, maxHull: 100, defending: false, waited: false, effects: [],
+        shipId: null, role: null, hull: 100, maxHull: 100, defending: false, waited: false, effects: [],
     };
 }
 
 const server: ServerBattle = {
-    id: 1, missionId: 'm', fleetId: 1, version: 1, round: 1, maxRounds: 50, outcome: null, finishedAt: null,
+    id: 1, missionId: 'm', seaId: 'lantern-sea', fleetId: 1, version: 1, round: 1, maxRounds: 50, outcome: null, finishedAt: null,
     activeCombatantId: 'p1', queue: ['p1', 'e1'],
     combatants: [combatant('p1', 'player', 1), combatant('e1', 'enemy', 1)],
     skills: [{ id: 'full-broadside', used: false, blocker: null }],
     controls: { attackTargets: 1, canWait: true, skillUsedThisTurn: false },
-    repairs: [], rewards: { xp: 0, gold: 0, levelsGained: 0 }, lastSequence: 3, events: [],
+    repairs: [], rewards: { xp: 0, gold: 0, levelsGained: 0 }, boss: null, lastSequence: 3, events: [],
 };
 
 let sequence = 3;
@@ -82,6 +82,60 @@ describe('server battle playback', () => {
         const played = playBeat(toBattle(server, catalog, []), [event('ship_waited', { combatant: 'p1' })], catalog);
         assert.deepEqual(played.battle.queue, ['e1', 'p1']);
         assert.deepEqual(played.battle.waited, ['p1']);
+    });
+});
+
+describe('opening enemy turns', () => {
+    const opening = (events: BattleEvent[]): ServerBattle => ({
+        ...server, events, combatants: [{ ...combatant('p1', 'player', 1), hull: 60 }, combatant('e1', 'enemy', 1)],
+    });
+    const started = [
+        { sequence: 1, type: 'battle_started', payload: {} },
+        { sequence: 2, type: 'round_started', payload: { round: 1, queue: ['e1', 'p1'] } },
+        { sequence: 3, type: 'turn_started', payload: { combatant: 'e1' } },
+    ];
+    const enemyTurn = [
+        { sequence: 4, type: 'attack_started', payload: { attacker: 'e1', targets: ['p1'] } },
+        { sequence: 5, type: 'damage_applied', payload: { target: 'p1', amount: 40, hull: 60 } },
+        { sequence: 6, type: 'turn_ended', payload: { combatant: 'e1' } },
+    ];
+
+    test('a fresh battle the enemy opened starts from full hull with the first round queue', () => {
+        const start = openingBattle(opening([...started, ...enemyTurn]), catalog);
+        assert.deepEqual(start?.hp, { p1: 100, e1: 100 });
+        assert.deepEqual(start?.queue, ['e1', 'p1']);
+    });
+
+    test('nothing is replayed when the player moves first or has already acted', () => {
+        assert.equal(openingBattle(opening(started), catalog), null);
+        const playerTurn = { sequence: 7, type: 'turn_ended', payload: { combatant: 'p1' } };
+        assert.equal(openingBattle(opening([...started, ...enemyTurn, playerTurn]), catalog), null);
+    });
+});
+
+describe('boss battles', () => {
+    const boss: ServerBattle = {
+        ...server,
+        combatants: [combatant('p1', 'player', 1), combatant('e1', 'enemy', 1), { ...combatant('e2', 'enemy', 2), role: 'flagship' }],
+        boss: {
+            name: 'e2', background: 'night', defeated: false, unlockedSea: null, gameCompleted: false,
+            skills: [{ id: 'black-broadside', name: 'Black Broadside', description: '', hullThreshold: 50, used: false }],
+        },
+    };
+
+    test('the flagship is marked and held in the rear center', () => {
+        const flagship = toBattle(boss, catalog, []).units.find((unit) => unit.id === 'e2');
+        assert.equal(flagship?.flagship, true);
+        assert.deepEqual([flagship?.row, flagship?.column], [0, 1]);
+    });
+
+    test('boss skill events name the boss skill but never offer it to the player', () => {
+        const bossCatalog = withBossSkills(catalog, boss);
+        const battle = toBattle(boss, bossCatalog, []);
+        const log = describeAll([event('skill_activated', { combatant: 'e2', skill: 'black-broadside', targets: [] })], battle, bossCatalog);
+        assert.deepEqual(log, ['e2 activates Black Broadside.']);
+        assert.deepEqual(battle.loadouts.player.map((skill) => skill.id), ['full-broadside']);
+        assert.equal(withBossSkills(catalog, server), catalog);
     });
 });
 

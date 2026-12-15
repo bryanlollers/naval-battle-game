@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import type { Catalog, WeaponDesign } from '../../resources/js/features/combat/catalog.ts';
-import { defaultConfig, isValid, upgradeLegacyWeapons, weaponDamage } from '../../resources/js/features/combat/config.ts';
+import { defaultConfig, isValid, placement, upgradeLegacyWeapons, weaponDamage } from '../../resources/js/features/combat/config.ts';
 import type { BattleConfig } from '../../resources/js/features/combat/config.ts';
 
 // A slice of the backend catalog (WeaponCatalog): the standard cannon family.
@@ -60,5 +60,17 @@ describe('battle background', () => {
         assert.equal(battleBackground(7), battleBackground(7));
         const seen = new Set(Array.from({ length: 30 }, (_, id) => battleBackground(id + 1)));
         assert.deepEqual([...seen].sort(), [...backgrounds].sort());
+    });
+});
+
+describe('placement', () => {
+    test('a boss fleet holds its flagship, placed last, in the rear center', () => {
+        assert.deepEqual(placement('enemy', 0, 2, true), { row: 1, column: 1, flank: 1, front: true });
+        assert.deepEqual(placement('enemy', 1, 2, true), { row: 0, column: 1, flank: 1, front: false });
+        assert.deepEqual([0, 1, 2].map((index) => placement('enemy', index, 3, true)), [0, 1, 2].map((index) => placement('enemy', index, 3)));
+    });
+
+    test('regular fleets keep their formation', () => {
+        assert.deepEqual(placement('enemy', 0, 2), { row: 1, column: 2, flank: 0, front: true });
     });
 });

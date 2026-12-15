@@ -34,6 +34,8 @@ export interface Unit {
     /** Server battles only: the snapshotted level, and the server's level-gap penalties on this ship's attacks by target id. */
     level?: number;
     levelPenalties?: Record<string, LevelPenalty>;
+    /** Server battles only: the boss's flagship. */
+    flagship?: boolean;
 }
 
 /** Level-gap penalties on attacks against one target, in percentage points of hit chance and percent of damage. */

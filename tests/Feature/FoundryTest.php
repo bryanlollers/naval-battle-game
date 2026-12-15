@@ -25,7 +25,11 @@ class FoundryTest extends TestCase
             ->assertJsonPath('foundry.designs.1.designId', 'long-gun');
         $this->assertSame(['common'], array_values(array_unique(array_column($response->json('foundry.designs'), 'rarity'))));
 
+        // Level alone opens nothing: each rarity's sea opens with its predecessor's boss.
         $player->update(['level' => 41]);
+        $this->getJson('/api/game')->assertOk()->assertJsonCount(10, 'foundry.designs');
+
+        $this->defeatBosses($player, 'black-lantern', 'windreaver', 'iron-tyrant', 'stormbreaker');
         $this->getJson('/api/game')->assertOk()
             ->assertJsonCount(50, 'foundry.designs')
             ->assertJsonPath('foundry.designs.2.designId', 'ironfang')
@@ -57,6 +61,7 @@ class FoundryTest extends TestCase
             ->assertJsonPath('weapons.0.shipId', null);
 
         $player->update(['level' => 40]);
+        $this->defeatBosses($player, 'black-lantern', 'windreaver', 'iron-tyrant');
         $this->postJson('/api/weapons', ['designId' => 'heavens-ruin'])
             ->assertUnprocessable()->assertJsonValidationErrors('designId');
         $this->postJson('/api/weapons', ['designId' => 'thunderfall'])->assertCreated()
@@ -67,6 +72,7 @@ class FoundryTest extends TestCase
         $player->update(['level' => 41, 'gold' => 1_249_999]);
         $this->postJson('/api/weapons', ['designId' => 'oceans-wrath'])
             ->assertUnprocessable()->assertJsonValidationErrors('designId');
+        $this->defeatBosses($player, 'stormbreaker');
         $player->update(['gold' => 1_250_000]);
         $this->postJson('/api/weapons', ['designId' => 'oceans-wrath'])->assertCreated()
             ->assertJsonPath('player.gold', 0)
@@ -105,6 +111,13 @@ class FoundryTest extends TestCase
 
         $this->postJson("/api/weapons/{$foreign->id}/enhancements")->assertNotFound();
         $this->assertSame(0, $foreign->refresh()->enhancement);
+    }
+
+    private function defeatBosses(Player $player, string ...$bossIds): void
+    {
+        foreach ($bossIds as $bossId) {
+            $player->bossVictories()->create(['boss_id' => $bossId]);
+        }
     }
 
     private function signInPlayer(int $level, int $gold): Player

@@ -40,13 +40,34 @@ class ExplorationTest extends TestCase
             ->assertJsonPath('seas.0.missions.1.durations', []);
     }
 
-    public function test_the_boss_is_listed_once_the_player_reaches_the_sea_maximum_level(): void
+    public function test_each_sea_offers_its_boss_with_requirements_and_rewards(): void
     {
-        $this->signInPlayer(level: 10);
+        $this->signInPlayer(level: 9);
 
         $this->getJson('/api/exploration')->assertOk()
-            ->assertJsonPath('seas.0.missions.4.id', 'lantern-sea-boss')
-            ->assertJsonPath('seas.0.missions.4.subareaId', null);
+            ->assertJsonCount(4, 'seas.0.missions')
+            ->assertJsonPath('gameCompleted', false)
+            ->assertJsonPath('seas.0.boss.missionId', 'lantern-sea-boss')
+            ->assertJsonPath('seas.0.boss.name', 'The Black Lantern')
+            ->assertJsonPath('seas.0.boss.minLevel', 10)
+            ->assertJsonPath('seas.0.boss.levelReached', false)
+            ->assertJsonPath('seas.0.boss.shipCount', 2)
+            ->assertJsonPath('seas.0.boss.xp', 2_000)
+            ->assertJsonPath('seas.0.boss.gold', 20_000)
+            ->assertJsonPath('seas.0.boss.defeated', false)
+            ->assertJsonPath('seas.1.unlocked', false);
+    }
+
+    public function test_a_boss_victory_opens_the_next_sea(): void
+    {
+        $this->signInPlayer(level: 12);
+        Player::sole()->bossVictories()->create(['boss_id' => 'black-lantern']);
+
+        $this->getJson('/api/exploration')->assertOk()
+            ->assertJsonPath('seas.0.boss.defeated', true)
+            ->assertJsonPath('seas.1.unlocked', true)
+            ->assertJsonCount(4, 'seas.1.missions')
+            ->assertJsonPath('seas.2.unlocked', false);
     }
 
     public function test_salvage_sends_a_fleet_away_and_pays_gold_on_return(): void

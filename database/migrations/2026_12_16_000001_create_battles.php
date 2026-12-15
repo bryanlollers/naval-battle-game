@@ -68,10 +68,21 @@ return new class extends Migration
             $table->json('payload');
             $table->unique(['battle_id', 'sequence']);
         });
+
+        // Each boss a player has defeated, recorded once with the battle that won it. Opens the next sea.
+        Schema::create('boss_victories', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->string('boss_id', 40);
+            $table->foreignId('battle_id')->nullable()->unique()->constrained()->nullOnDelete();
+            $table->timestamp('created_at')->nullable();
+            $table->unique(['player_id', 'boss_id']);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('boss_victories');
         Schema::dropIfExists('battle_events');
         Schema::dropIfExists('battle_actions');
         Schema::dropIfExists('battle_combatants');

@@ -20,7 +20,7 @@ final readonly class BuyWeapon
     /** Whether the player's progression has opened the sea that unlocks this design's rarity. */
     public function isAvailable(Player $player, WeaponDesign $design): bool
     {
-        return $player->level >= $this->unlockSea($design)->entryLevel;
+        return $player->hasOpenedSea($this->unlockSea($design));
     }
 
     private function unlockSeaName(WeaponDesign $design): string

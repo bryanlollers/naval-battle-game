@@ -2,6 +2,7 @@
 
 namespace App\Combat;
 
+use App\Data\BossSkill;
 use InvalidArgumentException;
 
 /**
@@ -20,6 +21,7 @@ final class BattleState
      * @param  array{player: list<string>, enemy: list<string>}  $loadouts  Skill ids each side may activate.
      * @param  array{player: list<string>, enemy: list<string>}  $usedSkills  Skill ids each side has used this battle.
      * @param  bool  $skillThisTurn  The active ship has activated a skill this turn.
+     * @param  array<string, list<BossSkill>>  $bossSkills  Boss skills by the flagship's combatant id; used ones are in usedSkills.
      */
     public function __construct(
         public array $combatants,
@@ -35,6 +37,7 @@ final class BattleState
         public int $round = 1,
         public ?BattleOutcome $outcome = null,
         public int $rulesVersion = CombatEngine::RULES_VERSION,
+        public array $bossSkills = [],
     ) {}
 
     public function combatant(string $id): Combatant
@@ -86,6 +89,7 @@ final class BattleState
             'loadouts' => $this->loadouts,
             'usedSkills' => $this->usedSkills,
             'skillThisTurn' => $this->skillThisTurn,
+            'bossSkills' => array_map(fn (array $skills) => array_map(fn (BossSkill $skill) => $skill->toArray(), $skills), $this->bossSkills),
         ];
     }
 
@@ -111,6 +115,7 @@ final class BattleState
             round: $data['round'],
             outcome: BattleOutcome::tryFrom($data['outcome'] ?? ''),
             rulesVersion: $data['rulesVersion'],
+            bossSkills: array_map(fn (array $skills) => array_map(fn (array $skill) => BossSkill::fromArray($skill), $skills), $data['bossSkills']),
         );
     }
 }

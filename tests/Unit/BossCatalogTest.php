@@ -1,0 +1,83 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Actions\BuildBossFleet;
+use App\Actions\RollEnemyShip;
+use App\Catalogs\BossCatalog;
+use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\MissionCatalog;
+use App\Catalogs\ShipCatalog;
+use App\Catalogs\WeaponCatalog;
+use App\Catalogs\WorldCatalog;
+use App\Enums\BossRole;
+use App\Enums\MissionType;
+use App\Enums\ShipFaction;
+use PHPUnit\Framework\TestCase;
+
+class BossCatalogTest extends TestCase
+{
+    public function test_every_sea_has_one_boss_whose_references_exist(): void
+    {
+        $bosses = new BossCatalog;
+        $missions = new MissionCatalog;
+        $weapons = new WeaponCatalog;
+        $playerSkills = new CaptainSkillCatalog;
+
+        $seas = (new WorldCatalog)->seas();
+        $this->assertSame(array_map(fn ($sea) => $sea->id, $seas), array_map(fn ($boss) => $boss->seaId, $bosses->all()));
+
+        foreach ($seas as $sea) {
+            $boss = $bosses->forSea($sea->id);
+            $mission = $missions->find($boss->missionId);
+            $this->assertSame(MissionType::Boss, $mission->type);
+            $this->assertSame($sea->id, $mission->seaId);
+            $this->assertSame($sea->bossLevel, $boss->requiredLevel);
+            $this->assertSame($sea->bossLevel, $boss->flagship()->level);
+            $this->assertSame($boss, $bosses->forMission($boss->missionId));
+            $this->assertContains($boss->background, ['day', 'night', 'sunset']);
+
+            foreach ($boss->combatants as $ship) {
+                $this->assertNotNull($weapons->find($ship->weaponDesignId), $ship->weaponDesignId);
+                $this->assertLessThanOrEqual($boss->requiredLevel, $ship->level);
+            }
+
+            foreach ($boss->skills as $skill) {
+                $this->assertNull($playerSkills->find($skill->id), "{$skill->id} must stay boss-exclusive.");
+            }
+        }
+    }
+
+    public function test_the_fleets_skills_and_rewards_follow_the_plan(): void
+    {
+        $bosses = new BossCatalog;
+
+        $this->assertSame([2, 3, 3, 3, 3], array_map(fn ($boss) => count($boss->combatants), $bosses->all()));
+        $this->assertSame([2_000, 4_000, 6_000, 8_000, 0], array_map(fn ($boss) => $boss->xp, $bosses->all()));
+        $this->assertSame(300_000, array_sum(array_map(fn ($boss) => $boss->gold, $bosses->all())));
+        $this->assertSame(
+            [['black-broadside'], ['ride-the-winds'], ['iron-bastion', 'reinforced-bulkheads'], ['gathering-storm', 'tempest-barrage'], ['sovereigns-command', 'unbreakable-dominion', 'final-reckoning']],
+            array_map(fn ($boss) => array_map(fn ($skill) => $skill->id, $boss->skills), $bosses->all()),
+        );
+        $this->assertSame(10, $bosses->find('dread-sovereign')->flagship()->weaponEnhancement);
+    }
+
+    public function test_the_fleet_applies_upgrades_then_flagship_multipliers(): void
+    {
+        $boss = (new BossCatalog)->find('black-lantern');
+        [$escort, $flagship] = (new BuildBossFleet)->execute($boss, ShipFaction::Naval);
+
+        $this->assertSame(['e1', 1, 'Beacon Stalker', 'pirate-sloop', BossRole::Escort, 8], [$escort->id, $escort->position, $escort->name, $escort->designId, $escort->role, $escort->level]);
+        $this->assertSame(['e2', 2, 'pirate-brig', BossRole::Flagship], [$flagship->id, $flagship->position, $flagship->designId, $flagship->role]);
+        $this->assertSame('heavy-cannon', $flagship->weapon->designId);
+
+        $brig = RollEnemyShip::upgradesFor(10)->applyTo((new ShipCatalog)->find('pirate-brig')->baseStats);
+        $this->assertSame((int) round($brig->hullPoints * 1.4), $flagship->stats->hullPoints);
+        $this->assertSame((int) round($brig->attack * 1.1), $flagship->stats->attack);
+        $this->assertSame((int) round($brig->defense * 1.05), $flagship->stats->defense);
+        $this->assertSame($brig->speed, $flagship->stats->speed);
+
+        $sloop = RollEnemyShip::upgradesFor(8)->applyTo((new ShipCatalog)->find('pirate-sloop')->baseStats);
+        $this->assertSame($sloop->hullPoints, $escort->stats->hullPoints);
+    }
+}

@@ -188,7 +188,7 @@ class MissionCatalogTest extends TestCase
         $catalog->bossFor('lantern-sea')->rollEnemyFleetSize($random);
     }
 
-    public function test_each_sea_has_exactly_one_boss_that_appears_at_its_max_level(): void
+    public function test_each_sea_has_exactly_one_boss_apart_from_its_repeatable_missions(): void
     {
         $catalog = new MissionCatalog;
 
@@ -198,14 +198,11 @@ class MissionCatalogTest extends TestCase
             $boss = $catalog->bossFor($sea->id);
             $this->assertFalse($boss->isRepeatable());
 
-            $hasBoss = fn (int $level, array $done = []) => in_array($boss, $catalog->availableIn($sea->id, $level, $done), true);
-            $this->assertFalse($hasBoss($sea->bossLevel - 1));
-            $this->assertTrue($hasBoss($sea->bossLevel));
-            $this->assertFalse($hasBoss($sea->bossLevel, [$boss->id]));
-            $this->assertCount(4, $catalog->availableIn($sea->id, $sea->bossLevel - 1));
+            $this->assertCount(4, $catalog->repeatableIn($sea->id));
+            $this->assertNotContains($boss, $catalog->repeatableIn($sea->id));
         }
 
         $this->assertSame(50, (new WorldCatalog)->findSea('far-horizon-sea')->bossLevel);
-        $this->assertSame([], $catalog->availableIn('missing', 10));
+        $this->assertSame([], $catalog->repeatableIn('missing'));
     }
 }

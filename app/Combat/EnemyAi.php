@@ -55,6 +55,11 @@ final class EnemyAi
 
     private function defends(BattleState $state, Combatant $actor): bool
     {
+        // A flagship with a follow-up volley ready this turn presses the attack.
+        if ($this->engine->modifier($state, $actor->id, SkillModifier::FollowUpVolley) > 0) {
+            return false;
+        }
+
         $badlyDamaged = $actor->stats->hullPoints * self::DEFEND_HULL_PERCENT >= $state->hull[$actor->id] * 100;
 
         return $badlyDamaged

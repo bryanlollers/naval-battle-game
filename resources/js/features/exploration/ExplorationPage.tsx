@@ -4,9 +4,10 @@ import { SalvageProgress } from '../../shared/salvage';
 import { Button, Details, ErrorText, FrameLayers, Panel, framedBox, insetPanel } from '../../shared/ui';
 import { Modal } from '../../shared/Modal';
 import { BattleDialog } from './BattleDialog';
+import type { BattleChoice } from './BattleDialog';
 import { SalvageDialog } from './SalvageDialog';
 import { canSail } from './explorationData';
-import type { Exploration, Fleet, Mission, MissionType, Sea, SeaDanger } from './explorationData';
+import type { Exploration, Fleet, Mission, MissionType, Sea, SeaBoss, SeaDanger } from './explorationData';
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
 
@@ -19,7 +20,7 @@ const seaOutlines: Record<string, string> = {
     'stormglass-sea': '290,372 300,395 305,420 312,450 315,483 644,483 644,270 600,278 565,278 550,265 530,258 510,253 487,252 475,270 455,295 435,310 410,320 375,330 345,340 320,350 305,362',
 };
 
-const missionLabels: Record<MissionType, string> = { salvage: 'Salvage', battle: 'Battle', boss: 'Boss' };
+const missionLabels: Record<MissionType, string> = { salvage: 'Salvage', battle: 'Battle' };
 
 function missionReward(mission: Mission) {
     const first = mission.durations[0];
@@ -36,16 +37,18 @@ interface ExplorationPageProps {
     onGold: (gold: number) => void;
     /** Called once a battle has started, or to return to the one in progress. */
     onBattle: () => void;
+    /** The sea whose details open first, e.g. the one just fought in. */
+    initialSeaId?: string | null;
 }
 
 /** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
-export function ExplorationPage({ now, onGold, onBattle }: ExplorationPageProps) {
+export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(initialSeaId);
     const [salvageMission, setSalvageMission] = useState<Mission | null>(null);
-    const [battleMission, setBattleMission] = useState<Mission | null>(null);
+    const [battle, setBattle] = useState<BattleChoice | null>(null);
     const seas = exploration?.seas;
     const selected = seas?.find((sea) => sea.id === selectedId);
     const fleets = exploration?.fleets ?? [];
@@ -102,6 +105,9 @@ export function ExplorationPage({ now, onGold, onBattle }: ExplorationPageProps)
     const inBattle = exploration?.activeBattleId != null;
 
     return <div className="grid gap-6">
+        {exploration?.gameCompleted && <Panel>
+            <p role="status" className="font-semibold text-gold">Every sea boss has fallen. You have conquered the known world.</p>
+        </Panel>}
         {inBattle && <Panel className="flex flex-wrap items-center justify-between gap-3">
             <p role="status">Your fleet is in battle. Its ships and your skill loadouts are locked until it ends.</p>
             <Button variant="primary" onClick={onBattle}>Return to Battle</Button>
@@ -137,7 +143,7 @@ export function ExplorationPage({ now, onGold, onBattle }: ExplorationPageProps)
             </div>
         </section>
         {selected && <SeaDetails sea={selected} fleets={fleets} now={now} inBattle={inBattle}
-            onSalvage={setSalvageMission} onBattle={setBattleMission} onClose={() => setSelectedId(null)} />}
+            onSalvage={setSalvageMission} onBattle={setBattle} onClose={() => setSelectedId(null)} />}
         {exploration && salvageMission && <SalvageDialog
             mission={salvageMission}
             fleets={exploration.fleets}
@@ -145,12 +151,12 @@ export function ExplorationPage({ now, onGold, onBattle }: ExplorationPageProps)
             onConfirm={startSalvage}
             onClose={() => setSalvageMission(null)}
         />}
-        {exploration && battleMission && <BattleDialog
-            mission={battleMission}
+        {exploration && battle && <BattleDialog
+            battle={battle}
             fleets={exploration.fleets}
             now={now}
             onConfirm={startBattle}
-            onClose={() => setBattleMission(null)}
+            onClose={() => setBattle(null)}
         />}
     </div>;
 }
@@ -161,12 +167,12 @@ interface MissionActions {
     /** A battle is in progress, so no other can start. */
     inBattle: boolean;
     onSalvage: (mission: Mission) => void;
-    onBattle: (mission: Mission) => void;
+    onBattle: (battle: BattleChoice) => void;
 }
 
 /** The selected sea's details and missions, in a modal over the chart. */
 function SeaDetails({ sea, onClose, ...actions }: MissionActions & { sea: Sea; onClose: () => void }) {
-    const boss = sea.missions.find((mission) => mission.subareaId === null);
+    const status = !sea.unlocked ? 'Locked' : sea.boss?.defeated ? 'Conquered' : 'Available';
 
     return <Modal wide labelledBy="sea-heading" onCancel={onClose}>
         <div className="flex items-start justify-between gap-3">
@@ -181,7 +187,7 @@ function SeaDetails({ sea, onClose, ...actions }: MissionActions & { sea: Sea; o
         <Details columns items={[
             ['Levels', `${sea.minLevel}–${sea.maxLevel}`],
             ['Danger', dangerLabels[sea.danger]],
-            ['Status', sea.unlocked ? 'Available' : 'Locked'],
+            ['Status', status],
         ]} />
         {sea.unlocked
             ? <section aria-labelledby="missions-heading" className="grid gap-3">
@@ -190,10 +196,7 @@ function SeaDetails({ sea, onClose, ...actions }: MissionActions & { sea: Sea; o
                     <h4 className="font-semibold">{subarea.name} <span className="text-sm font-normal text-muted">· levels {subarea.minLevel}–{subarea.maxLevel}</span></h4>
                     <MissionList missions={sea.missions.filter((mission) => mission.subareaId === subarea.id)} {...actions} />
                 </div>)}
-                {boss && <div className="grid gap-2">
-                    <h4 className="font-semibold">Sea Boss</h4>
-                    <MissionList missions={[boss]} {...actions} />
-                </div>}
+                {sea.boss && <BossCard boss={sea.boss} {...actions} />}
             </section>
             : <p className="text-sm text-muted">Defeat the boss of the previous sea to unlock these waters.</p>}
     </Modal>;
@@ -217,11 +220,45 @@ function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: M
                     {!mission.levelReached ? `Requires Level ${mission.minLevel}` : ready ? 'Start Salvage' : 'No Fleet Available'}
                 </Button>}
                 {mission.type === 'battle' && <Button className="justify-self-start" disabled={inBattle || !ready || !mission.levelReached}
-                    onClick={() => onBattle(mission)}>
+                    onClick={() => onBattle({
+                        missionId: mission.id,
+                        title: 'Start Battle',
+                        summary: mission.summary,
+                        enemyLevels: `${mission.minEnemyLevel}–${mission.maxEnemyLevel}`,
+                    })}>
                     {!mission.levelReached ? `Requires Level ${mission.minLevel}` : inBattle ? 'Battle in Progress'
                         : ready ? 'Start Battle' : 'No Fleet Available'}
                 </Button>}
             </li>;
         })}
     </ul>;
+}
+
+/** The sea's boss: its requirements and first-victory rewards, set apart from the repeatable missions. */
+function BossCard({ boss, fleets, now, inBattle, onBattle }: MissionActions & { boss: SeaBoss }) {
+    const ready = fleets.some((fleet) => canSail(fleet, now));
+    const fleetSize = boss.shipCount === 1 ? 'Sails alone' : `Flagship and ${boss.shipCount - 1} escort${boss.shipCount === 2 ? '' : 's'}`;
+    const rewards = [boss.xp > 0 && `${boss.xp.toLocaleString()} XP`, `${boss.gold.toLocaleString()} gold`].filter(Boolean).join(' · ');
+
+    return <section aria-labelledby="boss-heading" className={`grid gap-2 rounded-md border border-gold/60 bg-deep px-3 py-2 ${insetPanel}`}>
+        <h4 id="boss-heading" className="text-sm font-semibold uppercase tracking-wider text-gold">Sea Boss</h4>
+        <div>
+            <span className="font-display text-lg font-bold">{boss.name}</span>
+            <span className="block text-sm">{boss.description}</span>
+            <span className="block text-sm text-muted">Level {boss.level} · {fleetSize}</span>
+            <span className="block text-sm text-muted">First victory: {rewards}</span>
+        </div>
+        {boss.defeated
+            ? <p className="text-sm font-semibold text-gold">Defeated</p>
+            : <Button variant="primary" className="justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
+                onClick={() => onBattle({
+                    missionId: boss.missionId,
+                    title: `Challenge ${boss.name}`,
+                    summary: boss.description,
+                    enemyLevels: `up to ${boss.level}`,
+                })}>
+                {!boss.levelReached ? `Requires Level ${boss.minLevel}` : inBattle ? 'Battle in Progress'
+                    : ready ? 'Challenge Boss' : 'No Fleet Available'}
+            </Button>}
+    </section>;
 }
