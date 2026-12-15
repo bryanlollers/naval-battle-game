@@ -59,15 +59,15 @@ class MissionCatalogTest extends TestCase
         $this->assertSame(108, $mission->victoryXp([5]));
         $this->assertSame(130, $mission->victoryXp([1, 1, 1]));
         $this->assertSame(154, $mission->victoryXp([5, 5, 5]));
-        $this->assertSame(1_540, $mission->victoryGold([5, 5, 5]));
+        $this->assertSame(616, $mission->victoryGold([5, 5, 5]));
     }
 
     public function test_battle_rewards_scale_with_tier(): void
     {
         $catalog = new MissionCatalog;
 
-        $this->assertSame([100, 1_000], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
-        $this->assertSame([700, 7_000], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
+        $this->assertSame([100, 400], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
+        $this->assertSame([700, 2_800], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
 
         $this->expectException(InvalidArgumentException::class);
         $catalog->find('beacon-roads-battle')->salvageGold(1);

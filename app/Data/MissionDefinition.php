@@ -23,7 +23,7 @@ final readonly class MissionDefinition
     /** Victory XP and gold bonus, in percent of the base, for each level an enemy ship rolled above the subarea's minimum. */
     public const BONUS_PERCENT_PER_ENEMY_LEVEL = 2;
 
-    public const BATTLE_GOLD_PER_TIER = 1_000;
+    public const BATTLE_GOLD_PER_TIER = 400;
 
     public const BATTLE_MIN_ENEMIES = 1;
 
