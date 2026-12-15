@@ -24,4 +24,5 @@ The project is still in development. Official readme will be updated once planne
 | Production battle missions | Implemented |
 | Ship repair after battle | Implemented |
 | Experience acquisition | Implemented |
+| Player settings (rename, volume) | Implemented |
 | Boss progression | Pending integration |
