@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
 import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { SkillIcon } from '../../shared/SkillIcon';
-import { Button, ErrorText, Field, NoticeText, Panel, inputClass } from '../../shared/ui';
+import { Select } from '../../shared/Select';
+import { Button, ErrorText, Field, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { researchState } from './skillData';
 import type { ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
 
@@ -67,7 +68,7 @@ function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
     }
 
     return <div className="grid gap-5">
-        <div className="rounded-lg border border-line bg-deep p-4" role="status">
+        <div className={`rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} role="status">
             {active && active.completesAt
                 ? <p>Researching <strong>{active.name}</strong>: ready in <span className="font-semibold text-gold">{countdown(active.completesAt, now)}</span></p>
                 : <p className="text-muted">No research in progress. Only one skill can be researched at a time.</p>}
@@ -78,7 +79,7 @@ function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
             {skills.catalog.map((skill) => {
                 const state = researchState(skill, now);
                 const short = gold < skill.researchCost;
-                return <li key={skill.id} className="grid content-start gap-2 rounded-lg border border-line bg-deep p-3">
+                return <li key={skill.id} className={`grid content-start gap-2 rounded-lg bg-deep p-3 ${woodTexture} ${insetPanel}`}>
                     <div className="flex items-center gap-3">
                         <SkillIcon skillId={skill.id} className={`size-12 shrink-0 ${state === 'locked' ? 'grayscale' : ''}`} />
                         <strong className="flex-1">{skill.name}</strong>
@@ -170,7 +171,7 @@ function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, o
         void run(() => onSave(loadout.position, name.trim(), chosen), 'Loadout saved.');
     }
 
-    return <form className="grid min-w-0 content-start gap-4 rounded-lg border border-line bg-deep p-4" onSubmit={submit} aria-labelledby="loadout-heading">
+    return <form className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} onSubmit={submit} aria-labelledby="loadout-heading">
         <h3 id="loadout-heading" className="sr-only">Edit {loadout.name}</h3>
         <Field label="Preset name" value={name} maxLength={24} required onChange={(event) => setName(event.target.value)} />
         <fieldset className="grid gap-2">
@@ -181,14 +182,12 @@ function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, o
                     <span className="col-start-2">Slot {slot + 1}</span>
                     {skillId ? <SkillIcon skillId={skillId} className="row-start-2 size-12" />
                         : <span className="row-start-2 size-12 rounded border border-dashed border-line" aria-hidden="true" />}
-                    <select className={`${inputClass} py-1.5 text-sm`} value={skillId} disabled={pending}
-                        onChange={(event) => setSlots(slots.map((entry, index) => (index === slot ? event.target.value : entry)))}>
-                        <option value="">Empty</option>
-                        {/* A saved skill stays listed even if it is no longer learned, so the slot shows what is stored. */}
-                        {catalog.filter((skill) => skill.id === skillId || (learned.includes(skill) && !slots.includes(skill.id))).map((skill) => (
-                            <option key={skill.id} value={skill.id}>{skill.name} — {skill.description}</option>
-                        ))}
-                    </select>
+                    {/* A saved skill stays listed even if it is no longer learned, so the slot shows what is stored. */}
+                    <Select className="py-1.5 text-sm" value={skillId} disabled={pending}
+                        onChange={(value) => setSlots(slots.map((entry, index) => (index === slot ? value : entry)))}
+                        options={[{ value: '', label: 'Empty' }, ...catalog
+                            .filter((skill) => skill.id === skillId || (learned.includes(skill) && !slots.includes(skill.id)))
+                            .map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
                 </label>
             ))}
         </fieldset>

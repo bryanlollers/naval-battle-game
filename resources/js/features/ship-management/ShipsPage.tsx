@@ -4,7 +4,7 @@ import { errorMessage, request } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { parts, stats } from '../../shared/shipData';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, Field, NoticeText, Panel } from '../../shared/ui';
+import { Button, Details, ErrorText, Field, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 
 export function ShipsPage({ ships, onRename }: { ships: Ship[]; onRename: (id: number, name: string) => void }) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -24,7 +24,7 @@ export function ShipsPage({ ships, onRename }: { ships: Ship[]; onRename: (id: n
                     </button>
                 </li>)}
             </ul>
-            <div className="grid min-w-0 content-start gap-4 rounded-lg border border-line bg-deep p-4">
+            <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
                 <ShipDetails key={selected.id} ship={selected} onRename={(name) => onRename(selected.id, name)} />
             </div>
         </div> : <p className="text-muted">No owned ships.</p>}

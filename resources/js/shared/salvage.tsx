@@ -1,0 +1,28 @@
+import { countdown } from './countdown';
+import { ProgressBar } from './ui';
+
+/** A fleet's salvage trip, as the server sends it. */
+export interface Salvage {
+    missionId: string;
+    /** Name of the region being salvaged. */
+    regionName: string;
+    hours: number;
+    gold: number;
+    startedAt: string;
+    completesAt: string;
+}
+
+/** Progress bar and countdown for a fleet away on salvage. */
+export function SalvageProgress({ fleetName, salvage, now, label }: { fleetName: string; salvage: Salvage; now: number; label?: string }) {
+    const start = Date.parse(salvage.startedAt);
+    const total = Date.parse(salvage.completesAt) - start;
+    const percent = Math.min(100, Math.max(0, ((now - start) / total) * 100));
+
+    return <div className="grid gap-1" role="status">
+        <div className="flex justify-between gap-3 text-sm">
+            <span className="text-gold">{label ?? fleetName} · {salvage.gold.toLocaleString()} gold</span>
+            <span className="tabular-nums text-muted">{countdown(salvage.completesAt, now)}</span>
+        </div>
+        <ProgressBar value={percent} max={100} label={`${fleetName} salvage progress`} />
+    </div>;
+}

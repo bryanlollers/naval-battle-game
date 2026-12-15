@@ -24,6 +24,7 @@ final readonly class MissionDefinition
     public const BATTLE_MAX_ENEMIES = 3;
 
     /**
+     * @param  string  $summary  One line shown on the mission list.
      * @param  ?string  $subareaId  Null for a sea's boss mission.
      * @param  int  $tier  Subarea tier for salvage and battle; the sea's last subarea tier for a boss.
      * @param  array<string, int>  $enemyShipWeights  Battle only: percent chance of each enemy ship type, keyed by ShipType value.
@@ -32,6 +33,7 @@ final readonly class MissionDefinition
      */
     public function __construct(
         public string $id,
+        public string $summary,
         public MissionType $type,
         public string $seaId,
         public ?string $subareaId,

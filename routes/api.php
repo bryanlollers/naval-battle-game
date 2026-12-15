@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ExplorationController;
 use App\Http\Controllers\GameController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Middleware\RequirePlayer;
@@ -10,13 +11,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware(RequirePlayer::class)->group(function () {
         Route::get('/game', [GameController::class, 'show']);
+        Route::get('/exploration', [ExplorationController::class, 'show']);
+        Route::post('/salvage', [ExplorationController::class, 'startSalvage']);
         Route::post('/ships', [GameController::class, 'buildShip']);
         Route::post('/ships/{ship}/upgrades', [GameController::class, 'upgradeShip'])->whereNumber('ship');
         Route::patch('/ships/{ship}', [GameController::class, 'rename'])->whereNumber('ship');
         Route::put('/ships/{ship}/weapon', [GameController::class, 'equipWeapon'])->whereNumber('ship');
         Route::post('/weapons', [GameController::class, 'buyWeapon']);
         Route::post('/weapons/{weapon}/enhancements', [GameController::class, 'enhanceWeapon'])->whereNumber('weapon');
-        Route::put('/fleet', [GameController::class, 'saveFleet']);
+        Route::post('/fleets', [GameController::class, 'createFleet']);
+        Route::put('/fleets/{fleet}', [GameController::class, 'saveFleet'])->whereNumber('fleet');
+        Route::delete('/fleets/{fleet}', [GameController::class, 'deleteFleet'])->whereNumber('fleet');
         Route::post('/skills/research', [GameController::class, 'researchSkill']);
         Route::put('/skill-loadouts/active', [GameController::class, 'activateLoadout']);
         Route::put('/skill-loadouts/{position}', [GameController::class, 'saveLoadout'])->whereNumber('position');

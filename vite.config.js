@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
     plugins: [
-        laravel({ input: ['resources/js/app/main.tsx', 'resources/js/features/combat/main.tsx'], refresh: true }),
+        laravel({ input: ['resources/js/app/main.tsx', 'resources/js/app/error.tsx', 'resources/js/features/combat/main.tsx'], refresh: true }),
         react(),
         tailwindcss(),
     ],

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Data\SeaDefinition;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -20,9 +21,9 @@ class Player extends Model
         return $this->hasMany(OwnedWeapon::class);
     }
 
-    public function fleetSlots(): HasMany
+    public function fleets(): HasMany
     {
-        return $this->hasMany(FleetSlot::class)->orderBy('position');
+        return $this->hasMany(Fleet::class)->orderBy('id');
     }
 
     public function skillResearch(): HasMany
@@ -33,6 +34,17 @@ class Player extends Model
     public function skillLoadouts(): HasMany
     {
         return $this->hasMany(SkillLoadout::class)->orderBy('position');
+    }
+
+    public function salvageDispatches(): HasMany
+    {
+        return $this->hasMany(SalvageDispatch::class);
+    }
+
+    /** Whether the player may sail this sea. Sea boss victories are not stored yet, so only the starting sea is open. */
+    public function hasOpenedSea(SeaDefinition $sea): bool
+    {
+        return $sea->predecessorId === null;
     }
 
     protected function casts(): array

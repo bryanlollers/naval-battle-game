@@ -21,6 +21,12 @@
     --color-deep: #1a1410;
     --color-surface: #211a14;
     --color-raised: #2b2119;
+    /* Grayscale wood grain, tinted by the surface color it overlays (see woodTexture in shared/ui.tsx) */
+    --texture-wood: url('/textures/wood.webp');
+    /* Brass-tinted rope and timber frame, 800×1088, drawn as a 9-slice border image with 170px corners */
+    --frame-banner: url('/frames/banner-frame.webp');
+    /* Landscape version for the main panel, 1316×732 with 200px corners */
+    --frame-panel: url('/frames/panel-frame.webp');
 
     /* Lines and text */
     --color-line: #5a4630;
@@ -80,6 +86,44 @@
         color-scheme: dark;
         /* Reserve the scrollbar space so layouts do not shift when a scrollbar appears. */
         scrollbar-gutter: stable;
+    }
+
+    /*
+     * Lock page scrolling while a modal dialog, or any open element marked data-scroll-lock (e.g. the combat skill popup), is shown.
+     * The stable gutter keeps the layout from shifting.
+     */
+    html:has(dialog:modal),
+    html:has([data-scroll-lock]) {
+        overflow: hidden;
+    }
+
+    /* Thin brass scrollbars on a dark track, for the page and every scrolling element. */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-brass) var(--color-abyss);
+    }
+
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: var(--color-abyss);
+    }
+
+    ::-webkit-scrollbar-thumb {
+        border: 2px solid var(--color-abyss);
+        border-radius: 9999px;
+        background: var(--color-brass);
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--color-gold);
+    }
+
+    ::-webkit-scrollbar-corner {
+        background: var(--color-abyss);
     }
 
     body {

@@ -83,8 +83,10 @@ class PlayerDocksTest extends TestCase
         $this->assertSame('standard-cannon', $weapon->design_id);
         $this->assertSame(WeaponRarity::Common, $weapon->rarity);
         $this->assertSame(0, $weapon->enhancement);
-        $this->assertSame($ship->id, $player->fleetSlots()->sole()->owned_ship_id);
-        $this->assertSame(1, $player->fleetSlots()->sole()->position);
+        $fleet = $player->fleets()->sole();
+        $this->assertSame('Fleet 1', $fleet->name);
+        $this->assertSame($ship->id, $fleet->slots()->sole()->owned_ship_id);
+        $this->assertSame(1, $fleet->slots()->sole()->position);
 
         $this->getJson('/session')->assertOk()->assertJsonPath('state', 'ready')
             ->assertHeaderContains('Cache-Control', 'no-store');
@@ -98,7 +100,10 @@ class PlayerDocksTest extends TestCase
             ->assertJsonPath('weapons.0.shipId', $ship->id)
             ->assertJsonPath('ships.0.stats.hullPoints', 85)
             ->assertJsonPath('ships.0.upgrades.rudder', 0)
-            ->assertJsonPath('fleet', [$ship->id]);
+            ->assertJsonPath('fleets.0.name', 'Fleet 1')
+            ->assertJsonPath('fleets.0.shipIds', [$ship->id])
+            ->assertJsonPath('fleets.0.salvage', null)
+            ->assertJsonPath('maxFleets', 10);
     }
 
     public static function starterFactions(): array
@@ -125,6 +130,7 @@ class PlayerDocksTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->assertDatabaseCount('players', 1);
         $this->assertDatabaseCount('owned_ships', 1);
+        $this->assertDatabaseCount('fleets', 1);
         $this->assertDatabaseCount('fleet_slots', 1);
         $this->assertDatabaseCount('owned_weapons', 1);
     }
@@ -150,14 +156,38 @@ class PlayerDocksTest extends TestCase
         $this->patchJson("/api/ships/{$first}", ['name' => ' '])->assertUnprocessable();
         $this->getJson('/api/game')->assertJsonPath('ships.0.name', 'Sea Wren');
 
-        $this->putJson('/api/fleet', ['shipIds' => [$second, $third, $first]])
-            ->assertOk()->assertJsonPath('fleet', [$second, $third, $first]);
-        $this->putJson('/api/fleet', ['shipIds' => [$first, $first]])->assertUnprocessable();
-        $this->putJson('/api/fleet', ['shipIds' => [$first, $second, $third, $fourth]])->assertUnprocessable();
-        $this->putJson('/api/fleet', ['shipIds' => [$first, $foreign]])->assertNotFound();
-        $this->getJson('/api/game')->assertJsonPath('fleet', [$second, $third, $first]);
-        $this->putJson('/api/fleet', ['shipIds' => []])->assertOk()->assertJsonPath('fleet', []);
-        $this->getJson('/api/game')->assertJsonPath('fleet', []);
+        $fleet = $player->fleets()->sole()->id;
+        $foreignFleet = $otherPlayer->fleets()->create(['name' => 'Fleet 1'])->id;
+
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Vanguard', 'shipIds' => [$second, $third, $first]])
+            ->assertOk()->assertJsonPath('fleets.0.name', 'Vanguard')->assertJsonPath('fleets.0.shipIds', [$second, $third, $first]);
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Vanguard', 'shipIds' => [$first, $first]])->assertUnprocessable();
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Vanguard', 'shipIds' => [$first, $second, $third, $fourth]])->assertUnprocessable();
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Vanguard', 'shipIds' => [$first, $foreign]])->assertNotFound();
+        $this->putJson("/api/fleets/{$foreignFleet}", ['name' => 'Stolen', 'shipIds' => []])->assertNotFound();
+        $this->deleteJson("/api/fleets/{$foreignFleet}")->assertNotFound();
+        $this->getJson('/api/game')->assertJsonPath('fleets.0.shipIds', [$second, $third, $first]);
+
+        $this->postJson('/api/fleets')->assertCreated()->assertJsonPath('fleets.1.name', 'Fleet 1')->assertJsonPath('fleets.1.shipIds', []);
+        $spare = $player->fleets()->where('name', 'Fleet 1')->sole()->id;
+        $this->putJson("/api/fleets/{$spare}", ['name' => 'Fleet 1', 'shipIds' => [$first]])
+            ->assertUnprocessable()->assertJsonValidationErrors('shipIds');
+        $this->putJson("/api/fleets/{$spare}", ['name' => 'Fleet 1', 'shipIds' => [$fourth]])->assertOk();
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Vanguard', 'shipIds' => []])->assertOk()->assertJsonPath('fleets.0.shipIds', []);
+        $this->deleteJson("/api/fleets/{$spare}")->assertOk()->assertJsonCount(1, 'fleets');
+        $this->assertSame(4, $player->ships()->count());
+    }
+
+    public function test_players_can_have_at_most_ten_fleets(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/api/onboarding', ['name' => 'Many Fleets', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+
+        for ($count = 2; $count <= 10; $count++) {
+            $this->postJson('/api/fleets')->assertCreated()->assertJsonCount($count, 'fleets');
+        }
+
+        $this->postJson('/api/fleets')->assertUnprocessable()->assertJsonValidationErrors('fleet');
     }
 
     public function test_weapons_can_be_equipped_from_inventory_or_swapped_between_ships(): void
@@ -229,7 +259,7 @@ class PlayerDocksTest extends TestCase
             ->assertJsonPath('ships.1.faction', 'pirate')
             ->assertJsonPath('ships.1.name', 'Pirate Galleon')
             ->assertJsonPath('ships.1.weapon.name', 'Standard Cannon')
-            ->assertJsonPath('fleet', [$player->ships()->orderBy('id')->first()->id]);
+            ->assertJsonPath('fleets.0.shipIds', [$player->ships()->orderBy('id')->first()->id]);
 
         $this->postJson('/api/ships', ['type' => 'dinghy'])->assertUnprocessable()->assertJsonValidationErrors('type');
         $this->postJson('/api/ships', [])->assertUnprocessable();
@@ -258,7 +288,8 @@ class PlayerDocksTest extends TestCase
         $this->postJson('/api/ships', ['type' => 'sloop'])->assertCreated();
         $this->postJson('/api/ships', ['type' => 'brig'])->assertCreated()->assertJsonPath('player.gold', 250_000);
 
-        $this->putJson('/api/fleet', ['shipIds' => [$starter->id, $frigate->id]])
+        $fleet = $player->fleets()->sole();
+        $this->putJson("/api/fleets/{$fleet->id}", ['name' => 'Fleet 1', 'shipIds' => [$starter->id, $frigate->id]])
             ->assertUnprocessable()->assertJsonValidationErrors('shipIds');
         $this->postJson("/api/ships/{$frigate->id}/upgrades", ['part' => 'hull'])
             ->assertUnprocessable()->assertJsonValidationErrors('part');
@@ -266,13 +297,13 @@ class PlayerDocksTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('weaponId');
         $this->putJson("/api/ships/{$starter->id}/weapon", ['weaponId' => $frigate->owned_weapon_id])
             ->assertUnprocessable()->assertJsonValidationErrors('weaponId');
-        $this->assertSame([$starter->id], $player->fleetSlots()->pluck('owned_ship_id')->all());
+        $this->assertSame([$starter->id], $fleet->slots()->pluck('owned_ship_id')->all());
 
         $this->travel(6)->hours();
 
         $this->postJson('/api/ships', ['type' => 'frigate'])->assertCreated();
 
-        $this->putJson('/api/fleet', ['shipIds' => [$starter->id, $frigate->id]])->assertOk();
+        $this->putJson("/api/fleets/{$fleet->id}", ['name' => 'Fleet 1', 'shipIds' => [$starter->id, $frigate->id]])->assertOk();
         $this->postJson("/api/ships/{$frigate->id}/upgrades", ['part' => 'hull'])->assertOk();
     }
 

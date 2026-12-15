@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { SignInPage } from '../features/auth/sign-in/SignInPage';
 import { SignUpPage } from '../features/auth/sign-up/SignUpPage';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { errorMessage, onSessionChange, request } from '../shared/request';
-import { DocksRoute, FleetRoute, FoundryRoute, GameLayout, QuartersRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { AccountLayout } from './AccountLayout';
+import { ErrorPage } from './ErrorPage';
 import { MainLayout } from './MainLayout';
 import { AccountPanel, Button, ErrorText } from '../shared/ui';
 import '../../css/app.css';
@@ -28,6 +30,7 @@ const titles: Record<string, string> = {
     '/weapons': 'Weapons management',
     '/shipyard': 'Shipyard',
     '/quarters': 'Captain’s quarters',
+    '/exploration': 'Exploration',
 };
 
 function App() {
@@ -74,11 +77,11 @@ function App() {
     const content = error ? <AccountPanel>
         <ErrorText>{error}</ErrorText>
         <Button onClick={() => void refresh()}>Try Again</Button>
-    </AccountPanel> : !session ? <p className="mt-12 text-center text-muted" role="status">Checking your session…</p> : <Routes>
+    </AccountPanel> : !session ? <p className="text-center text-muted" role="status">Checking your session…</p> : <Routes>
         <Route path="/" element={<Navigate to={destination[session]} replace />} />
         <Route path="/sign-in" element={session === 'guest' ? <SignInPage onComplete={refresh} /> : <Navigate to={destination[session]} replace />} />
         <Route path="/sign-up" element={session === 'guest' ? <SignUpPage onComplete={refresh} /> : <Navigate to={destination[session]} replace />} />
-        <Route path="/onboarding" element={session === 'onboarding' ? <Onboarding onComplete={refresh} /> : <Navigate to={destination[session]} replace />} />
+        <Route path="/onboarding" element={session === 'onboarding' ? <Onboarding onComplete={refresh} onSignOut={refresh} /> : <Navigate to={destination[session]} replace />} />
         <Route element={session === 'ready' ? <GameLayout /> : <Navigate to={destination[session]} replace />}>
             <Route path="/docks" element={<DocksRoute />} />
             <Route path="/ships" element={<ShipsRoute />} />
@@ -87,11 +90,17 @@ function App() {
             <Route path="/shipyard" element={<ShipyardRoute />} />
             <Route path="/foundry" element={<FoundryRoute />} />
             <Route path="/quarters" element={<QuartersRoute />} />
+            <Route path="/exploration" element={<ExplorationRoute />} />
         </Route>
-        <Route path="*" element={<AccountPanel><h1 className="text-2xl font-bold">Page Not Found</h1><Link to="/">Return to Naval Battle</Link></AccountPanel>} />
+        <Route path="*" element={<ErrorPage status={404} />} />
     </Routes>;
 
-    return <MainLayout showNavigation={session === 'ready'} onSignOut={session && session !== 'guest' ? refresh : undefined} contentRef={main}>
+    // Pages before the game starts (sign in, sign up, onboarding) have no sidebar.
+    if (session !== 'ready') {
+        return <AccountLayout contentRef={main}>{content}</AccountLayout>;
+    }
+
+    return <MainLayout showNavigation onSignOut={refresh} contentRef={main}>
         {content}
     </MainLayout>;
 }

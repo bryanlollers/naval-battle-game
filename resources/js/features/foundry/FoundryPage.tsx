@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage } from '../../shared/request';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, NoticeText, Panel } from '../../shared/ui';
+import { Button, Details, ErrorText, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { targetingLabel } from '../../shared/weaponData';
 import type { Foundry, FoundryDesign, Rarity, Weapon } from '../../shared/weaponData';
@@ -81,7 +81,7 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                 </button>
             </li>)}
         </ul>
-        <div className="grid min-w-0 content-start gap-4 rounded-lg border border-line bg-deep p-4">
+        <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="grid justify-items-center gap-2">
                 <WeaponIcon designId={selected.id} className="h-40 w-52" />
                 <h3 className="text-xl font-bold">{selected.name}</h3>
@@ -169,7 +169,7 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
                 </button>
             </li>)}
         </ul>
-        <div className="grid min-w-0 content-start gap-4 rounded-lg border border-line bg-deep p-4">
+        <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="flex min-w-0 items-center gap-4">
             <WeaponIcon designId={selected.designId} className="h-20 w-24 shrink-0" />
             <div className="min-w-0">

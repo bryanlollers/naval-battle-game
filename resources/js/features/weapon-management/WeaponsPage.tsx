@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { Button, Details, ErrorText, inputClass, NoticeText, Panel } from '../../shared/ui';
+import { Select } from '../../shared/Select';
+import { Button, Details, ErrorText, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { targetingLabel } from '../../shared/weaponData';
 import type { Weapon } from '../../shared/weaponData';
@@ -59,7 +60,7 @@ function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponS
         }
     }
 
-    return <section className="grid gap-4 rounded-lg border border-line bg-deep p-4" aria-labelledby={headingId}>
+    return <section className={`grid gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} aria-labelledby={headingId}>
         <div className="flex items-center gap-3">
             <WeaponIcon designId={weapon.designId} className="h-16 w-20 shrink-0" />
             <div className="grid gap-0.5">
@@ -78,10 +79,8 @@ function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponS
         </div> : <p className="text-sm text-muted">In inventory</p>}
         {candidates.length > 0 && <form className="flex flex-wrap items-end gap-2" onSubmit={equip}>
             <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">Equip on
-                <select className={inputClass} value={target} disabled={pending} onChange={(event) => { setTarget(event.target.value); setNotice(''); }}>
-                    <option value="">Choose a ship</option>
-                    {candidates.map((ship) => <option key={ship.id} value={ship.id}>{ship.name}</option>)}
-                </select>
+                <Select value={target} disabled={pending} placeholder="Choose a ship" onChange={(value) => { setTarget(value); setNotice(''); }}
+                    options={candidates.map((ship) => ({ value: String(ship.id), label: ship.name }))} />
             </label>
             <Button type="submit" variant="primary" disabled={pending || !target}>{pending ? 'Equipping…' : 'Equip'}</Button>
         </form>}

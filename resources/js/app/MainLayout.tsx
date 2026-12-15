@@ -1,6 +1,6 @@
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Link, NavLink } from 'react-router';
-import { SignOut } from '../features/auth/SignOut';
+import { SignOut } from '../shared/SignOut';
 
 interface MainLayoutProps {
     /** Show the links to the docks pages. */
@@ -15,21 +15,49 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) => 'rounded-md px-3 p
     + (isActive ? 'bg-gold/15 text-gold' : 'text-muted hover:bg-raised hover:text-text');
 
 export function MainLayout({ showNavigation, onSignOut, children, contentRef }: MainLayoutProps) {
-    return <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 md:grid-cols-[12rem_minmax(0,1fr)]">
-        <aside className="flex flex-wrap items-center gap-x-4 gap-y-3 md:sticky md:top-6 md:flex-col md:items-stretch md:self-start">
-            <Link className="font-display text-lg font-bold text-gold no-underline hover:no-underline" to="/">Naval Battle</Link>
-            {showNavigation && <nav className="flex flex-wrap gap-2 md:flex-col" aria-label="Main navigation">
-                <NavLink to="/docks" end className={navLinkClass}>Docks</NavLink>
-                <NavLink to="/ships" end className={navLinkClass}>Ships</NavLink>
-                <NavLink to="/fleet" end className={navLinkClass}>Fleet</NavLink>
-                <NavLink to="/weapons" end className={navLinkClass}>Weapons</NavLink>
-                <NavLink to="/shipyard" end className={navLinkClass}>Shipyard</NavLink>
-                <NavLink to="/foundry" end className={navLinkClass}>Foundry</NavLink>
-                <NavLink to="/quarters" end className={navLinkClass}>Captain’s Quarters</NavLink>
-            </nav>}
-            {onSignOut && <div className="ml-auto md:ml-0"><SignOut onComplete={onSignOut} /></div>}
+    const [menuOpen, setMenuOpen] = useState(false);
+    const hasMenu = showNavigation || onSignOut !== undefined;
+
+    return <div className="grid md:grid-cols-[14.5rem_minmax(0,1fr)]">
+        {menuOpen && <div className="fixed inset-0 z-[5] bg-black/50 md:hidden" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
+        <aside className="sticky top-0 z-10 flex flex-col gap-3 bg-[linear-gradient(rgba(0,0,0,0.45),rgba(0,0,0,0.45)),url('/textures/sidebar-wood.jpg')] bg-cover bg-center px-4 py-4 shadow-[6px_0_10px_rgba(0,0,0,0.5),16px_0_40px_rgba(0,0,0,0.55)] md:sticky md:top-0 md:h-screen md:self-start md:py-6">
+            <div className="flex items-center justify-between gap-4">
+                <Link className="flex items-center gap-2 whitespace-nowrap font-display text-lg font-bold text-gold no-underline hover:no-underline" to="/">
+                    <img src="/brand/logo.webp" alt="" className="size-10 shrink-0 object-contain" />Naval Battle
+                </Link>
+                {hasMenu && <button
+                    type="button"
+                    className="rounded-md p-2 text-muted hover:bg-raised hover:text-text md:hidden"
+                    aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+                    aria-expanded={menuOpen}
+                    aria-controls="main-menu"
+                    onClick={() => setMenuOpen(open => !open)}
+                >
+                    <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        {menuOpen
+                            ? <path d="M6 6l12 12M18 6L6 18" />
+                            : <path d="M4 7h16M4 12h16M4 17h16" />}
+                    </svg>
+                </button>}
+            </div>
+            {hasMenu && <div
+                id="main-menu"
+                className={`absolute inset-x-0 top-full flex flex-col gap-3 bg-[linear-gradient(rgba(0,0,0,0.6),rgba(0,0,0,0.6)),url('/textures/sidebar-wood.jpg')] bg-cover bg-center px-4 pt-3 pb-4 shadow-[0_12px_24px_rgba(0,0,0,0.6)] transition duration-200 ease-out md:visible md:static md:translate-y-0 md:bg-none md:p-0 md:opacity-100 md:flex-1 md:shadow-none ${menuOpen ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-2 opacity-0'}`}
+            >
+                {showNavigation && <nav className="flex flex-col gap-2" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
+                    <NavLink to="/docks" end className={navLinkClass}>Docks</NavLink>
+                    <NavLink to="/exploration" end className={navLinkClass}>Exploration</NavLink>
+                    <NavLink to="/ships" end className={navLinkClass}>Ships</NavLink>
+                    <NavLink to="/fleet" end className={navLinkClass}>Fleet</NavLink>
+                    <NavLink to="/weapons" end className={navLinkClass}>Weapons</NavLink>
+                    <NavLink to="/shipyard" end className={navLinkClass}>Shipyard</NavLink>
+                    <NavLink to="/foundry" end className={navLinkClass}>Foundry</NavLink>
+                    <NavLink to="/quarters" end className={navLinkClass}>Captain’s Quarters</NavLink>
+                </nav>}
+                {onSignOut && <div className="md:mt-auto"><SignOut onComplete={onSignOut} /></div>}
+            </div>}
         </aside>
-        <main ref={contentRef} tabIndex={-1} className="min-w-0 outline-none">
+        <main ref={contentRef} tabIndex={-1} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 outline-none">
             {children}
         </main>
     </div>;

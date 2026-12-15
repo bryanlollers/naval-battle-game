@@ -49,12 +49,21 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('fleet_slots', function (Blueprint $table) {
+        // Up to Fleet::MAX_PER_PLAYER fleets per player.
+        Schema::create('fleets', function (Blueprint $table) {
             $table->id();
             $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->string('name', 24);
+            $table->timestamps();
+        });
+
+        // A ship sails in at most one fleet.
+        Schema::create('fleet_slots', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('fleet_id')->constrained()->cascadeOnDelete();
             $table->foreignId('owned_ship_id')->unique()->constrained()->cascadeOnDelete();
             $table->unsignedTinyInteger('position');
-            $table->unique(['player_id', 'position']);
+            $table->unique(['fleet_id', 'position']);
         });
 
         // One row per skill the player has researched or is researching; learned once completes_at has passed.
@@ -77,13 +86,27 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['player_id', 'position']);
         });
+
+        // A fleet away on a salvage mission; one per fleet at a time. The gold is paid and the row removed once it returns.
+        Schema::create('salvage_dispatches', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('fleet_id')->unique()->constrained()->cascadeOnDelete();
+            $table->string('mission_id', 60);
+            $table->unsignedTinyInteger('hours');
+            $table->unsignedBigInteger('gold');
+            $table->timestamp('completes_at');
+            $table->timestamps();
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('salvage_dispatches');
         Schema::dropIfExists('skill_loadouts');
         Schema::dropIfExists('skill_research');
         Schema::dropIfExists('fleet_slots');
+        Schema::dropIfExists('fleets');
         Schema::dropIfExists('owned_ships');
         Schema::dropIfExists('owned_weapons');
         Schema::dropIfExists('players');

@@ -2,6 +2,7 @@
 
 namespace App\Data;
 
+use App\Enums\SeaDanger;
 use InvalidArgumentException;
 
 final readonly class SeaDefinition
@@ -13,6 +14,8 @@ final readonly class SeaDefinition
     public function __construct(
         public string $id,
         public string $name,
+        public string $description,
+        public SeaDanger $danger,
         public int $entryLevel,
         public int $bossLevel,
         public ?string $predecessorId,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { errorMessage, post } from '../../shared/request';
-import { Button, ErrorText } from '../../shared/ui';
+import { errorMessage, post } from './request';
+import { Button, ErrorText } from './ui';
 
 export function SignOut({ onComplete }: { onComplete: () => Promise<void> }) {
     const [pending, setPending] = useState(false);

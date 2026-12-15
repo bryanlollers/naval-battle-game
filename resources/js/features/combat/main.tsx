@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Anchor, Hourglass, LocateFixed, Shield, Sparkles, Swords, X } from 'lucide-react';
+import { Anchor, Hourglass, LocateFixed, Shield, BookOpen, Swords, X } from 'lucide-react';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { targetingLabel } from '../../shared/weaponData';
-import { Button, ErrorText } from '../../shared/ui';
+import { Button, ErrorText, FrameLayers, framedBox, woodTexture } from '../../shared/ui';
 import { chooseBackground } from './backgrounds';
 import { activateSkill, activeUnit, attack, buildLoadouts, buildUnits, canWait, enemySkill, enemyTargets, guard, skillBlocker, skillTargetsToSelect, startBattle, targetsToSelect, unitById, wait } from './battle';
 import type { Battle, Unit } from './battle';
@@ -174,7 +174,11 @@ function Encounter({ catalog }: { catalog: Catalog }) {
             <BattleSetup catalog={catalog} config={config} onApply={apply} onCancel={() => setConfiguring(false)} />
         </div>}
 
-        <section className="mx-auto w-full max-w-[min(100%,calc(100svh-9rem))] overflow-hidden rounded-[9px] border border-brass bg-deep" aria-label="Battlefield" onKeyDown={(event) => {
+        {/* Hidden, not unmounted, while configuring so the battle scene keeps its state. Battlefield left, log right on wide screens. */}
+        {/* On wide screens the battlefield keeps its viewport-fitted width and the log fills the rest, matching its height. */}
+        <div className={`flex flex-col gap-3 lg:flex-row ${configuring ? 'hidden' : ''}`}>
+        <section className="mx-auto w-full max-w-[min(100%,calc(100svh-9rem))] shrink-0 overflow-hidden rounded-[9px] border border-brass bg-deep
+            lg:mx-0 lg:w-[min(calc(100%-20rem),calc(100svh-9rem))] lg:max-w-none" aria-label="Battlefield" onKeyDown={(event) => {
             if (event.key !== 'Escape' || (!selecting && !skillsOpen)) return;
             cancelTargeting();
             attackButton.current?.focus();
@@ -213,7 +217,7 @@ function Encounter({ catalog }: { catalog: Catalog }) {
                             title={loadout.length === 0 ? 'No skills in the loadout' : battle.skillThisTurn ? 'A skill has already been used this turn'
                                 : !skillUsable ? 'No usable skills left' : undefined}
                             aria-haspopup="dialog" aria-expanded={skillsOpen || targeting?.kind === 'skill'}
-                            onClick={toggleSkills}><Sparkles className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Skill</Button>
+                            onClick={toggleSkills}><BookOpen className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Skill</Button>
                         <Button className={actionButton} disabled={!playerTurn} onClick={() => finish(guard(battle))}><Shield className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Guard</Button>
                         <Button className={actionButton} disabled={!playerTurn || !canWait(battle)} onClick={() => finish(wait(battle))}><Hourglass className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Wait</Button>
                         <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} aria-hidden={!selecting} onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
@@ -245,12 +249,18 @@ function Encounter({ catalog }: { catalog: Catalog }) {
             </div>
         </section>
 
-        <section className="mt-3 min-w-0 rounded-md border border-line bg-surface px-4 py-3">
-            <h2 className="text-lg font-bold">Battle Log</h2>
-            <ol className="grid gap-[3px] pt-1.5 text-[.8rem] text-muted" aria-live="polite">
-                {battle.log.slice(-6).reverse().map((entry, index) => <li key={battle.log.length - index}>{entry}</li>)}
+        {/* Positioned out of flow on wide screens so the row takes the battlefield's height and the log scrolls within it. */}
+        <div className="relative min-w-0 lg:flex-1">
+        <section className={`flex flex-col ${framedBox.panel} lg:absolute lg:inset-0`} aria-labelledby="battle-log-heading">
+            <FrameLayers frame="panel" className={`bg-surface ${woodTexture}`} />
+            <h2 id="battle-log-heading" className="text-lg font-bold">Battle Log</h2>
+            {/* Newest first. */}
+            <ol className="grid max-h-[min(60svh,32rem)] min-h-0 flex-1 content-start gap-[3px] overflow-y-auto pt-1.5 pr-1 text-[.8rem] text-muted lg:max-h-none" aria-live="polite">
+                {battle.log.slice().reverse().map((entry, index) => <li key={battle.log.length - index}>{entry}</li>)}
             </ol>
         </section>
+        </div>
+        </div>
     </>;
 }
 
@@ -267,7 +277,7 @@ function SkillPopup({ battle, unit, onChoose, onClose }: SkillPopupProps) {
     const [picked, setPicked] = useState<CaptainSkill | null>(null);
     useEffect(() => first.current?.focus(), []);
 
-    return <div role="dialog" aria-labelledby="skill-popup-heading"
+    return <div role="dialog" aria-labelledby="skill-popup-heading" data-scroll-lock
         className="absolute top-1/2 left-1/2 z-10 grid max-h-[calc(100%-1rem)] w-[26rem] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 gap-2 overflow-y-auto rounded border border-brass bg-deep/95 p-3">
         <div className="flex items-center justify-between gap-2">
             <h2 id="skill-popup-heading" className="text-lg font-bold">Skills</h2>

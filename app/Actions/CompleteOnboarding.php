@@ -51,7 +51,8 @@ final readonly class CompleteOnboarding
                     'owned_weapon_id' => $weapon->id,
                     'completes_at' => now(),
                 ]);
-                $player->fleetSlots()->create(['owned_ship_id' => $ship->id, 'position' => 1]);
+                $player->fleets()->create(['name' => 'Fleet 1'])
+                    ->slots()->create(['owned_ship_id' => $ship->id, 'position' => 1]);
 
                 // Players start with no learned skills and empty loadout presets.
                 for ($position = 1; $position <= SkillLoadout::COUNT; $position++) {

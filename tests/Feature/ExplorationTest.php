@@ -1,0 +1,130 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Player;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ExplorationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_only_the_starting_sea_is_open_and_lists_its_missions(): void
+    {
+        $this->signInPlayer(level: 1);
+
+        $response = $this->getJson('/api/exploration')->assertOk()
+            ->assertJsonCount(5, 'seas')
+            ->assertJsonPath('seas.0.id', 'lantern-sea')
+            ->assertJsonPath('seas.0.unlocked', true)
+            ->assertJsonPath('seas.0.minLevel', 1)
+            ->assertJsonPath('seas.0.maxLevel', 10)
+            ->assertJsonPath('seas.0.danger', 'low')
+            ->assertJsonPath('seas.1.unlocked', false)
+            ->assertJsonPath('seas.1.missions', [])
+            ->assertJsonPath('fleets', []);
+
+        $this->assertSame([
+            'beacon-roads-salvage', 'beacon-roads-battle', 'longwake-reach-salvage', 'longwake-reach-battle',
+        ], $response->json('seas.0.missions.*.id'));
+        $response->assertJsonPath('seas.0.missions.0.summary', 'Comb the shallows below the beacon towers for cargo lost in the fog.')
+            ->assertJsonPath('seas.0.missions.0.durations', [
+                ['hours' => 1, 'gold' => 2_000], ['hours' => 2, 'gold' => 4_000],
+                ['hours' => 4, 'gold' => 8_000], ['hours' => 8, 'gold' => 16_000],
+            ])
+            ->assertJsonPath('seas.0.missions.0.minEnemyLevel', null)
+            ->assertJsonPath('seas.0.missions.1.minEnemyLevel', 1)
+            ->assertJsonPath('seas.0.missions.1.maxEnemyLevel', 5)
+            ->assertJsonPath('seas.0.missions.1.durations', []);
+    }
+
+    public function test_the_boss_is_listed_once_the_player_reaches_the_sea_maximum_level(): void
+    {
+        $this->signInPlayer(level: 10);
+
+        $this->getJson('/api/exploration')->assertOk()
+            ->assertJsonPath('seas.0.missions.4.id', 'lantern-sea-boss')
+            ->assertJsonPath('seas.0.missions.4.subareaId', null);
+    }
+
+    public function test_salvage_sends_a_fleet_away_and_pays_gold_on_return(): void
+    {
+        $this->onboardPlayer();
+        $player = Player::sole();
+        $gold = $player->gold;
+        $fleet = $player->fleets()->sole()->id;
+        $this->postJson('/api/fleets')->assertCreated();
+        $spare = $player->fleets()->where('name', 'Fleet 2')->sole()->id;
+
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'longwake-reach-salvage', 'hours' => 2])->assertCreated()
+            ->assertJsonPath('fleets.0.salvage.missionId', 'longwake-reach-salvage')
+            ->assertJsonPath('fleets.0.salvage.hours', 2)
+            ->assertJsonPath('fleets.0.salvage.gold', 8_000)
+            ->assertJsonPath('fleets.1.salvage', null)
+            ->assertJsonPath('gold', $gold);
+
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
+        $this->postJson('/api/salvage', ['fleetId' => $spare, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Fleet 1', 'shipIds' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors('shipIds');
+        $this->deleteJson("/api/fleets/{$fleet}")->assertUnprocessable()->assertJsonValidationErrors('fleet');
+        $this->getJson('/api/game')
+            ->assertJsonPath('fleets.0.salvage.regionName', 'Longwake Reach')
+            ->assertJsonPath('fleets.0.salvage.completesAt', now()->addHours(2)->toIso8601String());
+
+        $this->travel(2)->hours();
+        $this->travel(1)->seconds();
+
+        $this->getJson('/api/exploration')->assertOk()
+            ->assertJsonPath('fleets.0.salvage', null)
+            ->assertJsonPath('gold', $gold + 8_000);
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])->assertCreated();
+    }
+
+    public function test_salvage_rejects_invalid_missions_durations_and_fleets(): void
+    {
+        $this->onboardPlayer();
+        $fleet = Player::sole()->fleets()->sole()->id;
+        $foreign = User::factory()->create()->player()->create([
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1,
+        ])->fleets()->create(['name' => 'Fleet 1'])->id;
+
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-battle', 'hours' => 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('missionId');
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'whitecap-banks-salvage', 'hours' => 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('missionId');
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 3])
+            ->assertUnprocessable()->assertJsonValidationErrors('hours');
+        $this->postJson('/api/salvage', ['fleetId' => $foreign, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
+            ->assertNotFound();
+
+        $this->putJson("/api/fleets/{$fleet}", ['name' => 'Fleet 1', 'shipIds' => []])->assertOk();
+        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
+    }
+
+    public function test_guests_cannot_view_exploration_or_salvage(): void
+    {
+        $this->getJson('/api/exploration')->assertUnauthorized();
+        $this->postJson('/api/salvage', ['fleetId' => 1, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])->assertUnauthorized();
+    }
+
+    private function onboardPlayer(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/api/onboarding', ['name' => 'Salvage Captain', 'faction' => 'naval', 'confirmed' => true])->assertSuccessful();
+    }
+
+    private function signInPlayer(int $level): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $user->player()->create([
+            'name' => 'Chart Captain', 'name_key' => 'chart captain', 'faction' => 'naval', 'level' => $level, 'gold' => 0,
+        ]);
+    }
+}

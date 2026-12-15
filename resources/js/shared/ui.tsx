@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, ReactNode, Ref } from 'react';
 
 const buttonBase = 'inline-flex items-center justify-center gap-1 rounded-md border px-4 py-2 text-sm font-semibold transition-colors '
     + 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
@@ -16,6 +16,11 @@ export function Button({ variant = 'default', className = '', type = 'button', .
 
 export const inputClass = 'w-full rounded-md border border-line bg-ink px-3 py-2 text-text outline-none focus:border-gold disabled:opacity-60';
 
+/** Themed radio button: a ring that fills with a gold dot when checked. Native input, so it keeps keyboard and form behaviour. */
+export const radioClass = 'size-4 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-line bg-ink transition-colors '
+    + 'checked:border-gold checked:bg-[radial-gradient(circle,var(--color-gold)_38%,transparent_45%)] '
+    + 'hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed';
+
 export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
     return <label className="grid gap-1 text-sm font-medium">
         {label}
@@ -23,12 +28,64 @@ export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement>
     </label>;
 }
 
+type FrameKind = 'banner' | 'panel';
+
+/**
+ * A box with a rope and timber frame (app.css --frame-*). Its transparent border reserves the frame's width (--frame-w);
+ * render <FrameLayers> as its first child to draw the background and the frame.
+ */
+export const framedBox: Record<FrameKind, string> = {
+    banner: 'relative isolate border-transparent [--frame-w:clamp(36px,5vw,52px)] border-(length:--frame-w)',
+    panel: 'relative isolate border-transparent [--frame-w:clamp(26px,3.5vw,36px)] border-(length:--frame-w)',
+};
+
+const frameImages: Record<FrameKind, string> = {
+    banner: '[border-image:var(--frame-banner)_170_round]',
+    panel: '[border-image:var(--frame-panel)_200_round]',
+};
+
+/** How far in from the frame's outer edge the background starts, so it ends under the timber and never shows past the frame. */
+const backdropInsets: Record<FrameKind, string> = {
+    banner: 'inset-y-[calc(5px-var(--frame-w))] inset-x-[calc(3px-var(--frame-w))]',
+    panel: 'inset-[calc(3px-var(--frame-w))]',
+};
+
+/**
+ * The background (className and style: bg-* classes, a background image) behind everything in a framed box, inset from the
+ * frame's outer edge, and the frame itself drawn over it. Corners: 170px (banner) or 200px (panel) of the source, sides repeated.
+ */
+export function FrameLayers({ frame, className = '', style }: { frame: FrameKind; className?: string; style?: CSSProperties }) {
+    return <>
+        <span aria-hidden="true" className={`pointer-events-none absolute -z-10 ${backdropInsets[frame]} ${className}`} style={style} />
+        <span aria-hidden="true" className={`pointer-events-none absolute inset-[calc(-1*var(--frame-w))] border-(length:--frame-w) ${frameImages[frame]}`} />
+    </>;
+}
+
+/** Wood grain over a panel's background color: the grayscale texture overlays and tints to that color. Add to a bg-* surface. */
+export const woodTexture = 'bg-(image:--texture-wood) bg-size-[1344px_auto] bg-blend-overlay';
+
+/** Depth for panels nested in a Panel, in place of a border: recessed into it, with inner shadow along the top and a faint lit bottom lip. */
+export const insetPanel = 'shadow-[inset_0_3px_10px_color-mix(in_srgb,var(--color-abyss)_85%,transparent),inset_0_1px_2px_var(--color-abyss),0_1px_0_color-mix(in_srgb,var(--color-text)_6%,transparent)]';
+
 export function Panel({ className = '', children, ...props }: { className?: string; children: ReactNode; 'aria-labelledby'?: string }) {
-    return <section className={`rounded-lg border border-line bg-surface p-6 ${className}`} {...props}>{children}</section>;
+    return <section className={`${framedBox.panel} ${className}`} {...props}>
+        <FrameLayers frame="panel" className={`bg-surface ${woodTexture}`} />
+        {children}
+    </section>;
 }
 
 export function AccountPanel({ children, ...props }: { children: ReactNode; 'aria-labelledby'?: string }) {
-    return <Panel className="mx-auto mt-12 grid max-w-md gap-4" {...props}>{children}</Panel>;
+    return <Panel className="mx-auto grid w-full max-w-md gap-4" {...props}>{children}</Panel>;
+}
+
+/** Thin gold progress bar on a dark track, used for experience and timers. */
+export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
+    const percent = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
+
+    return <div className="h-2 overflow-hidden rounded-full bg-ink" role="progressbar" aria-label={label}
+        aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)}>
+        <div className="h-full bg-gold transition-[width] duration-1000 ease-linear" style={{ width: `${percent}%` }} />
+    </div>;
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {

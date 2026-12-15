@@ -42,6 +42,35 @@ final readonly class MissionCatalog
         10 => [5, 25, 70],
     ];
 
+    /** One-line summary of each mission, by mission id. */
+    public const SUMMARIES = [
+        'lantern-sea-boss' => 'Put out the dark flagship that has been snuffing the beacon lights.',
+        'trade-wind-sea-boss' => 'Sink the corsair admiral who taxes every ship riding the trade winds.',
+        'ironwater-sea-boss' => 'Challenge the iron-hulled warlord who rules the wreck-strewn heart of the seas.',
+        'stormglass-sea-boss' => 'Hunt down the storm-born flagship that sails at the eye of every squall.',
+        'far-horizon-sea-boss' => 'Meet the legend waiting beyond the edge of every chart.',
+        'whitecap-banks-salvage' => 'Pick through hulls broken on the sandbanks by heavy surf.',
+        'whitecap-banks-battle' => 'Clear the banks of the corsairs hiding among the shoals.',
+        'crosswind-passage-salvage' => 'Recover cargo from merchantmen that foundered in the shifting winds.',
+        'crosswind-passage-battle' => "Break the blockade choking the passage's merchant lanes.",
+        'the-last-soundings-salvage' => 'Raise relics from the last waters any chart has measured.',
+        'the-last-soundings-battle' => 'Turn back the fleets that patrol the edge of the known seas.',
+        'the-uncharted-deep-salvage' => 'Bring back riches from wrecks no living captain has charted.',
+        'the-uncharted-deep-battle' => 'Confront the strongest fleets sailing beyond every map.',
+        'black-current-salvage' => 'Drag up what the current has pulled down among the rocky isles.',
+        'black-current-battle' => 'Ambush the warships riding the current through the islands.',
+        'the-wreckfields-salvage' => 'Strip the graveyard of fallen fleets for anything still worth gold.',
+        'the-wreckfields-battle' => 'Fight off the scavenger fleets that claim the wrecks as their own.',
+        'beacon-roads-salvage' => 'Comb the shallows below the beacon towers for cargo lost in the fog.',
+        'beacon-roads-battle' => 'Drive off the raiders preying on ships that follow the beacon lights.',
+        'longwake-reach-salvage' => 'Haul up the scattered wreckage of a convoy that never reached port.',
+        'longwake-reach-battle' => 'Run down the privateers shadowing the long patrol routes.',
+        'squall-line-salvage' => 'Gather what the squalls scattered across the open water.',
+        'squall-line-battle' => 'Hold your line against squadrons that strike under cover of the storm.',
+        'thunderhead-reach-salvage' => 'Search the lightning-struck hulls drifting beneath the thunderheads.',
+        'thunderhead-reach-battle' => 'Face the storm-hardened fleets that guard the outer reach.',
+    ];
+
     /** @var array<string, MissionDefinition> */
     private array $missions;
 
@@ -52,8 +81,10 @@ final readonly class MissionCatalog
         foreach ($world->seas() as $sea) {
             foreach ($sea->subareas as $subarea) {
                 foreach ([MissionType::Salvage, MissionType::Battle] as $type) {
+                    $id = "{$subarea->id}-{$type->value}";
                     $mission = new MissionDefinition(
-                        id: "{$subarea->id}-{$type->value}",
+                        id: $id,
+                        summary: self::SUMMARIES[$id],
                         type: $type,
                         seaId: $sea->id,
                         subareaId: $subarea->id,
@@ -70,6 +101,7 @@ final readonly class MissionCatalog
             $last = $sea->subareas[array_key_last($sea->subareas)];
             $boss = new MissionDefinition(
                 id: "{$sea->id}-boss",
+                summary: self::SUMMARIES["{$sea->id}-boss"],
                 type: MissionType::Boss,
                 seaId: $sea->id,
                 subareaId: null,

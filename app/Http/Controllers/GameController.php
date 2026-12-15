@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Actions\ActivateSkillLoadout;
 use App\Actions\BuildShip;
+use App\Actions\CollectSalvage;
 use App\Actions\BuyWeapon;
 use App\Actions\EnhanceWeapon;
 use App\Actions\EquipWeapon;
-use App\Actions\SaveActiveFleet;
+use App\Actions\CreateFleet;
+use App\Actions\DeleteFleet;
+use App\Actions\SaveFleet;
 use App\Actions\SaveSkillLoadout;
 use App\Actions\StartSkillResearch;
 use App\Actions\UpgradeShipPart;
 use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\MissionCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
@@ -23,6 +27,7 @@ use App\Data\WeaponDesign;
 use App\Enums\ShipPart;
 use App\Enums\ShipType;
 use App\Enums\WeaponRarity;
+use App\Models\Fleet;
 use App\Models\OwnedShip;
 use App\Models\OwnedWeapon;
 use App\Models\Player;
@@ -43,11 +48,15 @@ class GameController extends Controller
         private CaptainSkillCatalog $skillCatalog,
         private StartSkillResearch $startResearch,
         private PlayerProgressionCatalog $progression,
+        private MissionCatalog $missions,
     ) {}
 
-    public function show(Request $request): JsonResponse
+    public function show(Request $request, CollectSalvage $collect): JsonResponse
     {
-        return response()->json($this->game($request->user()->player));
+        $player = $request->user()->player;
+        $collect->execute($player);
+
+        return response()->json($this->game($player));
     }
 
     public function rename(Request $request, int $ship): JsonResponse
@@ -59,16 +68,33 @@ class GameController extends Controller
         return response()->json(['name' => $ownedShip->name]);
     }
 
-    public function saveFleet(Request $request, SaveActiveFleet $fleet): JsonResponse
+    public function createFleet(Request $request, CreateFleet $create): JsonResponse
+    {
+        $player = $request->user()->player;
+        $create->execute($player);
+
+        return response()->json($this->game($player), 201);
+    }
+
+    public function saveFleet(Request $request, int $fleet, SaveFleet $save): JsonResponse
     {
         $data = $request->validate([
-            'shipIds' => ['present', 'array', 'list', 'max:3'],
+            'name' => ['required', 'string', 'max:24'],
+            'shipIds' => ['present', 'array', 'list', 'max:'.Fleet::MAX_SHIPS],
             'shipIds.*' => ['required', 'integer', 'min:1', 'distinct'],
         ]);
-        $shipIds = array_map(intval(...), $data['shipIds']);
-        $fleet->execute($request->user()->player, $shipIds);
+        $player = $request->user()->player;
+        $save->execute($player, $fleet, $data['name'], array_map(intval(...), $data['shipIds']));
 
-        return response()->json(['fleet' => $shipIds]);
+        return response()->json($this->game($player));
+    }
+
+    public function deleteFleet(Request $request, int $fleet, DeleteFleet $delete): JsonResponse
+    {
+        $player = $request->user()->player;
+        $delete->execute($player, $fleet);
+
+        return response()->json($this->game($player));
     }
 
     public function equipWeapon(Request $request, int $ship, EquipWeapon $equip): JsonResponse
@@ -231,7 +257,14 @@ class GameController extends Controller
                 ...$summaries[$weapon->id],
                 'shipId' => $weapon->ship?->id,
             ])->values(),
-            'fleet' => $player->fleetSlots()->pluck('owned_ship_id'),
+            'fleets' => $player->fleets()->with(['slots', 'salvageDispatch'])->get()->map(fn (Fleet $fleet): array => [
+                'id' => $fleet->id,
+                'name' => $fleet->name,
+                'shipIds' => $fleet->slots->pluck('owned_ship_id'),
+                // The salvage the fleet is away on; null while it is in port.
+                'salvage' => $fleet->salvageDispatch?->summary($this->missions, $this->worldCatalog),
+            ]),
+            'maxFleets' => Fleet::MAX_PER_PLAYER,
             'skills' => $this->skills($player),
             'shipyard' => [
                 'designs' => array_values(array_map(fn (ShipDesign $design): array => [

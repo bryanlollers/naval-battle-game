@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { Button, ErrorText, Field, inputClass } from '../../shared/ui';
+import { Select } from '../../shared/Select';
+import { Button, ErrorText, Field, FrameLayers, framedBox, woodTexture } from '../../shared/ui';
 import { backgrounds } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
 import type { Catalog } from './catalog';
@@ -17,7 +18,10 @@ interface Props {
 
 const sideTitles: Record<Side, string> = { player: 'Player Fleet', enemy: 'Enemy Fleet' };
 const columnLabels = ['Left', 'Center', 'Right'];
-const selectClass = `${inputClass} py-1.5 text-sm`;
+const selectClass = 'py-1.5 text-sm';
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** "+0" … "+max" options for upgrade and enhancement levels. */
+const levelOptions = (max: number) => Array.from({ length: max + 1 }, (_, level) => level).map((level) => ({ value: String(level), label: `+${level}` }));
 const labelClass = 'grid gap-1 text-xs font-medium text-muted';
 
 export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
@@ -33,14 +37,14 @@ export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
         if (valid) onApply(draft);
     }
 
-    return <form className="grid gap-4 rounded-[9px] border border-brass bg-surface p-4" onSubmit={submit} aria-labelledby="setup-heading">
+    return <form className={`grid gap-4 ${framedBox.panel}`} onSubmit={submit} aria-labelledby="setup-heading">
+        <FrameLayers frame="panel" className={`bg-surface ${woodTexture}`} />
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="setup-heading" className="text-xl font-bold">Configure Battle</h2>
             <label className="flex items-center gap-2 text-sm font-medium">Background
-                <select className={`${selectClass} w-auto capitalize`} value={draft.background}
-                    onChange={(event) => setDraft({ ...draft, background: event.target.value as BackgroundId })}>
-                    {backgrounds.map((id) => <option key={id} value={id}>{id}</option>)}
-                </select>
+                <div className="w-40"><Select className={selectClass} value={draft.background}
+                    onChange={(value) => setDraft({ ...draft, background: value as BackgroundId })}
+                    options={backgrounds.map((id) => ({ value: id, label: capitalize(id) }))} /></div>
             </label>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -95,12 +99,10 @@ function LoadoutEditor({ side, catalog, skillIds, onChange }: { side: Side; cata
         <legend className="px-1 text-sm font-bold">{side === 'player' ? 'Player' : 'Enemy'} skill loadout</legend>
         {slots.map((skillId, slot) => (
             <label key={slot} className={labelClass}>Skill {slot + 1}
-                <select className={selectClass} value={skillId} onChange={(event) => choose(slot, event.target.value)}>
-                    <option value="">Empty</option>
-                    {catalog.skills.filter((skill) => skill.id === skillId || !skillIds.includes(skill.id)).map((skill) => (
-                        <option key={skill.id} value={skill.id}>{skill.name} — {skill.description}</option>
-                    ))}
-                </select>
+                <Select className={selectClass} value={skillId} onChange={(value) => choose(slot, value)}
+                    options={[{ value: '', label: 'Empty' }, ...catalog.skills
+                        .filter((skill) => skill.id === skillId || !skillIds.includes(skill.id))
+                        .map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
             </label>
         ))}
     </fieldset>;
@@ -120,7 +122,6 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
     const design = shipDesign(catalog, ship);
     const stats = upgradedStats(catalog, ship);
     const set = (changes: Partial<ShipConfig>) => onChange({ ...ship, ...changes });
-    const levels = (max: number) => Array.from({ length: max + 1 }, (_, level) => level);
     const slot = placement(side, index, fleetSize);
 
     return <article className="grid gap-3 rounded-lg border border-line bg-deep p-3" aria-label={ship.name || 'Unnamed ship'}>
@@ -133,28 +134,24 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
         </div>
         <div className="grid grid-cols-2 gap-2">
             <label className={labelClass}>Ship
-                <select className={selectClass} value={ship.designId} onChange={(event) => set({ designId: event.target.value })}>
-                    {catalog.ships.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                </select>
+                <Select className={selectClass} value={ship.designId} onChange={(value) => set({ designId: value })}
+                    options={catalog.ships.map((entry) => ({ value: entry.id, label: entry.name }))} />
             </label>
             <div className={labelClass}>Position
                 <span className="py-1.5 text-sm text-text">{slot.front ? 'Front' : 'Back'} · {columnLabels[slot.flank]}</span>
             </div>
             <label className={labelClass}>Weapon
-                <select className={selectClass} value={ship.weaponId} onChange={(event) => set({ weaponId: event.target.value })}>
-                    {catalog.weapons.map((weapon) => <option key={weapon.id} value={weapon.id}>{weapon.name}</option>)}
-                </select>
+                <Select className={selectClass} value={ship.weaponId} onChange={(value) => set({ weaponId: value })}
+                    options={catalog.weapons.map((weapon) => ({ value: weapon.id, label: weapon.name }))} />
             </label>
             <div className="grid grid-cols-2 gap-2">
                 <label className={labelClass}>Rarity
-                    <select className={`${selectClass} capitalize`} value={ship.rarity} onChange={(event) => set({ rarity: event.target.value })}>
-                        {catalog.rarities.map((rarity) => <option key={rarity.id} value={rarity.id}>{rarity.id}</option>)}
-                    </select>
+                    <Select className={selectClass} value={ship.rarity} onChange={(value) => set({ rarity: value })}
+                        options={catalog.rarities.map((rarity) => ({ value: rarity.id, label: capitalize(rarity.id) }))} />
                 </label>
                 <label className={labelClass}>Enhance
-                    <select className={selectClass} value={ship.enhancement} onChange={(event) => set({ enhancement: Number(event.target.value) })}>
-                        {levels(catalog.maxEnhancement).map((level) => <option key={level} value={level}>+{level}</option>)}
-                    </select>
+                    <Select className={selectClass} value={String(ship.enhancement)} onChange={(value) => set({ enhancement: Number(value) })}
+                        options={levelOptions(catalog.maxEnhancement)} />
                 </label>
             </div>
         </div>
@@ -162,10 +159,9 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
             <legend className="mb-1 text-xs font-medium text-muted">Part upgrades</legend>
             {catalog.parts.map((part) => (
                 <label key={part.id} className="grid gap-1 text-[.7rem] text-muted">{part.label}
-                    <select className={selectClass} value={ship.upgrades[part.id] ?? 0}
-                        onChange={(event) => set({ upgrades: { ...ship.upgrades, [part.id]: Number(event.target.value) } })}>
-                        {levels(catalog.maxPartLevel).map((level) => <option key={level} value={level}>+{level}</option>)}
-                    </select>
+                    <Select className={`${selectClass} px-2`} value={String(ship.upgrades[part.id] ?? 0)}
+                        onChange={(value) => set({ upgrades: { ...ship.upgrades, [part.id]: Number(value) } })}
+                        options={levelOptions(catalog.maxPartLevel)} />
                 </label>
             ))}
         </fieldset>

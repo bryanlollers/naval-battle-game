@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, post } from '../../shared/request';
-import { AccountPanel, Button, Details, ErrorText, Field } from '../../shared/ui';
+import { SignOut } from '../../shared/SignOut';
+import { AccountPanel, Button, Details, ErrorText, Field, radioClass } from '../../shared/ui';
 
 type Faction = 'naval' | 'pirate';
 
 const factionClass = 'flex cursor-pointer items-center gap-2 rounded-md border border-line bg-ink px-3 py-2 has-checked:border-gold has-checked:bg-gold/10';
 
-export function Onboarding({ onComplete }: { onComplete: () => Promise<void> }) {
+/** onSignOut is called after the player signs out from this page. */
+export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promise<void>; onSignOut: () => Promise<void> }) {
     const [name, setName] = useState('');
     const [faction, setFaction] = useState<Faction | ''>('');
     const [review, setReview] = useState(false);
@@ -62,13 +64,14 @@ export function Onboarding({ onComplete }: { onComplete: () => Promise<void> }) 
                     </div>
                     <fieldset className="grid grid-cols-2 gap-2">
                         <legend className="mb-1 text-sm font-medium">Faction</legend>
-                        <label className={factionClass}><input className="accent-gold" name="faction" type="radio" value="naval" required checked={faction === 'naval'} onChange={() => setFaction('naval')} /> Naval</label>
-                        <label className={factionClass}><input className="accent-gold" name="faction" type="radio" value="pirate" checked={faction === 'pirate'} onChange={() => setFaction('pirate')} /> Pirate</label>
+                        <label className={factionClass}><input className={radioClass} name="faction" type="radio" value="naval" required checked={faction === 'naval'} onChange={() => setFaction('naval')} /> Naval</label>
+                        <label className={factionClass}><input className={radioClass} name="faction" type="radio" value="pirate" checked={faction === 'pirate'} onChange={() => setFaction('pirate')} /> Pirate</label>
                     </fieldset>
                     {error && <ErrorText>{error}</ErrorText>}
                     <Button variant="primary" type="submit">Review Choices</Button>
                 </form>
             )}
+            <div className="flex justify-center border-t border-line pt-4"><SignOut onComplete={onSignOut} /></div>
         </AccountPanel>
     );
 }

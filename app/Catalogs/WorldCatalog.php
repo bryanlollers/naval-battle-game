@@ -4,6 +4,7 @@ namespace App\Catalogs;
 
 use App\Data\SeaDefinition;
 use App\Data\SubareaDefinition;
+use App\Enums\SeaDanger;
 
 final readonly class WorldCatalog
 {
@@ -15,13 +16,13 @@ final readonly class WorldCatalog
 
     public function __construct()
     {
-        // [sea id, sea name, [[subarea id, subarea name], [subarea id, subarea name]]]
+        // [sea id, sea name, [[subarea id, subarea name], [subarea id, subarea name]], danger, description]
         $definitions = [
-            ['lantern-sea', 'The Lantern Sea', [['beacon-roads', 'Beacon Roads'], ['longwake-reach', 'Longwake Reach']]],
-            ['trade-wind-sea', 'The Trade Wind Sea', [['whitecap-banks', 'Whitecap Banks'], ['crosswind-passage', 'Crosswind Passage']]],
-            ['ironwater-sea', 'The Ironwater Sea', [['black-current', 'Black Current'], ['the-wreckfields', 'The Wreckfields']]],
-            ['stormglass-sea', 'The Stormglass Sea', [['squall-line', 'Squall Line'], ['thunderhead-reach', 'Thunderhead Reach']]],
-            ['far-horizon-sea', 'The Far Horizon Sea', [['the-last-soundings', 'The Last Soundings'], ['the-uncharted-deep', 'The Uncharted Deep']]],
+            ['lantern-sea', 'The Lantern Sea', [['beacon-roads', 'Beacon Roads'], ['longwake-reach', 'Longwake Reach']], SeaDanger::Low, 'A sheltered coast lit by beacon towers, home to long patrol routes and quiet harbors. Every new captain begins here.'],
+            ['trade-wind-sea', 'The Trade Wind Sea', [['whitecap-banks', 'Whitecap Banks'], ['crosswind-passage', 'Crosswind Passage']], SeaDanger::Moderate, 'Steady winds and busy merchant lanes thread between scattered islands.'],
+            ['ironwater-sea', 'The Ironwater Sea', [['black-current', 'Black Current'], ['the-wreckfields', 'The Wreckfields']], SeaDanger::High, 'A crowded heart of reefs and rocky isles, littered with the wrecks of fleets that fought over it.'],
+            ['stormglass-sea', 'The Stormglass Sea', [['squall-line', 'Squall Line'], ['thunderhead-reach', 'Thunderhead Reach']], SeaDanger::VeryHigh, 'Squalls sweep across these waters without warning, and thunderheads hang over its outer reaches.'],
+            ['far-horizon-sea', 'The Far Horizon Sea', [['the-last-soundings', 'The Last Soundings'], ['the-uncharted-deep', 'The Uncharted Deep']], SeaDanger::Extreme, 'Open water at the edge of the known charts, where soundings run out and few captains return with maps.'],
         ];
 
         $seas = [];
@@ -29,7 +30,7 @@ final readonly class WorldCatalog
         $tier = 0;
         $predecessorId = null;
 
-        foreach ($definitions as [$seaId, $seaName, $subareaDefinitions]) {
+        foreach ($definitions as [$seaId, $seaName, $subareaDefinitions, $danger, $description]) {
             $seaSubareas = [];
 
             foreach ($subareaDefinitions as [$subareaId, $subareaName]) {
@@ -49,6 +50,8 @@ final readonly class WorldCatalog
             $seas[$seaId] = new SeaDefinition(
                 id: $seaId,
                 name: $seaName,
+                description: $description,
+                danger: $danger,
                 entryLevel: $seaSubareas[0]->minLevel,
                 bossLevel: end($seaSubareas)->maxLevel,
                 predecessorId: $predecessorId,

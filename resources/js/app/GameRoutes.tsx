@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation, useOutletContext } from 'react-router';
 import { GameBanner } from './GameBanner';
 import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuartersPage';
 import type { Skills } from '../features/captains-quarters/skillData';
 import { Docks } from '../features/docks/Docks';
 import type { DockPlayer } from '../features/docks/Docks';
+import { ExplorationPage } from '../features/exploration/ExplorationPage';
 import { FleetPage } from '../features/fleet-management/FleetPage';
+import type { Fleet } from '../features/fleet-management/FleetPage';
 import { ShipsPage } from '../features/ship-management/ShipsPage';
 import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
@@ -20,7 +22,8 @@ interface GameData {
     player: DockPlayer;
     ships: Ship[];
     weapons: Weapon[];
-    fleet: number[];
+    fleets: Fleet[];
+    maxFleets: number;
     shipyard: Shipyard;
     foundry: Foundry;
     skills: Skills;
@@ -35,6 +38,7 @@ const pageTitles: Record<string, string> = {
     '/shipyard': 'Shipyard',
     '/foundry': 'Foundry',
     '/quarters': 'Captain’s Quarters',
+    '/exploration': 'Exploration',
 };
 
 interface GameContext {
@@ -49,10 +53,13 @@ interface GameContext {
     upgradeShip: (shipId: number, part: string) => Promise<void>;
     buyWeapon: (designId: string, rarity: string) => Promise<void>;
     enhanceWeapon: (weaponId: number) => Promise<void>;
-    saveFleet: (fleet: number[]) => void;
+    createFleet: () => Promise<void>;
+    saveFleet: (fleetId: number, name: string, shipIds: number[]) => Promise<void>;
+    deleteFleet: (fleetId: number) => Promise<void>;
     researchSkill: (skillId: string) => Promise<void>;
     saveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
     activateLoadout: (position: number) => Promise<void>;
+    setGold: (gold: number) => void;
 }
 
 /** Layout route for the signed-in game pages: loads the player's data once and shares it with every page. */
@@ -62,6 +69,10 @@ export function GameLayout() {
     const [attempt, setAttempt] = useState(0);
     const [now, setNow] = useState(Date.now);
     const title = pageTitles[useLocation().pathname] ?? 'Naval Battle';
+    // Stable so pages can depend on it in effects.
+    const setGold = useCallback((gold: number) => {
+        setData((current) => current && current.player.gold !== gold ? { ...current, player: { ...current.player, gold } } : current);
+    }, []);
 
     // Tick so ships leave construction and countdowns update without a reload.
     useEffect(() => {
@@ -80,6 +91,12 @@ export function GameLayout() {
             });
         return () => controller.abort();
     }, [attempt]);
+
+    // Reload once a fleet returns from salvage so the server pays out its gold.
+    const returned = data?.fleets.filter((fleet) => fleet.salvage && Date.parse(fleet.salvage.completesAt) <= now).length ?? 0;
+    useEffect(() => {
+        if (returned > 0) setAttempt((current) => current + 1);
+    }, [returned]);
 
     if (error || !data) {
         return <>
@@ -117,8 +134,14 @@ export function GameLayout() {
         async enhanceWeapon(weaponId) {
             setData(await request<GameData>(`/api/weapons/${weaponId}/enhancements`, { method: 'POST' }));
         },
-        saveFleet(fleet) {
-            setData((current) => current && ({ ...current, fleet }));
+        async createFleet() {
+            setData(await request<GameData>('/api/fleets', { method: 'POST' }));
+        },
+        async saveFleet(fleetId, name, shipIds) {
+            setData(await request<GameData>(`/api/fleets/${fleetId}`, { method: 'PUT', data: { name, shipIds } }));
+        },
+        async deleteFleet(fleetId) {
+            setData(await request<GameData>(`/api/fleets/${fleetId}`, { method: 'DELETE' }));
         },
         async researchSkill(skillId) {
             setData(await request<GameData>('/api/skills/research', { method: 'POST', data: { skillId } }));
@@ -126,6 +149,7 @@ export function GameLayout() {
         async saveLoadout(position, name, skillIds) {
             setData(await request<GameData>(`/api/skill-loadouts/${position}`, { method: 'PUT', data: { name, skillIds } }));
         },
+        setGold,
         async activateLoadout(position) {
             setData(await request<GameData>('/api/skill-loadouts/active', { method: 'PUT', data: { position } }));
         },
@@ -140,8 +164,8 @@ export function GameLayout() {
 const useGame = () => useOutletContext<GameContext>();
 
 export function DocksRoute() {
-    const { data } = useGame();
-    return <Docks player={data.player} shipCount={data.ships.length} fleetCount={data.fleet.length} weaponCount={data.weapons.length} />;
+    const { data, now } = useGame();
+    return <Docks player={data.player} fleets={data.fleets} now={now} shipCount={data.ships.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} />;
 }
 
 export function ShipsRoute() {
@@ -150,8 +174,9 @@ export function ShipsRoute() {
 }
 
 export function FleetRoute() {
-    const { data, builtShips, saveFleet } = useGame();
-    return <FleetPage ships={builtShips} fleet={data.fleet} onSave={saveFleet} />;
+    const { data, builtShips, now, createFleet, saveFleet, deleteFleet } = useGame();
+    return <FleetPage ships={builtShips} fleets={data.fleets} maxFleets={data.maxFleets} now={now}
+        onCreate={createFleet} onSave={saveFleet} onDelete={deleteFleet} />;
 }
 
 export function WeaponsRoute() {
@@ -175,4 +200,9 @@ export function QuartersRoute() {
     const { data, now, researchSkill, saveLoadout, activateLoadout } = useGame();
     return <CaptainsQuartersPage skills={data.skills} gold={data.player.gold} now={now}
         onResearch={researchSkill} onSaveLoadout={saveLoadout} onActivateLoadout={activateLoadout} />;
+}
+
+export function ExplorationRoute() {
+    const { now, setGold } = useGame();
+    return <ExplorationPage now={now} onGold={setGold} />;
 }
