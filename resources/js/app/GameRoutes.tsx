@@ -10,6 +10,7 @@ import type { DockPlayer } from '../features/docks/Docks';
 import { ExplorationPage } from '../features/exploration/ExplorationPage';
 import { FleetPage } from '../features/fleet-management/FleetPage';
 import type { Fleet } from '../features/fleet-management/FleetPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
 import { ShipsPage } from '../features/ship-management/ShipsPage';
 import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
@@ -42,6 +43,7 @@ const pageTitles: Record<string, string> = {
     '/quarters': 'Captain’s Quarters',
     '/exploration': 'Exploration',
     '/battle': 'Battle',
+    '/settings': 'Settings',
 };
 
 interface GameContext {
@@ -51,6 +53,7 @@ interface GameContext {
     usableWeapons: Weapon[];
     now: number;
     renameShip: (id: number, name: string) => void;
+    renamePlayer: (name: string) => void;
     equipWeapon: (shipId: number, weaponId: number) => Promise<void>;
     buildShip: (type: string) => Promise<void>;
     upgradeShip: (shipId: number, part: string) => Promise<void>;
@@ -123,6 +126,9 @@ export function GameLayout() {
             setData((current) => current && ({
                 ...current, ships: current.ships.map((ship) => ship.id === id ? { ...ship, name } : ship),
             }));
+        },
+        renamePlayer(name) {
+            setData((current) => current && ({ ...current, player: { ...current.player, name } }));
         },
         async equipWeapon(shipId, weaponId) {
             setData(await request<GameData>(`/api/ships/${shipId}/weapon`, { method: 'PUT', data: { weaponId } }));
@@ -225,4 +231,9 @@ export function BattleRoute() {
     const { reload } = useGame();
     const navigate = useNavigate();
     return <BattlePage onExit={() => { reload(); navigate('/exploration'); }} />;
+}
+
+export function SettingsRoute() {
+    const { data, renamePlayer } = useGame();
+    return <SettingsPage playerName={data.player.name} onRename={renamePlayer} />;
 }

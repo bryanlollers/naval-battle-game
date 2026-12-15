@@ -21,6 +21,20 @@ export const radioClass = 'size-4 shrink-0 cursor-pointer appearance-none rounde
     + 'checked:border-gold checked:bg-[radial-gradient(circle,var(--color-gold)_38%,transparent_45%)] '
     + 'hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed';
 
+/**
+ * A themed range slider: a dark track filled in gold up to the thumb. Set the fill with the --fill custom property as a
+ * percentage, e.g. style={{ '--fill': '40%' }}.
+ */
+export const rangeClass = 'h-2 w-full cursor-pointer appearance-none rounded-full border border-line outline-none '
+    + 'bg-[linear-gradient(to_right,var(--fill-color,var(--color-gold))_var(--fill,0%),var(--color-ink)_var(--fill,0%))] '
+    + 'focus-visible:ring-2 focus-visible:ring-gold/50 disabled:cursor-default disabled:opacity-60 '
+    + '[&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-brass [&::-webkit-slider-thumb]:bg-gold [&::-webkit-slider-thumb]:shadow-[0_1px_4px_var(--color-abyss)] [&::-webkit-slider-thumb]:transition-colors [&::-webkit-slider-thumb]:hover:bg-gold-light '
+    + '[&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-brass [&::-moz-range-thumb]:bg-gold [&::-moz-range-thumb]:shadow-[0_1px_4px_var(--color-abyss)] [&::-moz-range-thumb]:transition-colors [&::-moz-range-thumb]:hover:bg-gold-light';
+
+/** Add to rangeClass for a muted slider: greys out the fill and thumb while keeping it usable. */
+export const rangeMutedClass = '[--fill-color:var(--color-brass)] [&::-webkit-slider-thumb]:bg-muted! [&::-webkit-slider-thumb]:hover:bg-text! '
+    + '[&::-moz-range-thumb]:bg-muted! [&::-moz-range-thumb]:hover:bg-text!';
+
 export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
     return <label className="grid gap-1 text-sm font-medium">
         {label}

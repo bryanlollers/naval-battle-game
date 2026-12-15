@@ -1,12 +1,12 @@
-import { isMuted } from '../../shared/sound';
+import { channelGain, isMuted } from '../../shared/sound';
 
-// Battle sound effects: audio files in public/battle/sounds/.
+// Battle sound effects: audio files in public/assets/battle/sounds/.
 const urls = {
-    fire: '/battle/sounds/cannon-fire.mp3',
-    hit: '/battle/sounds/hit.mp3',
-    miss: '/battle/sounds/miss.mp3',
-    skill: '/battle/sounds/skill-activation.mp3',
-    destroyed: '/battle/sounds/ship-destroyed.mp3',
+    fire: '/assets/battle/sounds/cannon-fire.mp3',
+    hit: '/assets/battle/sounds/hit.mp3',
+    miss: '/assets/battle/sounds/miss.mp3',
+    skill: '/assets/battle/sounds/skill-activation.mp3',
+    destroyed: '/assets/battle/sounds/ship-destroyed.mp3',
 } as const;
 
 type SoundId = keyof typeof urls;
@@ -14,8 +14,8 @@ type SoundId = keyof typeof urls;
 /** How one shot landed: a destroying hit sounds the ship sinking instead of a plain hit. */
 export type Shot = 'hit' | 'miss' | 'destroyed';
 
-/** Half of full volume. */
-const volume = 0.5;
+/** Half of full volume, at full effects and master volume. */
+const baseVolume = 0.5;
 
 /** Gap between the volleys of one attack, e.g. a Rapid Reload follow-up. */
 const volleyGapMs = 350;
@@ -28,7 +28,8 @@ const loaded: Partial<Record<SoundId, HTMLAudioElement>> = {};
 
 /** Play one sound. Each call plays a fresh copy, so sounds can overlap. Never throws: sound is optional. */
 function play(id: SoundId): void {
-    if (typeof Audio === 'undefined' || isMuted()) return;
+    const volume = baseVolume * channelGain('effects');
+    if (typeof Audio === 'undefined' || isMuted() || volume === 0) return;
     loaded[id] ??= Object.assign(new Audio(urls[id]), { preload: 'auto', volume });
     const copy = loaded[id].cloneNode() as HTMLAudioElement;
     copy.volume = volume;

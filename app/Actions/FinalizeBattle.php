@@ -55,10 +55,12 @@ final readonly class FinalizeBattle
         if ($outcome->isVictory()) {
             $mission = $this->missions->find($battle->mission_id) ?? throw new LogicException('Unknown battle mission.');
             $player = Player::query()->lockForUpdate()->findOrFail($battle->player_id);
+            $enemyLevels = $battle->enemyLevels();
+            $xp = $mission->victoryXp($enemyLevels);
             $rewards = [
-                'xp_reward' => $mission->victoryXp(),
-                'gold_reward' => $mission->victoryGold(),
-                'levels_gained' => $player->gainExperience($mission->victoryXp(), $this->progression),
+                'xp_reward' => $xp,
+                'gold_reward' => $mission->victoryGold($enemyLevels),
+                'levels_gained' => $player->gainExperience($xp, $this->progression),
             ];
             $player->gold += $rewards['gold_reward'];
             $player->save();

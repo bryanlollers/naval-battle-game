@@ -11,6 +11,7 @@ use App\Combat\CombatAction;
 use App\Combat\Combatant;
 use App\Combat\CombatEngine;
 use App\Combat\Effect;
+use App\Combat\LevelGap;
 use App\Combat\Side;
 use App\Models\Battle;
 use App\Models\BattleCombatant;
@@ -137,7 +138,26 @@ class BattleController extends Controller
                 'modifiers' => $effect->modifiers,
                 'turnsLeft' => $effect->turnsLeft,
             ], $state->effectsOn($combatant->id)),
+            // Level-gap penalties on this ship's attacks against each opponent it trails; opponents without one are left out.
+            'levelPenalties' => $this->levelPenalties($state, $combatant),
         ];
+    }
+
+    /** @return array<string, array{accuracy: int, damage: int}> */
+    private function levelPenalties(BattleState $state, Combatant $attacker): array
+    {
+        $penalties = [];
+        foreach ($state->combatants as $target) {
+            if ($target->side === $attacker->side || LevelGap::excess($attacker->level, $target->level) === 0) {
+                continue;
+            }
+            $penalties[$target->id] = [
+                'accuracy' => LevelGap::accuracyPenalty($attacker->level, $target->level),
+                'damage' => LevelGap::damagePenalty($attacker->level, $target->level),
+            ];
+        }
+
+        return $penalties;
     }
 
     /**

@@ -31,6 +31,25 @@ export interface Unit {
         targeting: Targeting;
         count: number | null;
     };
+    /** Server battles only: the snapshotted level, and the server's level-gap penalties on this ship's attacks by target id. */
+    level?: number;
+    levelPenalties?: Record<string, LevelPenalty>;
+}
+
+/** Level-gap penalties on attacks against one target, in percentage points of hit chance and percent of damage. */
+export interface LevelPenalty {
+    accuracy: number;
+    damage: number;
+}
+
+export const penaltyText = (penalty: LevelPenalty) => `−${penalty.accuracy}% hit, −${penalty.damage}% dmg`;
+
+/** What a ship's level gap does to its attacks, for inspecting it; empty when it attacks every opponent at full strength. */
+export function levelGapSummary(battle: Battle, unit: Unit): string {
+    return Object.entries(unit.levelPenalties ?? {}).flatMap(([id, penalty]) => {
+        const target = battle.units.find((other) => other.id === id);
+        return target ? [`Attacking ${target.name} (Lv ${target.level}): ${penaltyText(penalty)}`] : [];
+    }).join('\n');
 }
 
 /**

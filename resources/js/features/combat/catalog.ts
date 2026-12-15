@@ -32,7 +32,7 @@ export interface WeaponDesign {
     name: string;
     typeId: string;
     rarity: RarityId;
-    /** Icon file name under public/weapons, inherited from the type unless the design has its own. */
+    /** Icon file name under public/assets/weapons, inherited from the type unless the design has its own. */
     icon: string;
     /** The type's damage percent per hit, before the design's rarity multiplier. */
     damagePercent: number;

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Combat\BattleOutcome;
 use App\Combat\BattleState;
+use App\Combat\Side;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +43,13 @@ class Battle extends Model
     public function battleState(): BattleState
     {
         return BattleState::fromArray($this->state);
+    }
+
+    /** @return list<int> The level of every enemy ship, as snapshotted at battle start. */
+    public function enemyLevels(): array
+    {
+        return $this->combatants()->where('side', Side::Enemy->value)->get()
+            ->map(fn (BattleCombatant $combatant) => (int) $combatant->snapshot['level'])->values()->all();
     }
 
     protected function casts(): array

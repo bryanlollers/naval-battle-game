@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Anchor, Hourglass, LocateFixed, Shield, BookOpen, Swords } from 'lucide-react';
+import { useMusic } from '../../shared/music';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { WeaponIcon } from '../../shared/WeaponIcon';
@@ -32,6 +33,7 @@ const newBattle = (catalog: Catalog, config: BattleConfig) => startBattle(buildU
 function CombatPage() {
     const [catalog, setCatalog] = useState<Catalog | null>(null);
     const [error, setError] = useState('');
+    useMusic('battle');
 
     useEffect(() => {
         const controller = new AbortController();

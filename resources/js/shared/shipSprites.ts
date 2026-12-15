@@ -1,4 +1,4 @@
-// Frame bounds in the 2x2 facing sheets under public/battle (<faction>-<type>-facings.webp).
+// Frame bounds in the 2x2 facing sheets under public/assets/battle (<faction>-<type>-facings.webp).
 // anchor: the hull's footprint center as a fraction of the frame; it is placed on the grid cell center.
 export const shipSprites = {
     'naval-sloop': {
@@ -89,4 +89,4 @@ export const shipSprites = {
 
 export type ShipSpriteId = keyof typeof shipSprites;
 
-export const shipSheetUrl = (id: ShipSpriteId) => `/battle/${id}-facings.webp`;
+export const shipSheetUrl = (id: ShipSpriteId) => `/assets/battle/${id}-facings.webp`;

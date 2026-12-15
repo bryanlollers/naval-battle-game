@@ -9,7 +9,7 @@ export interface WeaponDesignInfo {
     name: string;
     typeId: string;
     rarity: Rarity;
-    /** Icon file name under public/weapons, inherited from the type unless the design has its own. */
+    /** Icon file name under public/assets/weapons, inherited from the type unless the design has its own. */
     icon: string;
     accuracy: number;
     targeting: Targeting;

@@ -17,6 +17,12 @@ final readonly class MissionDefinition
 
     public const BATTLE_XP_PER_TIER = 100;
 
+    /** Victory XP and gold bonus, in percent of the base, for each enemy ship beyond the first. */
+    public const BONUS_PERCENT_PER_EXTRA_ENEMY = 15;
+
+    /** Victory XP and gold bonus, in percent of the base, for each level an enemy ship rolled above the subarea's minimum. */
+    public const BONUS_PERCENT_PER_ENEMY_LEVEL = 2;
+
     public const BATTLE_GOLD_PER_TIER = 1_000;
 
     public const BATTLE_MIN_ENEMIES = 1;
@@ -147,15 +153,44 @@ final readonly class MissionDefinition
         return self::SALVAGE_GOLD_PER_TIER_HOUR * $this->tier * $hours;
     }
 
-    /** XP for a victory. Salvage pays none; boss rewards are defined in a later phase. */
-    public function victoryXp(): int
+    /**
+     * XP for a victory: the tier's base, raised by the enemy bonus. Salvage pays none; boss rewards are defined in a
+     * later phase.
+     *
+     * @param  list<int>  $enemyLevels  The level of every enemy ship in the battle.
+     */
+    public function victoryXp(array $enemyLevels): int
     {
-        return $this->type === MissionType::Battle ? self::BATTLE_XP_PER_TIER * $this->tier : 0;
+        return $this->withEnemyBonus(self::BATTLE_XP_PER_TIER, $enemyLevels);
     }
 
-    /** Gold for a battle victory. Boss rewards are defined in a later phase. */
-    public function victoryGold(): int
+    /**
+     * Gold for a victory: the tier's base, raised by the enemy bonus. Salvage pays none; boss rewards are defined in a
+     * later phase.
+     *
+     * @param  list<int>  $enemyLevels  The level of every enemy ship in the battle.
+     */
+    public function victoryGold(array $enemyLevels): int
     {
-        return $this->type === MissionType::Battle ? self::BATTLE_GOLD_PER_TIER * $this->tier : 0;
+        return $this->withEnemyBonus(self::BATTLE_GOLD_PER_TIER, $enemyLevels);
+    }
+
+    /**
+     * A battle reward: per tier, plus a bonus for each enemy ship beyond the first and for each level every enemy ship
+     * rolled above the subarea's minimum.
+     *
+     * @param  list<int>  $enemyLevels
+     */
+    private function withEnemyBonus(int $perTier, array $enemyLevels): int
+    {
+        if ($this->type !== MissionType::Battle) {
+            return 0;
+        }
+
+        $levelsAboveMinimum = array_sum(array_map(fn (int $level) => max(0, $level - $this->minEnemyLevel), $enemyLevels));
+        $bonusPercent = self::BONUS_PERCENT_PER_EXTRA_ENEMY * max(0, count($enemyLevels) - 1)
+            + self::BONUS_PERCENT_PER_ENEMY_LEVEL * $levelsAboveMinimum;
+
+        return intdiv($perTier * $this->tier * (100 + $bonusPercent), 100);
     }
 }

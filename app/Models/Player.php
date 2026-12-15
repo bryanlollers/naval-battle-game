@@ -14,6 +14,19 @@ use Illuminate\Validation\ValidationException;
 #[Fillable(['name', 'name_key', 'faction', 'level', 'experience', 'gold', 'active_skill_loadout'])]
 class Player extends Model
 {
+    /** Validation for a player name, shared by onboarding and renaming. */
+    public const NAME_RULES = ['required', 'string', 'min:3', 'max:24', 'regex:/\A[A-Za-z0-9][A-Za-z0-9 _-]*[A-Za-z0-9]\z/'];
+
+    public const NAME_MESSAGES = [
+        'name.regex' => 'Use letters, digits, spaces, hyphens, or underscores, and start and end with a letter or digit.',
+    ];
+
+    /** Trims a submitted name and collapses its runs of spaces; leaves anything else for validation to reject. */
+    public static function normalizeName(mixed $name): mixed
+    {
+        return is_string($name) ? preg_replace('/ +/', ' ', trim($name)) : $name;
+    }
+
     public function ships(): HasMany
     {
         return $this->hasMany(OwnedShip::class);

@@ -255,7 +255,8 @@ final class CombatEngine
 
         $accuracy = self::clamp($a->accuracy + $this->modifier($state, $attacker->id, SkillModifier::Accuracy), 0, Combatant::STAT_CAPS['accuracy']);
         $evasion = self::clamp($t->evasion + $this->modifier($state, $target->id, SkillModifier::Evasion), 0, Combatant::STAT_CAPS['evasion']);
-        $hitChance = self::clamp($accuracy * $attacker->weapon->accuracy / 100 - $evasion, self::MIN_HIT_CHANCE, self::MAX_HIT_CHANCE) / 100;
+        $levelPenalty = LevelGap::accuracyPenalty($attacker->level, $target->level);
+        $hitChance = self::clamp($accuracy * $attacker->weapon->accuracy / 100 - $evasion - $levelPenalty, self::MIN_HIT_CHANCE, self::MAX_HIT_CHANCE) / 100;
 
         if ($this->randomizer->nextFloat() >= $hitChance) {
             $this->emit(CombatEventType::AttackMissed, $hit);
@@ -275,7 +276,7 @@ final class CombatEngine
         if (in_array($target->id, $state->defending, true)) {
             $damage *= 1 - self::DEFEND_REDUCTION_PERCENT / 100;
         }
-        $damage *= $this->levelGapMultiplier($attacker, $target);
+        $damage *= LevelGap::damageMultiplier($attacker->level, $target->level);
         $damage = max(1, (int) round($damage));
 
         $this->emit(CombatEventType::AttackHit, [...$hit, 'critical' => $critical]);
@@ -289,12 +290,6 @@ final class CombatEngine
         if ($state->hull[$target->id] === 0) {
             $this->destroy($state, $target);
         }
-    }
-
-    /** Level-gap damage adjustment. The formula is deferred (plan section 14); levels are already snapshotted. */
-    private function levelGapMultiplier(Combatant $attacker, Combatant $target): float
-    {
-        return 1.0;
     }
 
     private function destroy(BattleState $state, Combatant $target): void

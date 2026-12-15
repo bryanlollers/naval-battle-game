@@ -1,9 +1,9 @@
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Crosshair, LocateFixed } from 'lucide-react';
+import { Crosshair, LocateFixed, TriangleAlert } from 'lucide-react';
 import { backgroundUrl } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
-import { gridColumns, gridPoint, gridRows, plannedTargets, untilAttack } from './battle';
+import { gridColumns, gridPoint, gridRows, levelGapSummary, penaltyText, plannedTargets, untilAttack } from './battle';
 import type { Battle, Unit } from './battle';
 import { shipSheetUrl, shipSprites } from '../../shared/shipSprites';
 
@@ -234,6 +234,7 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                         className="pointer-events-none absolute min-w-[clamp(58px,8vw,125px)] -translate-x-1/2 text-center text-[clamp(8px,1vw,13px)] leading-[1.1] whitespace-nowrap text-white [text-shadow:0_1px_2px_var(--color-abyss),0_0_3px_var(--color-abyss)]"
                         style={{ left: `${x / width * 100}%`, bottom: `calc(${100 - spriteTop / height * 100}% + 2px)` }}>
                         <strong className={battle.queue[0] === unit.id ? 'text-gold' : undefined}>{unit.name}</strong>
+                        {unit.level !== undefined && <LevelBadge level={unit.level} summary={levelGapSummary(battle, unit)} />}
                         <div className="mt-0.5 grid items-center *:col-start-1 *:row-start-1">
                             <meter className={`${meterClass} ${unit.side === 'enemy' ? enemyMeter : allyMeter}`} min={0} max={unit.stats.hullPoints} value={hp} aria-label={`${unit.name} hull points`} />
                             <span className="z-10 text-[max(8px,.85em)] font-bold" aria-hidden="true">{hp} / {unit.stats.hullPoints}</span>
@@ -241,14 +242,23 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                     </div>
                 </Fragment>;
             })}
-            {selectable.map(({ unit, x, y }, index) => {
+            {selectable.map(({ unit, x, y }) => {
                 const chosen = selected.includes(unit.id);
-                return <button key={unit.id} type="button" aria-pressed={chosen} onClick={() => onSelect(unit.id)}
-                    className={`absolute grid size-14 -translate-x-1/2 -translate-y-full cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 drop-shadow-[0_0_2px_var(--color-abyss)] max-[510px]:size-10 ${chosen ? 'text-enemy' : 'text-maroon-light opacity-60 hover:opacity-100'}`}
-                    style={{ left: `${x / width * 100}%`, top: `calc(${(y - 90) / height * 100}% + 9%)` }}
-                    aria-label={`${chosen ? 'Deselect' : 'Target'} ${unit.name}`}>
-                    {chosen ? <LocateFixed className="size-10 max-[510px]:size-7" aria-hidden="true" /> : <Crosshair className="size-10 max-[510px]:size-7" aria-hidden="true" />}
-                </button>;
+                const penalty = actor?.levelPenalties?.[unit.id];
+                const top = `calc(${(y - 90) / height * 100}% + 9%)`;
+                return <Fragment key={unit.id}>
+                    <button type="button" aria-pressed={chosen} onClick={() => onSelect(unit.id)}
+                        className={`absolute grid size-14 -translate-x-1/2 -translate-y-full cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 drop-shadow-[0_0_2px_var(--color-abyss)] max-[510px]:size-10 ${chosen ? 'text-enemy' : 'text-maroon-light opacity-60 hover:opacity-100'}`}
+                        style={{ left: `${x / width * 100}%`, top }}
+                        aria-label={`${chosen ? 'Deselect' : 'Target'} ${unit.name}${penalty ? `, ${penaltyText(penalty)}` : ''}`}>
+                        {chosen ? <LocateFixed className="size-10 max-[510px]:size-7" aria-hidden="true" /> : <Crosshair className="size-10 max-[510px]:size-7" aria-hidden="true" />}
+                    </button>
+                    {penalty && <span aria-hidden="true"
+                        className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-0.5 rounded bg-deep/90 px-1 text-[clamp(8px,.9vw,12px)] leading-[1.3] font-semibold whitespace-nowrap text-enemy"
+                        style={{ left: `${x / width * 100}%`, top }}>
+                        <TriangleAlert className="size-[1.1em]" /> {penaltyText(penalty)}
+                    </span>}
+                </Fragment>;
             })}
             {fadedHits !== battle.hits && battle.hits.map((hit, index) => {
                 const impact = fleetLayout.find(({ unit }) => unit.id === hit.target);
@@ -263,4 +273,12 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
             })}
         </div>
     );
+}
+
+/** A ship's level. Hovering it lists the level-gap penalties on that ship's attacks. */
+function LevelBadge({ level, summary }: { level: number; summary: string }) {
+    return <span className={`ml-1 text-[max(8px,.85em)] font-semibold ${summary ? 'pointer-events-auto cursor-help text-enemy' : 'text-muted'}`}
+        title={summary || undefined}>
+        Lv {level}{summary && <span className="sr-only">. {summary}</span>}
+    </span>;
 }

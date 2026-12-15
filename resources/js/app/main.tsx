@@ -4,8 +4,9 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType 
 import { SignInPage } from '../features/auth/sign-in/SignInPage';
 import { SignUpPage } from '../features/auth/sign-up/SignUpPage';
 import { Onboarding } from '../features/onboarding/Onboarding';
+import { useMusic } from '../shared/music';
 import { errorMessage, onSessionChange, request } from '../shared/request';
-import { BattleRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { BattleRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
 import { AccountLayout } from './AccountLayout';
 import { ErrorPage } from './ErrorPage';
 import { MainLayout } from './MainLayout';
@@ -32,6 +33,7 @@ const titles: Record<string, string> = {
     '/quarters': 'Captain’s quarters',
     '/exploration': 'Exploration',
     '/battle': 'Battle',
+    '/settings': 'Settings',
 };
 
 function App() {
@@ -41,6 +43,8 @@ function App() {
     const main = useRef<HTMLElement>(null);
     const { pathname } = useLocation();
     const navigationType = useNavigationType();
+    // Music only plays for a signed-in player.
+    useMusic(!session || session === 'guest' ? null : pathname === '/battle' ? 'battle' : 'background');
 
     const refresh = useCallback(async () => {
         activeCheck.current?.abort();
@@ -93,6 +97,7 @@ function App() {
             <Route path="/quarters" element={<QuartersRoute />} />
             <Route path="/exploration" element={<ExplorationRoute />} />
             <Route path="/battle" element={<BattleRoute />} />
+            <Route path="/settings" element={<SettingsRoute />} />
         </Route>
         <Route path="*" element={<ErrorPage status={404} />} />
     </Routes>;

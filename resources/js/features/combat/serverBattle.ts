@@ -1,7 +1,7 @@
 import type { Shot } from './sounds';
 import type { ShipSpriteId } from '../../shared/shipSprites';
 import type { Rarity } from '../../shared/weaponData';
-import type { Battle, Effect, Hit, Unit } from './battle';
+import type { Battle, Effect, Hit, LevelPenalty, Unit } from './battle';
 import type { Catalog, ShipStats, ShipType, SkillModifier, Targeting } from './catalog';
 import { placement } from './config';
 import type { Side } from './config';
@@ -32,6 +32,8 @@ export interface ServerCombatant {
     defending: boolean;
     waited: boolean;
     effects: { skillId: string; modifiers: Partial<Record<SkillModifier, number>>; turnsLeft: number | null }[];
+    /** Penalties on this ship's attacks by target id; targets without one are left out (an empty list when none). */
+    levelPenalties: Record<string, LevelPenalty> | [];
 }
 
 export type Outcome = 'victory' | 'defeat' | 'surrendered' | 'round-limit';
@@ -93,6 +95,8 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
             column,
             stats: combatant.stats,
             weapon: { ...combatant.weapon, icon: weapon?.icon ?? combatant.weapon.designId },
+            level: combatant.level,
+            levelPenalties: Array.isArray(combatant.levelPenalties) ? {} : combatant.levelPenalties,
         };
     });
 

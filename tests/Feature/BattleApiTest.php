@@ -52,6 +52,30 @@ class BattleApiTest extends TestCase
         $this->assertSame($response->json('combatants.0.maxHull'), $response->json('combatants.0.hull'));
     }
 
+    public function test_combatants_report_the_level_gap_penalties_of_their_attacks(): void
+    {
+        $player = $this->onboardPlayer();
+        $battle = Battle::query()->findOrFail($this->startBattle($player)['id']);
+
+        // Snapshot levels decide the penalties: the player's fleet trails the first enemy by 8 levels.
+        $state = $battle->state;
+        foreach ($state['combatants'] as &$combatant) {
+            $combatant['level'] = $combatant['side'] === 'player' ? 2 : ($combatant['id'] === 'e1' ? 10 : 2);
+        }
+        $battle->update(['state' => $state]);
+
+        $response = $this->getJson("/api/battles/{$battle->id}")->assertOk()
+            ->assertJsonPath('combatants.0.level', 2)
+            ->assertJsonPath('combatants.0.levelPenalties.e1', ['accuracy' => 15, 'damage' => 25]);
+
+        $this->assertArrayNotHasKey('e2', $response->json('combatants.0.levelPenalties'));
+        foreach ($response->json('combatants') as $combatant) {
+            if ($combatant['side'] === 'enemy') {
+                $this->assertSame([], $combatant['levelPenalties'], 'higher-level attackers carry no penalty');
+            }
+        }
+    }
+
     public function test_starting_a_battle_validates_input(): void
     {
         $player = $this->onboardPlayer();

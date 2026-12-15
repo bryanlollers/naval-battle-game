@@ -4,6 +4,7 @@ use App\Http\Controllers\BattleController;
 use App\Http\Controllers\ExplorationController;
 use App\Http\Controllers\GameController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\RequirePlayer;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +13,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware(RequirePlayer::class)->group(function () {
         Route::get('/game', [GameController::class, 'show']);
+        Route::get('/settings', [SettingsController::class, 'show']);
+        Route::patch('/player', [SettingsController::class, 'renamePlayer']);
         Route::get('/exploration', [ExplorationController::class, 'show']);
         Route::post('/salvage', [ExplorationController::class, 'startSalvage']);
         Route::post('/battles', [BattleController::class, 'store']);

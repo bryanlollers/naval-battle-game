@@ -21,6 +21,12 @@ final class FixedRolls implements Engine
         return new self("\xfe");
     }
 
+    /** Every float roll is ~0.502: a shot hits only when its hit chance is above 50%, and never crits below that. */
+    public static function evens(): self
+    {
+        return new self("\x80");
+    }
+
     public function generate(): string
     {
         return str_repeat($this->byte, 8);

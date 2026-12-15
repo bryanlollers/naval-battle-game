@@ -26,7 +26,7 @@ final readonly class WeaponType
         }
     }
 
-    /** The type's default icon, served from public/weapons/<icon>.webp. */
+    /** The type's default icon, served from public/assets/weapons/<icon>.webp. */
     public function icon(): string
     {
         return $this->id;

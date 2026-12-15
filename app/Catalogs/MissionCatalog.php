@@ -30,9 +30,9 @@ final readonly class MissionCatalog
      * Deeper subareas field larger fleets more often. Provisional balancing values.
      */
     public const ENEMY_FLEET_SIZE_WEIGHTS = [
-        1 => [70, 30, 0],
-        2 => [55, 40, 5],
-        3 => [45, 40, 15],
+        1 => [90, 10, 0],
+        2 => [70, 28, 2],
+        3 => [50, 40, 10],
         4 => [35, 45, 20],
         5 => [25, 45, 30],
         6 => [20, 45, 35],

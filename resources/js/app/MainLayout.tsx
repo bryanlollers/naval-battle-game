@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import { Link, NavLink } from 'react-router';
 import { MuteButton } from '../shared/MuteButton';
+import { SettingsButton } from '../shared/SettingsButton';
 import { SignOut } from '../shared/SignOut';
 
 interface MainLayoutProps {
@@ -55,7 +56,7 @@ export function MainLayout({ showNavigation, onSignOut, children, contentRef }: 
                     <NavLink to="/foundry" end className={navLinkClass}>Foundry</NavLink>
                     <NavLink to="/quarters" end className={navLinkClass}>Captain’s Quarters</NavLink>
                 </nav>}
-                {onSignOut && <div className="flex items-center gap-2 md:mt-auto"><SignOut onComplete={onSignOut} /><MuteButton /></div>}
+                {onSignOut && <div className="flex items-center gap-2 md:mt-auto"><SignOut onComplete={onSignOut} /><MuteButton /><SettingsButton /></div>}
             </div>}
         </aside>
         <main ref={contentRef} tabIndex={-1} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 outline-none">

@@ -40,7 +40,7 @@ class CombatEngineTest extends TestCase
     }
 
     /** A ship whose hit deals exactly 40 damage against 0 defense: attack 20 + weapon 20. */
-    private function ship(string $id, int $speed = 10, int $hull = 1000, string $weapon = 'single', int $defense = 0, int $evasion = 0): Combatant
+    private function ship(string $id, int $speed = 10, int $hull = 1000, string $weapon = 'single', int $defense = 0, int $evasion = 0, int $level = 1, int $crit = 0): Combatant
     {
         [$targeting, $count] = self::WEAPONS[$weapon];
 
@@ -51,8 +51,8 @@ class CombatEngineTest extends TestCase
             name: $id,
             designId: 'naval-sloop',
             shipType: ShipType::Sloop,
-            level: 1,
-            stats: new ShipStats($hull, 20, $defense, 100, $evasion, $speed, 0, 150, 0),
+            level: $level,
+            stats: new ShipStats($hull, 20, $defense, 100, $evasion, $speed, $crit, 150, 0),
             weapon: new CombatWeapon($weapon, $weapon, WeaponRarity::Common, 0, 20.0, 100, $targeting, $count),
         );
     }
@@ -265,6 +265,56 @@ class CombatEngineTest extends TestCase
         $this->assertThrows(fn () => $engine->act($state, CombatAction::skill('last-stand')), 'hull above 25%');
         $engine->act($state, CombatAction::skill('emergency-repairs'));
         $this->assertSame(800, $state->hull['p1']);
+    }
+
+    public function test_level_gap_reduces_every_hit_including_criticals_and_follow_ups(): void
+    {
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('p1', speed: 30, weapon: 'twin'), $this->ship('e1', speed: 20, level: 8)], ['rapid-reload']);
+
+        $engine->act($state, CombatAction::skill('rapid-reload'));
+        $events = $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame([32, 32, 19, 19], $this->damage($events), '7 levels below: 20% less, follow-up 40 × 60% × 80%');
+
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('p1', speed: 20, crit: 50), $this->ship('e1', level: 8)]);
+        $events = $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertContains(CombatEventType::CriticalHit, $this->types($events));
+        $this->assertSame([48], $this->damage($events), '40 × 150% × 80%');
+    }
+
+    public function test_level_gap_is_resolved_per_target_and_the_same_for_both_sides(): void
+    {
+        $engine = $this->engine();
+        $state = $this->start($engine, [
+            $this->ship('p1', speed: 30, weapon: 'all'), $this->ship('e1', speed: 20, level: 4), $this->ship('e2', level: 9),
+        ]);
+
+        $events = $engine->act($state, CombatAction::attack([]));
+        $this->assertSame([40, 30], $this->damage($events), '3 levels below is free; 8 below is 25% less');
+
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('e1', speed: 20), $this->ship('p1', level: 10)]);
+        $this->assertSame([28], $this->damage($engine->act($state, CombatAction::attack(['p1']))), 'an enemy 9 levels below deals 30% less');
+
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('p1', speed: 20, level: 30), $this->ship('e1')]);
+        $this->assertSame([40], $this->damage($engine->act($state, CombatAction::attack(['e1']))), 'no bonus for the higher level');
+    }
+
+    public function test_level_gap_lowers_the_hit_chance_before_its_limits(): void
+    {
+        $engine = new CombatEngine(randomizer: new Randomizer(FixedRolls::evens()));
+        $state = $this->start($engine, [$this->ship('p1', speed: 20, level: 3), $this->ship('e1', evasion: 40, level: 9)]);
+        $this->assertSame([34], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '60% - 9 = 51% beats a 0.502 roll; 15% less damage');
+
+        $engine = new CombatEngine(randomizer: new Randomizer(FixedRolls::evens()));
+        $state = $this->start($engine, [$this->ship('p1', speed: 20, level: 1), $this->ship('e1', evasion: 40, level: 8)]);
+        $this->assertContains(CombatEventType::AttackMissed, $this->types($engine->act($state, CombatAction::attack(['e1']))), '60% - 12 = 48%');
+
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('p1', speed: 20, level: 1), $this->ship('e1', evasion: 50, level: 40)]);
+        $this->assertSame([20], $this->damage($engine->act($state, CombatAction::attack(['e1']))), 'the 10% floor holds; 50% less damage');
     }
 
     public function test_destroying_the_last_enemy_is_victory(): void

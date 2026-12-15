@@ -179,17 +179,18 @@ class BattlePersistenceTest extends TestCase
 
         $mission = (new MissionCatalog)->find(self::MISSION);
         $this->assertSame(BattleOutcome::Victory, $battle->outcome);
-        $this->assertSame($mission->victoryXp(), $battle->xp_reward);
-        $this->assertSame($mission->victoryGold(), $battle->gold_reward);
+        $xp = $mission->victoryXp($battle->enemyLevels());
+        $this->assertSame($xp, $battle->xp_reward);
+        $this->assertSame($mission->victoryGold($battle->enemyLevels()), $battle->gold_reward);
         $this->assertSame(1, $battle->levels_gained);
         $player->refresh();
-        $this->assertSame($gold + $mission->victoryGold(), $player->gold);
-        // 250 + 100 XP covers the 300 XP from level 1 to 2, leaving 50.
-        $this->assertSame([2, 250 + $mission->victoryXp() - 300], [$player->level, $player->experience]);
+        $this->assertSame($gold + $mission->victoryGold($battle->enemyLevels()), $player->gold);
+        // 250 + at least 100 XP covers the 300 XP from level 1 to 2.
+        $this->assertSame([2, 250 + $xp - 300], [$player->level, $player->experience]);
 
         // The repeated submission returns the finished battle without paying again.
         app(SubmitBattleAction::class)->execute($player, $battle->id, $battle->version - 1, 'win', CombatAction::attack(['e1']));
-        $this->assertSame($gold + $mission->victoryGold(), $player->refresh()->gold);
+        $this->assertSame($gold + $mission->victoryGold($battle->enemyLevels()), $player->refresh()->gold);
     }
 
     public function test_destroyed_ships_go_to_repair_and_cannot_sail_until_repaired(): void

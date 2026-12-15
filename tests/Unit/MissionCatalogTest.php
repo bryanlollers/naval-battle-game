@@ -44,18 +44,30 @@ class MissionCatalogTest extends TestCase
         $this->assertSame(2_000, $first->salvageGold(1));
         $this->assertSame(16_000, $first->salvageGold(8));
         $this->assertSame(160_000, $last->salvageGold(8));
-        $this->assertSame(0, $first->victoryXp());
+        $this->assertSame(0, $first->victoryXp([]));
 
         $this->expectException(InvalidArgumentException::class);
         $first->salvageGold(3);
+    }
+
+    public function test_battle_rewards_rise_with_enemy_count_and_level(): void
+    {
+        $mission = (new MissionCatalog)->find('beacon-roads-battle');
+
+        // Levels 1–5: +15% per ship beyond the first, +2% per level above 1 on each ship.
+        $this->assertSame(100, $mission->victoryXp([1]));
+        $this->assertSame(108, $mission->victoryXp([5]));
+        $this->assertSame(130, $mission->victoryXp([1, 1, 1]));
+        $this->assertSame(154, $mission->victoryXp([5, 5, 5]));
+        $this->assertSame(1_540, $mission->victoryGold([5, 5, 5]));
     }
 
     public function test_battle_rewards_scale_with_tier(): void
     {
         $catalog = new MissionCatalog;
 
-        $this->assertSame([100, 1_000], [$catalog->find('beacon-roads-battle')->victoryXp(), $catalog->find('beacon-roads-battle')->victoryGold()]);
-        $this->assertSame([700, 7_000], [$catalog->find('squall-line-battle')->victoryXp(), $catalog->find('squall-line-battle')->victoryGold()]);
+        $this->assertSame([100, 1_000], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
+        $this->assertSame([700, 7_000], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
 
         $this->expectException(InvalidArgumentException::class);
         $catalog->find('beacon-roads-battle')->salvageGold(1);
@@ -149,7 +161,7 @@ class MissionCatalogTest extends TestCase
         $catalog = new MissionCatalog;
         $battles = array_values(array_filter($catalog->all(), fn ($m) => $m->type === MissionType::Battle));
 
-        $this->assertSame([1 => 70, 2 => 30, 3 => 0], $battles[0]->enemyFleetSizeWeights);
+        $this->assertSame([1 => 90, 2 => 10, 3 => 0], $battles[0]->enemyFleetSizeWeights);
         $this->assertSame([1 => 5, 2 => 25, 3 => 70], $battles[9]->enemyFleetSizeWeights);
 
         for ($i = 1; $i < 10; $i++) {
@@ -170,7 +182,7 @@ class MissionCatalogTest extends TestCase
             $sizes[$battles[0]->rollEnemyFleetSize($random)]++;
         }
         $this->assertSame(0, $sizes[3]);
-        $this->assertEqualsWithDelta(1_400, $sizes[1], 150);
+        $this->assertEqualsWithDelta(1_800, $sizes[1], 100);
 
         $this->expectException(InvalidArgumentException::class);
         $catalog->bossFor('lantern-sea')->rollEnemyFleetSize($random);
