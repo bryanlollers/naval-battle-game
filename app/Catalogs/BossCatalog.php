@@ -6,6 +6,7 @@ use App\Data\BossCombatant;
 use App\Data\BossDefinition;
 use App\Data\BossSkill;
 use App\Enums\BossRole;
+use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use App\Enums\SkillModifier;
 use App\Enums\SkillTarget;
@@ -42,8 +43,9 @@ final readonly class BossCatalog
                     new BossSkill('black-broadside', 'Black Broadside', '+40% outgoing damage for 2 turns.', 50, SkillTarget::Self, [$damage => 40], 2),
                 ],
                 xp: 2_000,
-                gold: 20_000,
-                background: 'night',
+                gold: 30_000,
+                background: 'fog',
+                faction: ShipFaction::BlackwakeBrotherhood,
             ),
             new BossDefinition(
                 id: 'windreaver',
@@ -64,8 +66,9 @@ final readonly class BossCatalog
                     new BossSkill('ride-the-winds', 'Ride the Winds', 'Every surviving ship of the fleet gains +15 evasion and +15% speed for 2 turns.', 70, SkillTarget::Allies, [SkillModifier::Evasion->value => 15, SkillModifier::Speed->value => 15], 2),
                 ],
                 xp: 4_000,
-                gold: 40_000,
-                background: 'day',
+                gold: 60_000,
+                background: 'overcast',
+                faction: ShipFaction::SapphireMarauders,
             ),
             new BossDefinition(
                 id: 'iron-tyrant',
@@ -87,8 +90,9 @@ final readonly class BossCatalog
                     new BossSkill('reinforced-bulkheads', 'Reinforced Bulkheads', 'Restores 20% of maximum hull.', 30, SkillTarget::Self, healPercent: 20),
                 ],
                 xp: 6_000,
-                gold: 60_000,
-                background: 'sunset',
+                gold: 90_000,
+                background: 'rain',
+                faction: ShipFaction::RoyalLionArmada,
             ),
             new BossDefinition(
                 id: 'stormbreaker',
@@ -110,8 +114,9 @@ final readonly class BossCatalog
                     new BossSkill('tempest-barrage', 'Tempest Barrage', "This turn's attack fires a follow-up volley at 60% damage.", 35, SkillTarget::Self, [$volley => 60], $turn),
                 ],
                 xp: 8_000,
-                gold: 80_000,
-                background: 'night',
+                gold: 120_000,
+                background: 'storm',
+                faction: ShipFaction::VioletCovenant,
             ),
             new BossDefinition(
                 id: 'dread-sovereign',
@@ -134,8 +139,9 @@ final readonly class BossCatalog
                     new BossSkill('final-reckoning', 'Final Reckoning', "This turn's attack deals +50% damage and fires a follow-up volley at 60% damage.", 25, SkillTarget::Self, [$damage => 50, $volley => 60], $turn),
                 ],
                 xp: 0,
-                gold: 100_000,
-                background: 'sunset',
+                gold: 150_000,
+                background: 'vortex',
+                faction: ShipFaction::CrimsonCorsairs,
             ),
         ];
 

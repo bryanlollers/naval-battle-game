@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Flag, Hourglass, LocateFixed, Shield, Swords } from 'lucide-react';
+import { BookOpen, Hourglass, LocateFixed, Shield, Swords } from 'lucide-react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { errorMessage, request } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
@@ -97,7 +97,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
     const [targeting, setTargeting] = useState<Choosing | null>(null);
     const [skillsOpen, setSkillsOpen] = useState(false);
     const [selected, setSelected] = useState<string[]>([]);
-    const [surrendering, setSurrendering] = useState(false);
+    const [escaping, setEscaping] = useState(false);
     const attackButton = useRef<HTMLButtonElement>(null);
     // Latest values for the async playback, which outlives a render.
     const current = useRef({ server, display });
@@ -230,8 +230,8 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                 <p className={`${label} mb-1 text-gold`}>{enemies.length === 1 ? 'Single enemy' : 'Fleet encounter'}</p>
                 <h1 className="text-3xl font-bold">{enemies.length === 1 ? enemies[0].name : `${enemies.length} Enemy Ships`}</h1>
             </div>
-            {!server.outcome && <Button className="whitespace-nowrap text-[.82rem]" disabled={pending || animating} onClick={() => setSurrendering(true)}>
-                <Flag className="size-4" aria-hidden="true" /> Surrender
+            {!server.outcome && <Button className="whitespace-nowrap text-[.82rem]" disabled={pending || animating} onClick={() => setEscaping(true)}>
+                Escape Battle
             </Button>}
         </div>
 
@@ -248,7 +248,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                 attackButton.current?.focus();
             }}>
                 <div className="relative">
-                    <BattleScene battle={display} background={server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id)} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
+                    <BattleScene battle={display} background={server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('ghost-')))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
                     <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
                         max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
                         <span className={`${label} whitespace-nowrap text-gold max-[510px]:text-[.62rem]`}>Round {display.round} / {server.maxRounds}</span>
@@ -284,7 +284,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                                     <Shield className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Defend</Button>
                                 <Button className={actionButton} disabled={!playerTurn || !controls.canWait} onClick={() => submit('wait')}>
                                     <Hourglass className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Wait</Button>
-                                <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} aria-hidden={!selecting}
+                                <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} inert={!selecting}
                                     onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
                             </div>
                         </section>
@@ -306,7 +306,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                     {skillsOpen && playerTurn && <SkillPopup skills={skillOptions} onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
                     {outcome && <div className="absolute inset-0 grid content-center justify-items-center gap-2.5 bg-ink/80 p-4 text-center">
                         <p>{server.boss?.defeated ? `${server.boss.name} has fallen` : outcome === 'victory' ? 'Passage secured'
-                            : outcome === 'surrendered' ? 'You struck your colors' : 'Your fleet has fallen back'}</p>
+                            : outcome === 'escaped' ? 'Your fleet escaped' : 'Your fleet has fallen back'}</p>
                         <h2 className="text-[clamp(1.8rem,5vw,3.6rem)] font-bold text-gold">{server.boss?.defeated ? 'Boss Defeated' : outcomeLabels[outcome]}</h2>
                         {outcome === 'victory' && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
                             <li>+{server.rewards.xp.toLocaleString()} XP</li>
@@ -337,8 +337,8 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
             </div>
         </div>
 
-        {surrendering && <ConfirmDialog title="Surrender the Battle?" confirmLabel="Surrender" pendingLabel="Surrendering…" destructive
-            onConfirm={async () => { setSurrendering(false); submit('surrender'); }} onClose={() => setSurrendering(false)}>
+        {escaping && <ConfirmDialog title="Escape the Battle?" confirmLabel="Escape" pendingLabel="Escaping…" destructive
+            onConfirm={async () => { setEscaping(false); submit('escape'); }} onClose={() => setEscaping(false)}>
             Your fleet withdraws and earns nothing from this battle. Ships already sunk still go for repairs.
         </ConfirmDialog>}
     </>;

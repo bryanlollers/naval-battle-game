@@ -1,92 +1,53 @@
-// Frame bounds in the 2x2 facing sheets under public/assets/battle (<faction>-<type>-facings.webp).
+// Ship sprites under public/assets/battle. Every ship is drawn facing SE.
+// Faction sheets (<sheet>-se.webp) hold sloop, brig, frigate and galleon in one row of 1024px cells, with identical
+// geometry across factions.
+// Boss sheets (boss-<boss id>-se.webp) use the same layout, but their pennants and bow spikes reach further, so they
+// have wider frames; scaleHeight keeps their ships drawn at the faction ships' size.
 // anchor: the hull's footprint center as a fraction of the frame; it is placed on the grid cell center.
-export const shipSprites = {
-    'naval-sloop': {
-        width: 470, height: 528,
-        se: { x: 4, y: 7, width: 227, height: 249, anchor: { x: 0.47, y: 0.74 } },
-        sw: { x: 239, y: 8, width: 226, height: 248, anchor: { x: 0.53, y: 0.74 } },
-        ne: { x: 6, y: 268, width: 222, height: 256, anchor: { x: 0.41, y: 0.73 } },
-        nw: { x: 241, y: 268, width: 222, height: 256, anchor: { x: 0.59, y: 0.73 } },
-    },
-    'naval-brig': {
-        width: 488, height: 524,
-        se: { x: 4, y: 4, width: 235, height: 254, anchor: { x: 0.48, y: 0.73 } },
-        sw: { x: 248, y: 4, width: 236, height: 254, anchor: { x: 0.52, y: 0.73 } },
-        ne: { x: 6, y: 268, width: 231, height: 249, anchor: { x: 0.38, y: 0.73 } },
-        nw: { x: 250, y: 268, width: 231, height: 249, anchor: { x: 0.62, y: 0.73 } },
-    },
-    'naval-frigate': {
-        width: 522, height: 520,
-        se: { x: 4, y: 7, width: 253, height: 246, anchor: { x: 0.49, y: 0.73 } },
-        sw: { x: 265, y: 7, width: 253, height: 246, anchor: { x: 0.51, y: 0.73 } },
-        ne: { x: 6, y: 264, width: 249, height: 251, anchor: { x: 0.38, y: 0.73 } },
-        nw: { x: 267, y: 264, width: 249, height: 252, anchor: { x: 0.61, y: 0.73 } },
-    },
-    'naval-galleon': {
-        width: 522, height: 548,
-        se: { x: 4, y: 7, width: 253, height: 259, anchor: { x: 0.49, y: 0.73 } },
-        sw: { x: 265, y: 7, width: 253, height: 260, anchor: { x: 0.50, y: 0.74 } },
-        ne: { x: 6, y: 278, width: 248, height: 266, anchor: { x: 0.40, y: 0.72 } },
-        nw: { x: 267, y: 278, width: 248, height: 265, anchor: { x: 0.60, y: 0.72 } },
-    },
-    'pirate-sloop': {
-        width: 470, height: 526,
-        se: { x: 4, y: 7, width: 227, height: 249, anchor: { x: 0.47, y: 0.74 } },
-        sw: { x: 239, y: 7, width: 226, height: 249, anchor: { x: 0.53, y: 0.74 } },
-        ne: { x: 7, y: 267, width: 221, height: 255, anchor: { x: 0.40, y: 0.73 } },
-        nw: { x: 241, y: 267, width: 222, height: 255, anchor: { x: 0.59, y: 0.73 } },
-    },
-    'pirate-brig': {
-        width: 488, height: 522,
-        se: { x: 4, y: 4, width: 235, height: 253, anchor: { x: 0.48, y: 0.73 } },
-        sw: { x: 248, y: 4, width: 236, height: 253, anchor: { x: 0.52, y: 0.73 } },
-        ne: { x: 6, y: 267, width: 231, height: 248, anchor: { x: 0.38, y: 0.73 } },
-        nw: { x: 250, y: 267, width: 232, height: 248, anchor: { x: 0.61, y: 0.73 } },
-    },
-    'pirate-frigate': {
-        width: 522, height: 520,
-        se: { x: 4, y: 6, width: 253, height: 247, anchor: { x: 0.49, y: 0.73 } },
-        sw: { x: 265, y: 6, width: 253, height: 247, anchor: { x: 0.51, y: 0.73 } },
-        ne: { x: 6, y: 264, width: 249, height: 252, anchor: { x: 0.38, y: 0.73 } },
-        nw: { x: 267, y: 264, width: 249, height: 252, anchor: { x: 0.61, y: 0.73 } },
-    },
-    'pirate-galleon': {
-        width: 522, height: 546,
-        se: { x: 4, y: 7, width: 253, height: 259, anchor: { x: 0.49, y: 0.73 } },
-        sw: { x: 265, y: 7, width: 252, height: 259, anchor: { x: 0.50, y: 0.74 } },
-        ne: { x: 6, y: 277, width: 248, height: 265, anchor: { x: 0.40, y: 0.73 } },
-        nw: { x: 267, y: 277, width: 248, height: 265, anchor: { x: 0.60, y: 0.73 } },
-    },
-    'ghost-sloop': {
-        width: 470, height: 526,
-        se: { x: 4, y: 7, width: 227, height: 248, anchor: { x: 0.47, y: 0.74 } },
-        sw: { x: 239, y: 7, width: 226, height: 249, anchor: { x: 0.53, y: 0.74 } },
-        ne: { x: 7, y: 267, width: 221, height: 255, anchor: { x: 0.40, y: 0.73 } },
-        nw: { x: 241, y: 267, width: 222, height: 255, anchor: { x: 0.59, y: 0.73 } },
-    },
-    'ghost-brig': {
-        width: 488, height: 522,
-        se: { x: 4, y: 4, width: 235, height: 253, anchor: { x: 0.48, y: 0.73 } },
-        sw: { x: 248, y: 4, width: 236, height: 253, anchor: { x: 0.52, y: 0.73 } },
-        ne: { x: 6, y: 268, width: 231, height: 247, anchor: { x: 0.38, y: 0.73 } },
-        nw: { x: 250, y: 267, width: 231, height: 248, anchor: { x: 0.61, y: 0.73 } },
-    },
-    'ghost-frigate': {
-        width: 522, height: 520,
-        se: { x: 4, y: 6, width: 253, height: 247, anchor: { x: 0.49, y: 0.74 } },
-        sw: { x: 265, y: 6, width: 253, height: 247, anchor: { x: 0.51, y: 0.73 } },
-        ne: { x: 6, y: 264, width: 249, height: 252, anchor: { x: 0.38, y: 0.73 } },
-        nw: { x: 267, y: 264, width: 249, height: 252, anchor: { x: 0.61, y: 0.73 } },
-    },
-    'ghost-galleon': {
-        width: 524, height: 546,
-        se: { x: 4, y: 7, width: 254, height: 259, anchor: { x: 0.49, y: 0.73 } },
-        sw: { x: 266, y: 7, width: 254, height: 259, anchor: { x: 0.50, y: 0.73 } },
-        ne: { x: 7, y: 277, width: 248, height: 264, anchor: { x: 0.40, y: 0.72 } },
-        nw: { x: 269, y: 277, width: 248, height: 265, anchor: { x: 0.60, y: 0.73 } },
-    },
-} as const;
 
-export type ShipSpriteId = keyof typeof shipSprites;
+interface Frame {
+    x: number; y: number; width: number; height: number; anchor: { x: number; y: number };
+    /** The frame height that is drawn at the ship type's sprite height; defaults to height. */
+    scaleHeight?: number;
+}
+interface ShipSheet { url: string; width: number; height: number; se: Frame }
 
-export const shipSheetUrl = (id: ShipSpriteId) => `/assets/battle/${id}-facings.webp`;
+const factionFrames: Record<string, Frame> = {
+    sloop: { x: 217, y: 167, width: 638, height: 738, anchor: { x: 0.47, y: 0.74 } },
+    brig: { x: 1168, y: 73, width: 791, height: 877, anchor: { x: 0.48, y: 0.73 } },
+    frigate: { x: 2160, y: 64, width: 850, height: 890, anchor: { x: 0.49, y: 0.73 } },
+    galleon: { x: 3120, y: 26, width: 935, height: 949, anchor: { x: 0.49, y: 0.73 } },
+};
+
+const bossFrames: Record<string, Frame> = {
+    sloop: { x: 173, y: 133, width: 685, height: 793, anchor: { x: 0.502, y: 0.732 }, scaleHeight: 738 },
+    brig: { x: 1110, y: 3, width: 852, height: 1020, anchor: { x: 0.514, y: 0.696 }, scaleHeight: 877 },
+    frigate: { x: 2114, y: 31, width: 900, height: 935, anchor: { x: 0.514, y: 0.73 }, scaleHeight: 890 },
+    galleon: { x: 3097, y: 1, width: 962, height: 1022, anchor: { x: 0.5, y: 0.702 }, scaleHeight: 949 },
+};
+
+/** Boss ids with their own sheet; the whole boss fleet, escorts included, sails it. */
+const bossSheets = ['black-lantern', 'windreaver', 'iron-tyrant', 'stormbreaker', 'dread-sovereign'];
+
+/** Faction id to its sheet name. */
+const factionSheets: Record<string, string> = {
+    'crimson-corsairs': 'pirate-crimson',
+    'blackwake-brotherhood': 'pirate-black',
+    'violet-covenant': 'pirate-violet',
+    'sapphire-marauders': 'pirate-sapphire',
+    'emerald-reavers': 'pirate-emerald',
+    'royal-lion-armada': 'naval-royal',
+    ghost: 'ghost',
+};
+
+export const shipSprites: Record<string, ShipSheet> = {
+    ...Object.fromEntries(Object.entries(factionSheets).flatMap(([faction, sheet]) => Object.entries(factionFrames).map(([type, se]) =>
+        [`${faction}-${type}`, { url: `/assets/battle/${sheet}-se.webp`, width: 4096, height: 1024, se }]))),
+    ...Object.fromEntries(bossSheets.flatMap((boss) => Object.entries(bossFrames).map(([type, se]) =>
+        [`boss-${boss}-${type}`, { url: `/assets/battle/boss-${boss}-se.webp`, width: 4096, height: 1024, se }]))),
+};
+
+/** A ship sprite id: `<faction>-<type>`, or `boss-<boss id>-<type>`. */
+export type ShipSpriteId = string;
+
+export const shipSheetUrl = (id: ShipSpriteId) => shipSprites[id]?.url ?? '';

@@ -14,12 +14,16 @@ class ShipCatalogTest extends TestCase
     {
         $designs = (new ShipCatalog)->all();
 
-        $this->assertSame([
-            'naval-sloop', 'pirate-sloop', 'ghost-sloop',
-            'naval-brig', 'pirate-brig', 'ghost-brig',
-            'naval-frigate', 'pirate-frigate', 'ghost-frigate',
-            'naval-galleon', 'pirate-galleon', 'ghost-galleon',
-        ], array_map(static fn (ShipDesign $design): string => $design->id, $designs));
+        $expected = [];
+        foreach (ShipType::cases() as $type) {
+            foreach (ShipFaction::cases() as $faction) {
+                $expected[] = $faction->value.'-'.$type->value;
+            }
+        }
+
+        $this->assertCount(28, $designs);
+        $this->assertSame($expected, array_map(static fn (ShipDesign $design): string => $design->id, $designs));
+        $this->assertSame('Armada Sloop', (new ShipCatalog)->find('royal-lion-armada-sloop')->name);
 
         foreach ($designs as $design) {
             $this->assertSame($design->faction->value.'-'.$design->type->value, $design->id);

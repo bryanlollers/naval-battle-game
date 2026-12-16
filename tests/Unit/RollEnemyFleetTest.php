@@ -20,14 +20,19 @@ class RollEnemyFleetTest extends TestCase
         $battle = (new MissionCatalog)->find('squall-line-battle');
         $ships = new ShipCatalog;
         $sizes = [];
+        $rolled = [];
 
         for ($i = 0; $i < 200; $i++) {
-            $fleet = $action->execute($battle, ShipFaction::Pirate);
+            $fleet = $action->execute($battle, ShipFaction::CrimsonCorsairs);
             $sizes[count($fleet)] = true;
+
+            $factions = array_unique(array_map(fn (EnemyShip $enemy) => $ships->find($enemy->designId)->faction->value, $fleet));
+            $this->assertCount(1, $factions, 'A fleet sails under one faction.');
+            $rolled[$factions[0]] = true;
 
             foreach ($fleet as $enemy) {
                 $this->assertInstanceOf(EnemyShip::class, $enemy);
-                $this->assertSame(ShipFaction::Naval, $ships->find($enemy->designId)->faction);
+                $this->assertContains($ships->find($enemy->designId)->faction, [...ShipFaction::CrimsonCorsairs->rivals(), ShipFaction::Ghost]);
                 $this->assertGreaterThanOrEqual(31, $enemy->level);
                 $this->assertLessThanOrEqual(35, $enemy->level);
             }
@@ -35,6 +40,24 @@ class RollEnemyFleetTest extends TestCase
 
         ksort($sizes);
         $this->assertSame([1, 2, 3], array_keys($sizes));
+        unset($rolled[ShipFaction::Ghost->value]);
+        $this->assertCount(5, $rolled, 'Every rival faction is rolled.');
+    }
+
+    public function test_the_ghost_fleet_is_rare(): void
+    {
+        $action = new RollEnemyFleet(new Randomizer(new Mt19937(7)));
+        $battle = (new MissionCatalog)->find('squall-line-battle');
+        $ships = new ShipCatalog;
+        $ghosts = 0;
+
+        for ($i = 0; $i < 2000; $i++) {
+            $fleet = $action->execute($battle, ShipFaction::CrimsonCorsairs);
+            $ghosts += (int) ($ships->find($fleet[0]->designId)->faction === ShipFaction::Ghost);
+        }
+
+        $this->assertGreaterThan(0, $ghosts, 'The ghost fleet is rolled.');
+        $this->assertLessThan(60, $ghosts, 'The ghost fleet is rolled about 1% of the time.');
     }
 
     public function test_the_first_subarea_never_rolls_three_ships(): void
@@ -43,14 +66,14 @@ class RollEnemyFleetTest extends TestCase
         $battle = (new MissionCatalog)->find('beacon-roads-battle');
 
         for ($i = 0; $i < 300; $i++) {
-            $this->assertLessThanOrEqual(2, count($action->execute($battle, ShipFaction::Naval)));
+            $this->assertLessThanOrEqual(2, count($action->execute($battle, ShipFaction::RoyalLionArmada)));
         }
     }
 
     public function test_same_seed_rolls_the_same_fleet(): void
     {
         $battle = (new MissionCatalog)->find('the-uncharted-deep-battle');
-        $roll = fn () => (new RollEnemyFleet(new Randomizer(new Mt19937(42))))->execute($battle, ShipFaction::Naval);
+        $roll = fn () => (new RollEnemyFleet(new Randomizer(new Mt19937(42))))->execute($battle, ShipFaction::RoyalLionArmada);
 
         $this->assertEquals($roll(), $roll());
     }
@@ -58,6 +81,6 @@ class RollEnemyFleetTest extends TestCase
     public function test_boss_missions_have_no_random_fleet(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        (new RollEnemyFleet)->execute((new MissionCatalog)->bossFor('lantern-sea'), ShipFaction::Naval);
+        (new RollEnemyFleet)->execute((new MissionCatalog)->bossFor('lantern-sea'), ShipFaction::RoyalLionArmada);
     }
 }

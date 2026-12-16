@@ -57,6 +57,14 @@
     --color-rarity-epic: #a855f7;
     --color-rarity-legendary: #f59e0b;
 
+    /* Faction primary colors, used to accent faction cards (see shared/FactionBadge.tsx) */
+    --color-faction-crimson-corsairs: #8f2435;
+    --color-faction-blackwake-brotherhood: #25272c;
+    --color-faction-violet-covenant: #623b79;
+    --color-faction-sapphire-marauders: #284d91;
+    --color-faction-emerald-reavers: #286344;
+    --color-faction-royal-lion-armada: #234b9b;
+
     /* Damage numbers pop in, hold while readable, then fade out. */
     --animate-hit: hit 1.6s ease-out both;
     --animate-hit-fade: hit-fade 1.6s linear both;

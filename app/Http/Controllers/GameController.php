@@ -15,6 +15,7 @@ use App\Actions\SaveSkillLoadout;
 use App\Actions\StartSkillResearch;
 use App\Actions\UpgradeShipPart;
 use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\FactionCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
@@ -49,6 +50,7 @@ class GameController extends Controller
         private StartSkillResearch $startResearch,
         private PlayerProgressionCatalog $progression,
         private MissionCatalog $missions,
+        private FactionCatalog $factions,
     ) {}
 
     public function show(Request $request, CollectSalvage $collect): JsonResponse
@@ -225,7 +227,7 @@ class GameController extends Controller
         return [
             'player' => [
                 'name' => $player->name,
-                'faction' => $player->faction->value,
+                'faction' => $this->factions->find($player->faction),
                 'level' => $player->level,
                 'experience' => $player->experience,
                 'experienceToNextLevel' => $this->progression->xpToNextLevel($player->level),

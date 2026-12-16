@@ -23,3 +23,16 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# Browser caching for static files. Pages and API responses from index.php are left alone.
+<IfModule mod_headers.c>
+    # Vite build output: each file name carries a content hash, so a new build gets new names. Cache for a year.
+    <If "%{REQUEST_URI} =~ m#^/build/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+    # Game art and music keep the same file name when replaced, so cache for a week,
+    # after which the browser checks again and downloads only files that changed.
+    <ElseIf "%{REQUEST_URI} =~ m#^/(assets|brand|characters|frames|maps|music|skills|textures)/#">
+        Header set Cache-Control "public, max-age=604800"
+    </ElseIf>
+</IfModule>

@@ -48,7 +48,7 @@ class BossProgressionTest extends TestCase
             ->assertJsonPath('combatants.1.role', 'escort')
             ->assertJsonPath('combatants.1.level', 8)
             ->assertJsonPath('combatants.2.name', 'The Black Lantern')
-            ->assertJsonPath('combatants.2.designId', 'pirate-brig')
+            ->assertJsonPath('combatants.2.designId', 'blackwake-brotherhood-brig')
             ->assertJsonPath('combatants.2.role', 'flagship')
             ->assertJsonPath('combatants.2.weapon.designId', 'heavy-cannon')
             ->assertJsonPath('combatants.2.weapon.enhancement', 9)
@@ -70,18 +70,18 @@ class BossProgressionTest extends TestCase
         $response = $this->postJson("/api/battles/{$battle->id}/actions", $this->action($battle, ['e2'], 'win'))->assertOk()
             ->assertJsonPath('outcome', 'victory')
             ->assertJsonPath('rewards.xp', 2_000)
-            ->assertJsonPath('rewards.gold', 20_000)
+            ->assertJsonPath('rewards.gold', 30_000)
             ->assertJsonPath('boss.defeated', true)
             ->assertJsonPath('boss.unlockedSea', ['id' => 'trade-wind-sea', 'name' => 'The Trade Wind Sea'])
             ->assertJsonPath('boss.gameCompleted', false);
         $this->assertGreaterThan(0, $response->json('rewards.levelsGained'));
-        $this->assertSame($gold + 20_000, $player->refresh()->gold);
+        $this->assertSame($gold + 30_000, $player->refresh()->gold);
         $this->assertSame(1, BossVictory::query()->where('boss_id', 'black-lantern')->count());
 
         // A repeated submission returns the finished battle without paying again.
         $battle->refresh();
         $this->postJson("/api/battles/{$battle->id}/actions", [...$this->action($battle, ['e2'], 'win'), 'version' => $battle->version - 1])->assertOk();
-        $this->assertSame($gold + 20_000, $player->refresh()->gold);
+        $this->assertSame($gold + 30_000, $player->refresh()->gold);
 
         $this->getJson('/api/exploration')->assertOk()
             ->assertJsonPath('seas.0.boss.defeated', true)
@@ -97,8 +97,8 @@ class BossProgressionTest extends TestCase
         $battle = Battle::query()->findOrFail($this->startBoss($player, 'lantern-sea-boss')->json('id'));
         $this->leaveFlagshipAt($battle, 1);
 
-        $this->postJson("/api/battles/{$battle->id}/actions", [...$this->action($battle, [], 'give-up'), 'type' => 'surrender'])->assertOk()
-            ->assertJsonPath('outcome', 'surrendered')
+        $this->postJson("/api/battles/{$battle->id}/actions", [...$this->action($battle, [], 'give-up'), 'type' => 'escape'])->assertOk()
+            ->assertJsonPath('outcome', 'escaped')
             ->assertJsonPath('rewards.gold', 0)
             ->assertJsonPath('boss.defeated', false)
             ->assertJsonPath('boss.unlockedSea', null);
@@ -123,7 +123,7 @@ class BossProgressionTest extends TestCase
         $this->postJson("/api/battles/{$battle->id}/actions", $this->action($battle, ['e3'], 'win'))->assertOk()
             ->assertJsonPath('outcome', 'victory')
             ->assertJsonPath('rewards.xp', 0)
-            ->assertJsonPath('rewards.gold', 100_000)
+            ->assertJsonPath('rewards.gold', 150_000)
             ->assertJsonPath('boss.unlockedSea', null)
             ->assertJsonPath('boss.gameCompleted', true);
         $this->getJson('/api/exploration')->assertOk()->assertJsonPath('gameCompleted', true);
@@ -137,7 +137,7 @@ class BossProgressionTest extends TestCase
     private function onboardPlayer(int $level): Player
     {
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => 'Boss Hunter', 'faction' => 'naval', 'confirmed' => true])->assertSuccessful();
+        $this->postJson('/api/onboarding', ['name' => 'Boss Hunter', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertSuccessful();
         $player = Player::query()->where('name', 'Boss Hunter')->sole();
         $player->update(['level' => $level]);
 

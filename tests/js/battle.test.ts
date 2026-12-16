@@ -41,7 +41,7 @@ interface Options { side?: 'player' | 'enemy'; speed?: number; hp?: number; defe
 function ship(id: string, options: Options = {}): Unit {
     const [damagePercent, accuracy, targeting, count] = weapons[options.weapon ?? 'standard-cannon'];
     return {
-        id, side: options.side ?? (id.startsWith('p') ? 'player' : 'enemy'), name: id, sprite: 'naval-sloop', type: 'sloop', faction: 'naval', row: 0, column: 0,
+        id, side: options.side ?? (id.startsWith('p') ? 'player' : 'enemy'), name: id, sprite: 'royal-lion-armada-sloop', type: 'sloop', faction: 'royal-lion-armada', row: 0, column: 0,
         stats: {
             hullPoints: options.hp ?? 1000, attack: 20 * damagePercent / 100, defense: options.defense ?? 0, accuracy: options.accuracy ?? 100,
             evasion: options.evasion ?? 0, speed: options.speed ?? 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0,

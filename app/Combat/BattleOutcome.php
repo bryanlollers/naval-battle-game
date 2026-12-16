@@ -7,7 +7,7 @@ enum BattleOutcome: string
 {
     case Victory = 'victory';
     case Defeat = 'defeat';
-    case Surrendered = 'surrendered';
+    case Escaped = 'escaped';
     /** No victor at the end of the final round. */
     case RoundLimit = 'round-limit';
 

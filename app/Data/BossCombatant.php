@@ -7,7 +7,7 @@ use App\Enums\BossRole;
 use App\Enums\ShipType;
 use InvalidArgumentException;
 
-/** One fixed ship of a boss fleet. Its design is the player's opposing faction's ship of this type. */
+/** One fixed ship of a boss fleet. Its design is its boss's faction's ship of this type. */
 final readonly class BossCombatant
 {
     public function __construct(

@@ -14,7 +14,7 @@ class SkillResearchTest extends TestCase
     public function test_new_players_have_no_learned_skills_and_three_empty_loadouts(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => 'Fresh Captain', 'faction' => 'naval', 'confirmed' => true])->assertSuccessful();
+        $this->postJson('/api/onboarding', ['name' => 'Fresh Captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertSuccessful();
 
         $response = $this->getJson('/api/game')->assertOk()
             ->assertJsonPath('player.experience', 0)
@@ -115,7 +115,7 @@ class SkillResearchTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user);
         $player = $user->player()->create([
-            'name' => 'Skill Captain', 'name_key' => 'skill captain', 'faction' => 'naval', 'level' => $level, 'gold' => $gold,
+            'name' => 'Skill Captain', 'name_key' => 'skill captain', 'faction' => 'royal-lion-armada', 'level' => $level, 'gold' => $gold,
         ]);
         foreach ([1, 2, 3] as $position) {
             $player->skillLoadouts()->create(['position' => $position, 'name' => "Loadout {$position}", 'skill_ids' => []]);

@@ -1,9 +1,10 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { errorMessage, request } from '../../shared/request';
+import { showNotice } from '../../shared/notice';
 import { Volume2, VolumeX } from 'lucide-react';
 import { defaultVolumes, setChannelMuted, setMuted, setVolumes, useChannelMutes, useMuted, useVolumes } from '../../shared/sound';
 import type { Volumes } from '../../shared/sound';
-import { Button, ErrorText, Field, NoticeText, Panel, inputClass, rangeClass, rangeMutedClass } from '../../shared/ui';
+import { Button, ErrorText, Field, Panel, inputClass, rangeClass, rangeMutedClass } from '../../shared/ui';
 
 interface SettingsPageProps {
     playerName: string;
@@ -28,7 +29,6 @@ export function SettingsPage({ playerName, onRename }: SettingsPageProps) {
     const [volumes, setDraftVolumes] = useState(savedVolumes);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
 
     useEffect(() => {
         const controller = new AbortController();
@@ -46,7 +46,6 @@ export function SettingsPage({ playerName, onRename }: SettingsPageProps) {
         event.preventDefault();
         setPending(true);
         setError('');
-        setNotice('');
         try {
             if (name.trim() !== playerName) {
                 const result = await request<{ name: string }>('/api/player', { method: 'PATCH', data: { name } });
@@ -54,7 +53,7 @@ export function SettingsPage({ playerName, onRename }: SettingsPageProps) {
                 onRename(result.name);
             }
             setVolumes(volumes);
-            setNotice('Settings saved.');
+            showNotice('Settings saved.');
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -98,7 +97,6 @@ export function SettingsPage({ playerName, onRename }: SettingsPageProps) {
                     <Button type="submit" variant="primary" disabled={pending}>{pending ? 'Saving…' : 'Save'}</Button>
                 </div>
                 {error && <ErrorText>{error}</ErrorText>}
-                {notice && <NoticeText>{notice}</NoticeText>}
             </div>
         </form>
     </Panel>;

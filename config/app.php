@@ -16,6 +16,13 @@ return [
     'name' => env('APP_NAME', 'Laravel'),
 
     /*
+    | The standalone combat simulator at /combat, a development tool for trying fleets and skills. Off unless
+    | COMBAT_SIMULATOR=true; while off, the page is not found.
+    */
+
+    'combat_simulator' => (bool) env('COMBAT_SIMULATOR', false),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { Anchor, Hourglass, LocateFixed, Shield, BookOpen, Swords } from 'lucide-react';
+import { mountApp } from '../../shared/mountApp';
 import { useMusic } from '../../shared/music';
 import { errorMessage } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
@@ -245,7 +245,7 @@ function Encounter({ catalog }: { catalog: Catalog }) {
                             onClick={toggleSkills}><BookOpen className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Skill</Button>
                         <Button className={actionButton} disabled={!playerTurn} onClick={() => finish(guard(battle))}><Shield className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Guard</Button>
                         <Button className={actionButton} disabled={!playerTurn || !canWait(battle)} onClick={() => finish(wait(battle))}><Hourglass className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Wait</Button>
-                        <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} aria-hidden={!selecting} onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
+                        <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} inert={!selecting} onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
                     </div>
                 </section>
                 {active && <section className="pointer-events-auto flex w-[22rem] items-center rounded border border-brass bg-deep/95 px-4 py-3 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-2"
@@ -290,4 +290,4 @@ function Encounter({ catalog }: { catalog: Catalog }) {
     </>;
 }
 
-createRoot(document.getElementById('app')!).render(<CombatPage />);
+mountApp('app', <CombatPage />);

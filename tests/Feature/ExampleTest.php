@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    public function test_known_spa_urls_share_the_shell_and_combat_stays_public(): void
+    public function test_known_spa_urls_share_the_shell_and_the_combat_catalog_stays_public(): void
     {
         $this->withoutVite();
 
@@ -15,9 +15,11 @@ class ExampleTest extends TestCase
             $this->get($path)->assertOk()->assertViewIs('spa');
         }
 
+        $this->get('/combat')->assertNotFound();
+        config(['app.combat_simulator' => true]);
         $this->get('/combat')->assertOk()->assertViewIs('combat');
         $this->getJson('/combat/catalog')->assertOk()
-            ->assertJsonCount(12, 'ships')
+            ->assertJsonCount(28, 'ships')
             ->assertJsonCount(50, 'weapons')
             ->assertJsonPath('weapons.2.id', 'ironfang')
             ->assertJsonPath('weapons.2.typeId', 'standard-cannon')

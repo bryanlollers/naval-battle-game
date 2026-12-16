@@ -60,12 +60,12 @@ const noUpgrades = { hull: 0, 'armor-plating': 0, rudder: 0, sails: 0, bulkheads
 export const defaultConfig: BattleConfig = {
     background: 'day',
     player: [
-        { key: 'p1', name: 'Sea Wren', designId: 'naval-sloop', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
-        { key: 'p2', name: 'Blue Heron', designId: 'naval-brig', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
-        { key: 'p3', name: 'Ironhawk', designId: 'naval-frigate', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p1', name: 'Sea Wren', designId: 'royal-lion-armada-sloop', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p2', name: 'Blue Heron', designId: 'royal-lion-armada-brig', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p3', name: 'Ironhawk', designId: 'royal-lion-armada-frigate', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
     ],
     enemy: [
-        { key: 'e1', name: 'The Red Sovereign', designId: 'pirate-galleon', weaponId: 'ironfang', enhancement: 5, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
+        { key: 'e1', name: 'The Red Sovereign', designId: 'crimson-corsairs-galleon', weaponId: 'ironfang', enhancement: 5, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
     ],
     skills: { player: ['full-broadside', 'rapid-reload', 'defensive-formation'], enemy: [] },
 };

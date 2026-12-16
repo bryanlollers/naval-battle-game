@@ -99,6 +99,8 @@ class ExplorationController extends Controller
                         'description' => $boss->description,
                         'level' => $boss->flagship()->level,
                         'shipCount' => count($boss->combatants),
+                        // The flagship's sprite: the boss's own sheet (boss-<id>-<type>).
+                        'sprite' => ['faction' => "boss-{$boss->id}", 'type' => $boss->flagship()->shipType->value],
                         'minLevel' => $boss->requiredLevel,
                         'levelReached' => $player->level >= $boss->requiredLevel,
                         'xp' => $boss->xp,
