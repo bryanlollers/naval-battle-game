@@ -143,7 +143,6 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
         log,
         hits: [],
         outcome: server.outcome === null ? null : server.outcome === 'victory' ? 'Victory' : 'Defeat',
-        seed: 0,
     };
 }
 

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\CombatCatalogController;
+use App\Http\Controllers\CombatSimulatorController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'spa')->name('home');
@@ -31,3 +32,7 @@ Route::get('/combat', function () {
     return view('combat');
 });
 Route::get('/combat/catalog', CombatCatalogController::class);
+Route::post('/combat/preview', [CombatSimulatorController::class, 'preview']);
+Route::post('/combat/battle', [CombatSimulatorController::class, 'store']);
+Route::get('/combat/battle', [CombatSimulatorController::class, 'show']);
+Route::post('/combat/battle/actions', [CombatSimulatorController::class, 'act']);

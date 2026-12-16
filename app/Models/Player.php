@@ -69,8 +69,13 @@ class Player extends Model
         return $this->hasMany(BossVictory::class);
     }
 
+    /** Uses the loaded bossVictories relation when present, so a response that checks many gates queries once. */
     public function hasDefeatedBoss(BossDefinition $boss): bool
     {
+        if ($this->relationLoaded('bossVictories')) {
+            return $this->bossVictories->contains('boss_id', $boss->id);
+        }
+
         return $this->bossVictories()->where('boss_id', $boss->id)->exists();
     }
 

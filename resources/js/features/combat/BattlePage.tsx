@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { BookOpen, Hourglass, LocateFixed, Shield, Swords } from 'lucide-react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { errorMessage, request } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { WeaponIcon } from '../../shared/WeaponIcon';
 import { WeaponName } from '../../shared/WeaponName';
 import { targetingLabel } from '../../shared/weaponData';
 import { Button, ErrorText, FrameLayers, Panel, framedBox, woodTexture } from '../../shared/ui';
 import type { Battle } from './battle';
 import { activeUnit, unitById } from './battle';
 import { battleBackground, chooseBackground } from './backgrounds';
+import type { BackgroundId } from './backgrounds';
 import { BattleScene } from './BattleScene';
 import { loadCatalog } from './catalog';
 import type { CaptainSkill, Catalog } from './catalog';
@@ -76,10 +77,26 @@ export function BattlePage({ onExit }: { onExit: (exit: BattleExit) => void }) {
         </Panel>;
     }
 
-    return <Encounter catalog={loaded.catalog} initial={loaded.battle} onExit={onExit} />;
+    return <Encounter catalog={loaded.catalog} initial={loaded.battle} url={`/api/battles/${loaded.battle.id}`}
+        onExit={(battle) => onExit({ victory: battle.outcome === 'victory', seaId: battle.seaId })} />;
 }
 
-function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: ServerBattle; onExit: (exit: BattleExit) => void }) {
+interface EncounterProps {
+    catalog: Catalog;
+    initial: ServerBattle;
+    /** The battle's endpoint: GET it to resync, POST to `<url>/actions` to act. */
+    url: string;
+    /** A combat simulator battle: no rewards or repairs, and the exit button plays again. */
+    practice?: boolean;
+    /** Overrides the battle's own background. */
+    background?: BackgroundId;
+    onExit: (battle: ServerBattle) => void;
+    /** Extra controls beside Escape Battle. */
+    children?: ReactNode;
+}
+
+/** A server-resolved battle on screen: plays back each response's events, and sends the player's orders. */
+export function Encounter({ catalog, initial, url, practice = false, background, onExit, children }: EncounterProps) {
     // Enemies that moved before the player's first turn are played back once the battlefield is on screen.
     const [opening] = useState(() => openingBattle(initial, catalog));
     const openingPlayed = useRef(false);
@@ -109,6 +126,10 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
     }, []);
 
     const active = activeUnit(display);
+    // The queue can be empty between beats of playback (a round turning over); keep the last turn's name until the battle has ended.
+    const lastActive = useRef(active);
+    if (active) lastActive.current = active;
+    const turnOf = active ?? (display.outcome || (!animating && server.outcome) ? null : lastActive.current);
     const controls = animating || pending ? null : server.controls;
     const playerTurn = controls !== null && active?.side === 'player';
     const needed = !targeting ? 0 : targeting.kind === 'skill' ? (targeting.skill.target === 'enemy' ? 1 : 0) : controls?.attackTargets ?? 0;
@@ -147,7 +168,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
         setPending(true);
         setError('');
         try {
-            const next = await request<ServerBattle>(`/api/battles/${before.id}/actions`, {
+            const next = await request<ServerBattle>(`${url}/actions`, {
                 method: 'POST',
                 data: { ...submission, version: before.version, afterSequence: before.lastSequence },
             });
@@ -165,7 +186,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
     /** After a failure, catch up with anything the server did accept (a lost response, another tab). */
     async function resync(before: ServerBattle) {
         try {
-            const latest = await request<ServerBattle>(`/api/battles/${before.id}?afterSequence=${before.lastSequence}`);
+            const latest = await request<ServerBattle>(`${url}?afterSequence=${before.lastSequence}`);
             if (latest.lastSequence === before.lastSequence) {
                 setServer(latest);
                 return;
@@ -230,9 +251,12 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                 <p className={`${label} mb-1 text-gold`}>{enemies.length === 1 ? 'Single enemy' : 'Fleet encounter'}</p>
                 <h1 className="text-3xl font-bold">{enemies.length === 1 ? enemies[0].name : `${enemies.length} Enemy Ships`}</h1>
             </div>
-            {!server.outcome && <Button className="whitespace-nowrap text-[.82rem]" disabled={pending || animating} onClick={() => setEscaping(true)}>
-                Escape Battle
-            </Button>}
+            <div className="flex flex-wrap gap-2">
+                {children}
+                {!server.outcome && <Button className="whitespace-nowrap text-[.82rem]" disabled={pending || animating} onClick={() => setEscaping(true)}>
+                    Escape Battle
+                </Button>}
+            </div>
         </div>
 
         {error && <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
@@ -248,7 +272,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                 attackButton.current?.focus();
             }}>
                 <div className="relative">
-                    <BattleScene battle={display} background={server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-')))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
+                    <BattleScene battle={display} background={background ?? (server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-'))))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
                     <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
                         max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
                         <span className={`${label} whitespace-nowrap text-gold max-[510px]:text-[.62rem]`}>Round {display.round} / {server.maxRounds}</span>
@@ -264,14 +288,15 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                             })}
                         </ol>}
                     </div>
-                    <div className="pointer-events-none absolute inset-x-[15px] bottom-[15px] flex items-stretch justify-between gap-3
-                        max-[760px]:pointer-events-auto max-[760px]:static max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-2 max-[760px]:border-t max-[760px]:border-brass max-[760px]:p-2">
+                    <div className="pointer-events-none absolute inset-x-[15px] top-[12%] grid justify-items-center gap-0.5 text-center max-[510px]:top-[48px]">
+                        <h2 className="text-xl font-bold text-gold [text-shadow:0_2px_4px_rgb(0_0_0),0_0_12px_rgb(0_0_0/.9)] max-[510px]:text-lg" aria-live="polite">{turnOf ? `${turnOf.name}’s Turn` : 'Battle Over'}</h2>
+                        <p className="text-sm font-bold [text-shadow:0_1px_3px_rgb(0_0_0),0_0_10px_rgb(0_0_0/.9)] max-[510px]:text-xs" aria-live="polite">{status}</p>
+                    </div>
+                    <div className="pointer-events-none absolute inset-x-[15px] bottom-[15px] flex flex-col gap-2
+                        max-[760px]:pointer-events-auto max-[760px]:static max-[760px]:border-t max-[760px]:border-brass max-[760px]:p-2">
+                    <div className="flex items-stretch justify-between gap-3 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-2">
                         <section className="pointer-events-auto w-min rounded border border-brass bg-deep/95 px-4 py-3 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-2" aria-label="Actions">
-                            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                                <h2 className="text-lg font-bold" aria-live="polite">{active ? `${active.name}’s Turn` : 'Battle Over'}</h2>
-                                <span className="text-xs text-muted" aria-live="polite">{status}</span>
-                            </div>
-                            <div className="mt-1.5 flex gap-1.5">
+                            <div className="flex gap-1.5">
                                 <Button ref={attackButton} variant="primary" className={actionButton} disabled={!playerTurn}
                                     aria-pressed={playerTurn && controls.attackTargets > 0 ? targeting?.kind === 'attack' : undefined}
                                     onClick={startAttack}><Swords className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Attack</Button>
@@ -288,27 +313,25 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                                     onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
                             </div>
                         </section>
-                        {active && <section className="pointer-events-auto flex w-[22rem] items-center rounded border border-brass bg-deep/95 px-4 py-3 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-2"
+                        {active && <section className="pointer-events-auto flex w-[22rem] items-center rounded border border-brass bg-deep/95 px-3 py-2 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-1.5"
                             aria-labelledby="battle-weapon-heading">
-                            <div className="flex w-full items-center gap-3">
-                                <WeaponIcon icon={active.weapon.icon} className="h-24 w-28 shrink-0 max-[510px]:h-16 max-[510px]:w-20" />
-                                <div className="min-w-0 flex-1">
-                                    <h2 id="battle-weapon-heading" className="font-bold"><WeaponName name={active.weapon.name} rarity={active.weapon.rarity} enhancement={active.weapon.enhancement} /></h2>
-                                    <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                                        <dt className="text-muted">Damage</dt><dd className="text-right font-semibold">{Math.round(active.weapon.damage * 10) / 10}</dd>
+                            <div className="grid w-full gap-1">
+                                <h2 id="battle-weapon-heading" className="text-sm font-bold leading-tight"><WeaponName name={active.weapon.name} rarity={active.weapon.rarity} enhancement={active.weapon.enhancement} /></h2>
+                                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-xs leading-snug">
+                                        <dt className="text-muted">Damage</dt><dd className="text-right font-semibold">{Math.round((active.stats.attack + active.weapon.damage) * 10) / 10}</dd>
                                         <dt className="text-muted">Accuracy</dt><dd className="text-right font-semibold">{active.weapon.accuracy}%</dd>
                                         <dt className="text-muted">Targeting</dt><dd className="text-right font-semibold">{targetingLabel(active.weapon)}</dd>
                                     </dl>
-                                </div>
                             </div>
                         </section>}
+                    </div>
                     </div>
                     {skillsOpen && playerTurn && <SkillPopup skills={skillOptions} onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
                     {outcome && <div className="absolute inset-0 grid content-center justify-items-center gap-2.5 bg-ink/80 p-4 text-center">
                         <p>{server.boss?.defeated ? `${server.boss.name} has fallen` : outcome === 'victory' ? 'Passage secured'
                             : outcome === 'escaped' ? 'Your fleet escaped' : 'Your fleet has fallen back'}</p>
                         <h2 className="text-[clamp(1.8rem,5vw,3.6rem)] font-bold text-gold">{server.boss?.defeated ? 'Boss Defeated' : outcomeLabels[outcome]}</h2>
-                        {outcome === 'victory' && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
+                        {outcome === 'victory' && !practice && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
                             <li>+{server.rewards.xp.toLocaleString()} XP</li>
                             <li>+{server.rewards.gold.toLocaleString()} gold</li>
                             {server.rewards.levelsGained > 0 && <li className="text-gold">
@@ -317,10 +340,10 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                         </ul>}
                         {server.boss?.unlockedSea && <p className="font-semibold text-gold">{server.boss.unlockedSea.name} is now open.</p>}
                         {server.boss?.gameCompleted && <p className="font-semibold text-gold">Every sea boss has fallen. You have conquered the known world.</p>}
-                        {outcome !== 'victory' && <p className="text-sm text-muted">No experience or gold is earned.</p>}
+                        {outcome !== 'victory' && !practice && <p className="text-sm text-muted">No experience or gold is earned.</p>}
                         {destroyed > 0 && <p className="text-sm text-muted">{destroyed === 1 ? 'One ship was' : `${destroyed} ships were`} sent for repairs.</p>}
-                        <Button variant="primary" onClick={() => onExit({ victory: outcome === 'victory', seaId: server.seaId })}>
-                            {outcome === 'victory' ? 'Return to Exploration' : 'Return to Docks'}
+                        <Button variant="primary" onClick={() => onExit(server)}>
+                            {practice ? 'Play Again' : outcome === 'victory' ? 'Return to Exploration' : 'Return to Docks'}
                         </Button>
                     </div>}
                 </div>

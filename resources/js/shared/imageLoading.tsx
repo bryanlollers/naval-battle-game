@@ -14,19 +14,6 @@ function isImageReady(url: string) {
     return false;
 }
 
-/**
- * Downloads images in the background so pages can show them at once. No cleanup: a download left to finish only fills
- * the cache, while clearing `src` would log a load error.
- */
-export function preloadImages(urls: Iterable<string>) {
-    for (const url of urls) {
-        if (loadedUrls.has(url)) continue;
-        const image = new Image();
-        image.onload = () => loadedUrls.add(url);
-        image.src = url;
-    }
-}
-
 /** Whether the image at `url` has finished loading (or failed), so a spinner can stand in until then. */
 export function useImageLoaded(url: string) {
     const [loaded, setLoaded] = useState(() => isImageReady(url));

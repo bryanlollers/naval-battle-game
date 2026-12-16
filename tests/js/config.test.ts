@@ -1,56 +1,39 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
-import type { Catalog, WeaponDesign } from '../../resources/js/features/combat/catalog.ts';
-import { defaultConfig, isValid, placement, upgradeLegacyWeapons, weaponDamage } from '../../resources/js/features/combat/config.ts';
-import type { BattleConfig } from '../../resources/js/features/combat/config.ts';
+import type { Catalog } from '../../resources/js/features/combat/catalog.ts';
+import { battleRequest, defaultConfig, isValid, placement } from '../../resources/js/features/combat/config.ts';
 
-// A slice of the backend catalog (WeaponCatalog): the standard cannon family.
-const rarities = [['common', 1], ['uncommon', 1.15], ['rare', 1.3], ['epic', 1.5], ['legendary', 1.75]] as const;
-const names = ['standard-cannon', 'reinforced-cannon', 'ironfang', 'dreadfire', 'sovereigns-wrath'];
-const weapons: WeaponDesign[] = names.map((id, index) => ({
-    id, name: id, typeId: 'standard-cannon', rarity: rarities[index][0], icon: 'standard-cannon',
-    damagePercent: 100, accuracy: 90, targeting: 'single-target', count: 1,
-}));
 const stats = { hullPoints: 100, attack: 10, defense: 0, accuracy: 90, evasion: 0, speed: 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0 };
 const catalog: Catalog = {
     ships: ['royal-lion-armada-sloop', 'royal-lion-armada-brig', 'royal-lion-armada-frigate', 'crimson-corsairs-galleon'].map((id) => ({ id, name: id, type: 'sloop', faction: 'royal-lion-armada', baseStats: stats })) as Catalog['ships'],
-    weapons,
-    rarities: rarities.map(([id, damageMultiplier]) => ({ id, damageMultiplier })),
+    weapons: ['standard-cannon', 'ironfang'].map((id) => ({ id, name: id, typeId: 'standard-cannon', rarity: 'common', icon: id, accuracy: 90, targeting: 'single-target', count: 1 })),
     parts: [],
     skills: ['full-broadside', 'rapid-reload', 'defensive-formation'].map((id) => ({ id })) as Catalog['skills'],
-    referenceDamage: 20,
+    bosses: [{ id: 'black-lantern', name: 'The Black Lantern', background: 'moonlit' }],
+    maxLevel: 50,
     maxPartLevel: 10,
     maxEnhancement: 10,
-    enhancementDamagePercentPerLevel: 5,
 };
 
-describe('combat configuration weapons', () => {
-    test('the design rarity scales damage exactly once', () => {
-        const ship = (weaponId: string, enhancement: number) => ({ ...defaultConfig.player[0], weaponId, enhancement });
-        assert.equal(weaponDamage(catalog, ship('standard-cannon', 0)), 20);
-        assert.ok(Math.abs(weaponDamage(catalog, ship('ironfang', 0)) - 26) < 1e-9);
-        assert.ok(Math.abs(weaponDamage(catalog, ship('sovereigns-wrath', 10)) - 52.5) < 1e-9);
-    });
-
-    test('legacy saved configurations map a type and rarity to its design', () => {
-        const legacy = {
-            ...defaultConfig,
-            player: [{ ...defaultConfig.player[0], weaponId: 'standard-cannon', rarity: 'epic' }],
-            enemy: [{ ...defaultConfig.enemy[0], weaponId: 'standard-cannon', rarity: 'rare', enhancement: 5 }],
-        } as unknown as BattleConfig;
-
-        const upgraded = upgradeLegacyWeapons(legacy, catalog);
-
-        assert.equal(upgraded.player[0].weaponId, 'dreadfire');
-        assert.equal(upgraded.enemy[0].weaponId, 'ironfang');
-        assert.equal(upgraded.enemy[0].enhancement, 5);
-        assert.ok(!('rarity' in upgraded.player[0]));
-        assert.ok(isValid(upgraded, catalog));
-    });
-
-    test('current configurations pass through unchanged', () => {
-        assert.deepEqual(upgradeLegacyWeapons(defaultConfig, catalog), defaultConfig);
+describe('simulator configuration', () => {
+    test('the default configuration is valid', () => {
         assert.ok(isValid(defaultConfig, catalog));
+    });
+
+    test('levels stay within the captain levels', () => {
+        const at = (level: number) => ({ ...defaultConfig, player: [{ ...defaultConfig.player[0], level }] });
+        assert.ok(isValid(at(50), catalog));
+        assert.ok(!isValid(at(0), catalog));
+        assert.ok(!isValid(at(51), catalog));
+    });
+
+    test('a boss must be in the catalog, and replaces the enemy fleet in the request', () => {
+        assert.ok(!isValid({ ...defaultConfig, bossId: 'nobody' }, catalog));
+        const boss = { ...defaultConfig, bossId: 'black-lantern' };
+        assert.ok(isValid(boss, catalog));
+        assert.equal(battleRequest(boss).enemy, null);
+        assert.equal(battleRequest(defaultConfig).enemy?.length, defaultConfig.enemy.length);
+        assert.ok(!('key' in battleRequest(defaultConfig).player[0]));
     });
 });
 

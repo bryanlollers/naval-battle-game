@@ -66,7 +66,7 @@ class MissionCatalogTest extends TestCase
         $catalog = new MissionCatalog;
 
         $this->assertSame([100, 500], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
-        $this->assertSame([700, 3_500],[$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
+        $this->assertSame([700, 3_500], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
 
         $this->expectException(InvalidArgumentException::class);
         $catalog->find('beacon-roads-battle')->salvageGold(1);

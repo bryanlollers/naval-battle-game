@@ -10,7 +10,11 @@ interface Frame {
     /** The frame height that is drawn at the ship type's sprite height; defaults to height. */
     scaleHeight?: number;
 }
-interface ShipSheet { url: string; width: number; height: number; se: Frame }
+interface ShipSheet {
+    url: string; width: number; height: number; se: Frame;
+    /** This ship's frame alone, scaled down for menus (public/assets/portraits, cropped from the sheet). */
+    portrait: string;
+}
 
 const factionFrames: Record<string, Frame> = {
     sloop: { x: 217, y: 167, width: 638, height: 738, anchor: { x: 0.47, y: 0.74 } },
@@ -42,9 +46,9 @@ const factionSheets: Record<string, string> = {
 
 export const shipSprites: Record<string, ShipSheet> = {
     ...Object.fromEntries(Object.entries(factionSheets).flatMap(([faction, sheet]) => Object.entries(factionFrames).map(([type, se]) =>
-        [`${faction}-${type}`, { url: `/assets/battle/${sheet}-se.webp`, width: 4096, height: 1024, se }]))),
+        [`${faction}-${type}`, { url: `/assets/battle/${sheet}-se.webp`, width: 4096, height: 1024, se, portrait: `/assets/portraits/${sheet}-${type}.webp` }]))),
     ...Object.fromEntries(bossSheets.flatMap((boss) => Object.entries(bossFrames).map(([type, se]) =>
-        [`boss-${boss}-${type}`, { url: `/assets/battle/boss-${boss}-se.webp`, width: 4096, height: 1024, se }]))),
+        [`boss-${boss}-${type}`, { url: `/assets/battle/boss-${boss}-se.webp`, width: 4096, height: 1024, se, portrait: `/assets/portraits/boss-${boss}-${type}.webp` }]))),
 };
 
 /** A ship sprite id: `<faction>-<type>`, or `boss-<boss id>-<type>`. */

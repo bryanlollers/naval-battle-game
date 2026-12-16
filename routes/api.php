@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/onboarding/factions', [OnboardingController::class, 'factions']);
-    Route::post('/onboarding',[OnboardingController::class, 'store']);
+    Route::post('/onboarding', [OnboardingController::class, 'store']);
 
     Route::middleware(RequirePlayer::class)->group(function () {
         Route::get('/game', [GameController::class, 'show']);

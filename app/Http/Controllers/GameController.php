@@ -34,6 +34,7 @@ use App\Models\OwnedWeapon;
 use App\Models\Player;
 use App\Models\SkillLoadout;
 use App\Models\SkillResearch;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -75,7 +76,7 @@ class GameController extends Controller
         $player = $request->user()->player;
         $create->execute($player);
 
-        return response()->json($this->game($player), 201);
+        return response()->json(['fleets' => $this->fleets($player)], 201);
     }
 
     public function saveFleet(Request $request, int $fleet, SaveFleet $save): JsonResponse
@@ -88,7 +89,7 @@ class GameController extends Controller
         $player = $request->user()->player;
         $save->execute($player, $fleet, $data['name'], array_map(intval(...), $data['shipIds']));
 
-        return response()->json($this->game($player));
+        return response()->json(['fleets' => $this->fleets($player)]);
     }
 
     public function deleteFleet(Request $request, int $fleet, DeleteFleet $delete): JsonResponse
@@ -96,25 +97,27 @@ class GameController extends Controller
         $player = $request->user()->player;
         $delete->execute($player, $fleet);
 
-        return response()->json($this->game($player));
+        return response()->json(['fleets' => $this->fleets($player)]);
     }
 
     public function equipWeapon(Request $request, int $ship, EquipWeapon $equip): JsonResponse
     {
         $data = $request->validate(['weaponId' => ['required', 'integer', 'min:1']]);
         $player = $request->user()->player;
+        // The ship's current weapon goes to the weapon's holder, if any: both weapons and both ships change.
+        $replaced = $player->ships()->whereKey($ship)->value('owned_weapon_id');
         $equip->execute($player, $ship, (int) $data['weaponId']);
 
-        return response()->json($this->game($player));
+        return response()->json($this->inventory($player, [(int) $data['weaponId'], $replaced]));
     }
 
     public function buildShip(Request $request, BuildShip $build): JsonResponse
     {
         $data = $request->validate(['type' => ['required', 'string', Rule::enum(ShipType::class)]]);
         $player = $request->user()->player;
-        $build->execute($player, ShipType::from($data['type']));
+        $built = $build->execute($player, ShipType::from($data['type']));
 
-        return response()->json($this->game($player->refresh()), 201);
+        return response()->json($this->inventory($player->refresh(), [$built->owned_weapon_id]), 201);
     }
 
     public function upgradeShip(Request $request, int $ship, UpgradeShipPart $upgrade): JsonResponse
@@ -123,16 +126,16 @@ class GameController extends Controller
         $player = $request->user()->player;
         $upgrade->execute($player, $ship, ShipPart::from($data['part']));
 
-        return response()->json($this->game($player->refresh()));
+        return response()->json($this->inventory($player->refresh(), [$player->ships()->whereKey($ship)->value('owned_weapon_id')]));
     }
 
     public function buyWeapon(Request $request): JsonResponse
     {
         $data = $request->validate(['designId' => ['required', 'string', 'max:40']]);
         $player = $request->user()->player;
-        $this->buyWeapon->execute($player, $data['designId']);
+        $bought = $this->buyWeapon->execute($player, $data['designId']);
 
-        return response()->json($this->game($player->refresh()), 201);
+        return response()->json($this->inventory($player->refresh(), [$bought->id]), 201);
     }
 
     public function enhanceWeapon(Request $request, int $weapon, EnhanceWeapon $enhance): JsonResponse
@@ -140,7 +143,7 @@ class GameController extends Controller
         $player = $request->user()->player;
         $enhance->execute($player, $weapon);
 
-        return response()->json($this->game($player->refresh()));
+        return response()->json($this->inventory($player->refresh(), [$weapon]));
     }
 
     public function researchSkill(Request $request): JsonResponse
@@ -148,8 +151,9 @@ class GameController extends Controller
         $data = $request->validate(['skillId' => ['required', 'string', 'max:40']]);
         $player = $request->user()->player;
         $this->startResearch->execute($player, $data['skillId']);
+        $player->refresh();
 
-        return response()->json($this->game($player->refresh()));
+        return response()->json(['player' => $this->player($player), 'skills' => $this->skills($player)]);
     }
 
     public function saveLoadout(Request $request, int $position, SaveSkillLoadout $save): JsonResponse
@@ -162,7 +166,7 @@ class GameController extends Controller
         $player = $request->user()->player;
         $save->execute($player, $position, $data['name'], $data['skillIds']);
 
-        return response()->json($this->game($player->refresh()));
+        return response()->json(['skills' => $this->skills($player->refresh())]);
     }
 
     public function activateLoadout(Request $request, ActivateSkillLoadout $activate): JsonResponse
@@ -171,7 +175,7 @@ class GameController extends Controller
         $player = $request->user()->player;
         $activate->execute($player, (int) $data['position']);
 
-        return response()->json($this->game($player->refresh()));
+        return response()->json(['skills' => $this->skills($player->refresh())]);
     }
 
     /** @return array<string, mixed> */
@@ -221,54 +225,13 @@ class GameController extends Controller
     /** @return array<string, mixed> */
     private function game(Player $player): array
     {
-        $weapons = $player->weapons()->with('ship')->orderBy('id')->get();
-        $summaries = $weapons->mapWithKeys(fn (OwnedWeapon $weapon) => [$weapon->id => $this->weapon($weapon)]);
+        // Skill and weapon availability both check boss gates: load the victories once for the whole response.
+        $player->loadMissing('bossVictories');
 
         return [
-            'player' => [
-                'name' => $player->name,
-                'faction' => $this->factions->find($player->faction),
-                'level' => $player->level,
-                'experience' => $player->experience,
-                'experienceToNextLevel' => $this->progression->xpToNextLevel($player->level),
-                'gold' => $player->gold,
-            ],
-            'ships' => $player->ships()->orderBy('id')->get()->map(function (OwnedShip $ship) use ($summaries): array {
-                $design = $this->shipCatalog->find($ship->design_id)
-                    ?? throw new LogicException('Unknown owned ship design.');
-                $upgrades = $ship->upgrades();
-
-                return [
-                    'id' => $ship->id,
-                    'name' => $ship->name,
-                    'type' => $design->type->value,
-                    'faction' => $design->faction->value,
-                    'stats' => $upgrades->applyTo($design->baseStats),
-                    'upgrades' => $upgrades,
-                    'upgradeCosts' => array_combine(
-                        array_map(fn (ShipPart $part) => $part->value, ShipPart::cases()),
-                        array_map(fn (ShipPart $part) => ShipUpgrades::cost($design->type, $upgrades->level($part)), ShipPart::cases()),
-                    ),
-                    'weapon' => $summaries[$ship->owned_weapon_id] ?? throw new LogicException('Ship has no weapon.'),
-                    'completesAt' => $ship->completes_at->toIso8601String(),
-                    // Destroyed in battle: under repair until completesAt, and cannot sail until then.
-                    'repair' => $ship->isUnderRepair() ? [
-                        'startedAt' => $ship->repair_started_at->toIso8601String(),
-                        'completesAt' => $ship->repair_completes_at->toIso8601String(),
-                    ] : null,
-                ];
-            }),
-            'weapons' => $weapons->map(fn (OwnedWeapon $weapon): array => [
-                ...$summaries[$weapon->id],
-                'shipId' => $weapon->ship?->id,
-            ])->values(),
-            'fleets' => $player->fleets()->with(['slots', 'salvageDispatch'])->get()->map(fn (Fleet $fleet): array => [
-                'id' => $fleet->id,
-                'name' => $fleet->name,
-                'shipIds' => $fleet->slots->pluck('owned_ship_id'),
-                // The salvage the fleet is away on; null while it is in port.
-                'salvage' => $fleet->salvageDispatch?->summary($this->missions, $this->worldCatalog),
-            ]),
+            'player' => $this->player($player),
+            ...$this->ships($player->ships()->orderBy('id')->get(), $player->weapons()->with('ship')->orderBy('id')->get()),
+            'fleets' => $this->fleets($player),
             'maxFleets' => Fleet::MAX_PER_PLAYER,
             'skills' => $this->skills($player),
             'shipyard' => [
@@ -302,6 +265,91 @@ class GameController extends Controller
                 'maxEnhancement' => WeaponDesign::MAX_ENHANCEMENT,
             ],
         ];
+    }
+
+    /**
+     * The inventory a change touched: the given weapons and the ships that hold them, with the player for their gold.
+     * The client merges these into its lists by id.
+     *
+     * @param  list<int|null>  $weaponIds
+     * @return array<string, mixed>
+     */
+    private function inventory(Player $player, array $weaponIds): array
+    {
+        $weaponIds = array_values(array_filter($weaponIds));
+        $ships = $player->ships()->whereIn('owned_weapon_id', $weaponIds)->orderBy('id')->get();
+        $weapons = $player->weapons()->with('ship')->whereIn('id', [...$weaponIds, ...$ships->pluck('owned_weapon_id')])->orderBy('id')->get();
+
+        return ['player' => $this->player($player), ...$this->ships($ships, $weapons)];
+    }
+
+    /** @return array<string, mixed> */
+    private function player(Player $player): array
+    {
+        return [
+            'name' => $player->name,
+            'faction' => $this->factions->find($player->faction),
+            'level' => $player->level,
+            'experience' => $player->experience,
+            'experienceToNextLevel' => $this->progression->xpToNextLevel($player->level),
+            'gold' => $player->gold,
+        ];
+    }
+
+    /**
+     * Ship and weapon entries. Every ship's weapon must be among the weapons.
+     *
+     * @param  Collection<int, OwnedShip>  $ships
+     * @param  Collection<int, OwnedWeapon>  $weapons
+     * @return array{ships: list<array<string, mixed>>, weapons: list<array<string, mixed>>}
+     */
+    private function ships(Collection $ships, Collection $weapons): array
+    {
+        $summaries = $weapons->mapWithKeys(fn (OwnedWeapon $weapon) => [$weapon->id => $this->weapon($weapon)]);
+
+        return [
+            'ships' => $ships->map(function (OwnedShip $ship) use ($summaries): array {
+                $design = $this->shipCatalog->find($ship->design_id)
+                    ?? throw new LogicException('Unknown owned ship design.');
+                $upgrades = $ship->upgrades();
+
+                return [
+                    'id' => $ship->id,
+                    'name' => $ship->name,
+                    'type' => $design->type->value,
+                    'faction' => $design->faction->value,
+                    'stats' => $upgrades->applyTo($design->baseStats),
+                    'upgrades' => $upgrades,
+                    'upgradeCosts' => array_combine(
+                        array_map(fn (ShipPart $part) => $part->value, ShipPart::cases()),
+                        array_map(fn (ShipPart $part) => ShipUpgrades::cost($design->type, $upgrades->level($part)), ShipPart::cases()),
+                    ),
+                    'weapon' => $summaries[$ship->owned_weapon_id] ?? throw new LogicException('Ship has no weapon.'),
+                    'completesAt' => $ship->completes_at->toIso8601String(),
+                    // Destroyed in battle: under repair until completesAt, and cannot sail until then.
+                    'repair' => $ship->isUnderRepair() ? [
+                        'startedAt' => $ship->repair_started_at->toIso8601String(),
+                        'completesAt' => $ship->repair_completes_at->toIso8601String(),
+                    ] : null,
+                ];
+            })->values()->all(),
+            'weapons' => $weapons->map(fn (OwnedWeapon $weapon): array => [
+                ...$summaries[$weapon->id],
+                'shipId' => $weapon->ship?->id,
+            ])->values()->all(),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function fleets(Player $player): array
+    {
+        return $player->fleets()->with(['slots', 'salvageDispatch'])->get()->map(fn (Fleet $fleet): array => [
+            'id' => $fleet->id,
+            'name' => $fleet->name,
+            'shipIds' => $fleet->slots->pluck('owned_ship_id'),
+            // The salvage the fleet is away on; null while it is in port.
+            'salvage' => $fleet->salvageDispatch?->summary($this->missions, $this->worldCatalog),
+        ])->values()->all();
     }
 
     /** @return array<string, mixed> */

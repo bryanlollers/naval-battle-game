@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { Select } from '../../shared/Select';
@@ -6,8 +6,9 @@ import { rarityText } from '../../shared/WeaponName';
 import { Button, ErrorText, Field, FrameLayers, framedBox, woodTexture } from '../../shared/ui';
 import { backgrounds } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
-import type { Catalog } from './catalog';
-import { defaultConfig, isValid, maxFleetSize, maxLoadoutSkills, placement, shipDesign, upgradedStats, weaponDamage } from './config';
+import type { Catalog, ShipStats } from './catalog';
+import { errorMessage, request } from '../../shared/request';
+import { defaultConfig, isValid, maxFleetSize, maxLoadoutSkills, placement, shipDesign, shipRequest } from './config';
 import type { BattleConfig, ShipConfig, Side } from './config';
 
 interface Props {
@@ -15,6 +16,39 @@ interface Props {
     config: BattleConfig;
     onApply: (config: BattleConfig) => void;
     onCancel: () => void;
+}
+
+/** A ship's battle stats and weapon damage, worked out by the server (CombatSimulatorController::preview). */
+interface ShipPreview {
+    stats: ShipStats;
+    weaponDamage: number;
+}
+type FleetPreview = Record<Side, ShipPreview[]>;
+
+/** Wait for edits to pause before asking the server for new stats. */
+const previewDelayMs = 250;
+
+/** Each draft ship's stats as the combat engine will use them: upgrades applied and caps enforced. */
+function usePreview(draft: BattleConfig): { preview: FleetPreview | null; error: string } {
+    const [preview, setPreview] = useState<FleetPreview | null>(null);
+    const [error, setError] = useState('');
+    // Names do not change stats: a blank name being typed should not fail the preview.
+    const body = JSON.stringify({
+        player: draft.player.map((ship) => ({ ...shipRequest(ship), name: 'Preview' })),
+        enemy: draft.enemy.map((ship) => ({ ...shipRequest(ship), name: 'Preview' })),
+    });
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            request<FleetPreview>('/combat/preview', { method: 'POST', data: JSON.parse(body) as object, signal: controller.signal })
+                .then((result) => { if (!controller.signal.aborted) { setPreview(result); setError(''); } })
+                .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
+        }, previewDelayMs);
+        return () => { window.clearTimeout(timer); controller.abort(); };
+    }, [body]);
+
+    return { preview, error };
 }
 
 const sideTitles: Record<Side, string> = { player: 'Player Fleet', enemy: 'Enemy Fleet' };
@@ -30,6 +64,7 @@ const typeName = (catalog: Catalog, typeId: string) => catalog.weapons.find((wea
 export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
     const [draft, setDraft] = useState(config);
     const valid = isValid(draft, catalog);
+    const { preview, error: previewError } = usePreview(draft);
 
     function updateFleet(side: Side, fleet: ShipConfig[]) {
         setDraft((current) => ({ ...current, [side]: fleet }));
@@ -51,13 +86,24 @@ export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
             </label>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-            {(['player', 'enemy'] as const).map((side) => <div key={side} className="grid content-start gap-3">
-                <FleetEditor side={side} catalog={catalog} fleet={draft[side]} onChange={(fleet) => updateFleet(side, fleet)} />
-                <LoadoutEditor side={side} catalog={catalog} skillIds={draft.skills[side]}
-                    onChange={(skillIds) => setDraft((current) => ({ ...current, skills: { ...current.skills, [side]: skillIds } }))} />
-            </div>)}
+            <div className="grid content-start gap-3">
+                <FleetEditor side="player" catalog={catalog} fleet={draft.player} preview={preview?.player} onChange={(fleet) => updateFleet('player', fleet)} />
+                <LoadoutEditor catalog={catalog} skillIds={draft.skills} onChange={(skills) => setDraft((current) => ({ ...current, skills }))} />
+            </div>
+            <div className="grid content-start gap-3">
+                <label className={labelClass}>Opponent
+                    <Select className={selectClass} value={draft.bossId ?? ''}
+                        onChange={(value) => setDraft((current) => ({ ...current, bossId: value === '' ? null : value }))}
+                        options={[{ value: '', label: 'Configured enemy fleet' },
+                            ...catalog.bosses.map((boss) => ({ value: boss.id, label: `Boss: ${boss.name}` }))]} />
+                </label>
+                {draft.bossId === null
+                    ? <FleetEditor side="enemy" catalog={catalog} fleet={draft.enemy} preview={preview?.enemy} onChange={(fleet) => updateFleet('enemy', fleet)} />
+                    : <p className="text-sm text-muted">The boss sails its own fleet, levels and skills, as in the game.</p>}
+            </div>
         </div>
         {!valid && <ErrorText>Every ship needs a name.</ErrorText>}
+        {previewError && <ErrorText>Could not work out ship stats: {previewError}</ErrorText>}
         <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" disabled={!valid}>Apply and Restart Battle</Button>
             <Button onClick={() => setDraft(defaultConfig)}>Reset to Default</Button>
@@ -66,7 +112,16 @@ export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
     </form>;
 }
 
-function FleetEditor({ side, catalog, fleet, onChange }: { side: Side; catalog: Catalog; fleet: ShipConfig[]; onChange: (fleet: ShipConfig[]) => void }) {
+interface FleetEditorProps {
+    side: Side;
+    catalog: Catalog;
+    fleet: ShipConfig[];
+    /** Stats by fleet position; undefined until the server answers. */
+    preview?: ShipPreview[];
+    onChange: (fleet: ShipConfig[]) => void;
+}
+
+function FleetEditor({ side, catalog, fleet, preview, onChange }: FleetEditorProps) {
     function add() {
         const template = fleet[fleet.length - 1];
         onChange([...fleet, {
@@ -83,15 +138,15 @@ function FleetEditor({ side, catalog, fleet, onChange }: { side: Side; catalog: 
             <Button className="px-3 py-1" disabled={fleet.length >= maxFleetSize} onClick={add}>Add Ship</Button>
         </div>
         {fleet.map((ship, index) => (
-            <ShipEditor key={ship.key} side={side} catalog={catalog} ship={ship} index={index} fleetSize={fleet.length}
+            <ShipEditor key={ship.key} side={side} catalog={catalog} ship={ship} index={index} fleetSize={fleet.length} preview={preview?.[index]}
                 onChange={(next) => onChange(fleet.map((entry, i) => (i === index ? next : entry)))}
                 onRemove={fleet.length > 1 ? () => onChange(fleet.filter((_, i) => i !== index)) : undefined} />
         ))}
     </section>;
 }
 
-/** A side's skill loadout: up to three distinct skills, usable once per battle by any of its ships. No research needed here. */
-function LoadoutEditor({ side, catalog, skillIds, onChange }: { side: Side; catalog: Catalog; skillIds: string[]; onChange: (skillIds: string[]) => void }) {
+/** The player fleet's skill loadout: up to three distinct skills, usable once per battle by any of its ships. No research needed here. */
+function LoadoutEditor({ catalog, skillIds, onChange }: { catalog: Catalog; skillIds: string[]; onChange: (skillIds: string[]) => void }) {
     const slots = Array.from({ length: maxLoadoutSkills }, (_, slot) => skillIds[slot] ?? '');
 
     function choose(slot: number, skillId: string) {
@@ -99,7 +154,7 @@ function LoadoutEditor({ side, catalog, skillIds, onChange }: { side: Side; cata
     }
 
     return <fieldset className="grid gap-2 rounded-lg border border-line bg-deep p-3">
-        <legend className="px-1 text-sm font-bold">{side === 'player' ? 'Player' : 'Enemy'} skill loadout</legend>
+        <legend className="px-1 text-sm font-bold">Player skill loadout</legend>
         {slots.map((skillId, slot) => (
             <label key={slot} className={labelClass}>Skill {slot + 1}
                 <Select className={selectClass} value={skillId} onChange={(value) => choose(slot, value)}
@@ -117,13 +172,15 @@ interface ShipEditorProps {
     ship: ShipConfig;
     index: number;
     fleetSize: number;
+    preview?: ShipPreview;
     onChange: (ship: ShipConfig) => void;
     onRemove?: () => void;
 }
 
-function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove }: ShipEditorProps) {
+function ShipEditor({ side, catalog, ship, index, fleetSize, preview, onChange, onRemove }: ShipEditorProps) {
     const design = shipDesign(catalog, ship);
-    const stats = upgradedStats(catalog, ship);
+    const stats = preview?.stats;
+    const value = (shown: number | undefined, unit = '') => shown === undefined ? '…' : `${shown}${unit}`;
     const set = (changes: Partial<ShipConfig>) => onChange({ ...ship, ...changes });
     const slot = placement(side, index, fleetSize);
 
@@ -156,6 +213,10 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
                 <Select className={selectClass} value={String(ship.enhancement)} onChange={(value) => set({ enhancement: Number(value) })}
                     options={levelOptions(catalog.maxEnhancement)} />
             </label>
+            <label className={labelClass}>Level
+                <Select className={selectClass} value={String(ship.level)} onChange={(value) => set({ level: Number(value) })}
+                    options={Array.from({ length: catalog.maxLevel }, (_, index) => ({ value: String(index + 1), label: `Lv ${index + 1}` }))} />
+            </label>
         </div>
         <fieldset className="grid grid-cols-5 gap-2">
             <legend className="mb-1 text-xs font-medium text-muted">Part upgrades</legend>
@@ -167,11 +228,12 @@ function ShipEditor({ side, catalog, ship, index, fleetSize, onChange, onRemove 
                 </label>
             ))}
         </fieldset>
-        <dl className="grid grid-cols-5 gap-x-2 gap-y-1 text-center text-xs">
+        <dl aria-busy={preview === undefined} className="grid grid-cols-5 gap-x-2 gap-y-1 text-center text-xs">
             {([
-                ['HP', stats.hullPoints], ['ATK', stats.attack], ['DEF', stats.defense], ['ACC', `${stats.accuracy}%`], ['EVA', `${stats.evasion}%`],
-                ['SPD', stats.speed], ['CRIT', `${stats.criticalChance}%`], ['CDMG', `${stats.criticalDamage}%`], ['CRES', `${stats.criticalResistance}%`],
-                ['WPN', Math.round(weaponDamage(catalog, ship) * 10) / 10],
+                ['HP', value(stats?.hullPoints)], ['ATK', value(stats?.attack)], ['DEF', value(stats?.defense)],
+                ['ACC', value(stats?.accuracy, '%')], ['EVA', value(stats?.evasion, '%')], ['SPD', value(stats?.speed)],
+                ['CRIT', value(stats?.criticalChance, '%')], ['CDMG', value(stats?.criticalDamage, '%')], ['CRES', value(stats?.criticalResistance, '%')],
+                ['WPN', value(preview?.weaponDamage)],
             ] as const).map(([label, value]) => <div key={label} className="rounded border border-line bg-ink px-1 py-0.5">
                 <dt className="text-[.65rem] text-muted">{label}</dt>
                 <dd className="font-semibold">{value}</dd>

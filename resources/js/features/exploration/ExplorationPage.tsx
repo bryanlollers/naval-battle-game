@@ -60,7 +60,7 @@ interface ExplorationPageProps {
 
 /** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
 /** The chart's images, so the game can fetch them before the page opens. The parchment is also written out in the frame's class, which Tailwind needs literally. */
-export const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp' };
+const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp' };
 
 export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);

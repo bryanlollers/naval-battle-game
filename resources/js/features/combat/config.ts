@@ -1,6 +1,6 @@
 import { backgrounds } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
-import type { Catalog, ShipDesign, ShipStats, WeaponDesign } from './catalog';
+import type { Catalog, ShipDesign, WeaponDesign } from './catalog';
 
 export type Side = 'player' | 'enemy';
 
@@ -12,6 +12,8 @@ export interface ShipConfig {
     /** A weapon design id; the design fixes the weapon's rarity. */
     weaponId: string;
     enhancement: number;
+    /** Captain level: a gap of more than three levels costs the lower ship hit chance and damage. */
+    level: number;
     /** Part upgrade levels keyed by part id (hull, armor-plating, ...). */
     upgrades: Record<string, number>;
 }
@@ -19,9 +21,12 @@ export interface ShipConfig {
 export interface BattleConfig {
     background: BackgroundId;
     player: ShipConfig[];
+    /** The enemy fleet; unused while a boss is chosen. */
     enemy: ShipConfig[];
-    /** Each side's skill loadout: distinct skill ids, shared by the whole fleet. */
-    skills: Record<Side, string[]>;
+    /** A boss fleet from the catalog to face instead of the enemy fleet, or null. */
+    bossId: string | null;
+    /** The player fleet's skill loadout: distinct skill ids. Enemies use no captain skills, as in the game. */
+    skills: string[];
 }
 
 export const maxFleetSize = 3;
@@ -60,14 +65,15 @@ const noUpgrades = { hull: 0, 'armor-plating': 0, rudder: 0, sails: 0, bulkheads
 export const defaultConfig: BattleConfig = {
     background: 'day',
     player: [
-        { key: 'p1', name: 'Sea Wren', designId: 'royal-lion-armada-sloop', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
-        { key: 'p2', name: 'Blue Heron', designId: 'royal-lion-armada-brig', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
-        { key: 'p3', name: 'Ironhawk', designId: 'royal-lion-armada-frigate', weaponId: 'standard-cannon', enhancement: 0, upgrades: { ...noUpgrades } },
+        { key: 'p1', name: 'Sea Wren', designId: 'royal-lion-armada-sloop', weaponId: 'standard-cannon', enhancement: 0, level: 10, upgrades: { ...noUpgrades } },
+        { key: 'p2', name: 'Blue Heron', designId: 'royal-lion-armada-brig', weaponId: 'standard-cannon', enhancement: 0, level: 10, upgrades: { ...noUpgrades } },
+        { key: 'p3', name: 'Ironhawk', designId: 'royal-lion-armada-frigate', weaponId: 'standard-cannon', enhancement: 0, level: 10, upgrades: { ...noUpgrades } },
     ],
     enemy: [
-        { key: 'e1', name: 'The Red Sovereign', designId: 'crimson-corsairs-galleon', weaponId: 'ironfang', enhancement: 5, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
+        { key: 'e1', name: 'The Red Sovereign', designId: 'crimson-corsairs-galleon', weaponId: 'ironfang', enhancement: 5, level: 12, upgrades: { ...noUpgrades, hull: 10, 'armor-plating': 5 } },
     ],
-    skills: { player: ['full-broadside', 'rapid-reload', 'defensive-formation'], enemy: [] },
+    bossId: null,
+    skills: ['full-broadside', 'rapid-reload', 'defensive-formation'],
 };
 
 const storageKey = 'naval-battle:combat-config';
@@ -76,26 +82,11 @@ const storageKey = 'naval-battle:combat-config';
 export function loadConfig(catalog: Catalog): BattleConfig {
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as BattleConfig | null;
-        const config = saved && upgradeLegacyWeapons(saved, catalog);
-        if (config && isValid(config, catalog)) return config;
+        if (saved && isValid(saved, catalog)) return saved;
     } catch {
         // Ignore unreadable storage and fall back to the default.
     }
     return defaultConfig;
-}
-
-/**
- * Configurations saved before weapons had fixed rarities stored a weapon type id with a separate rarity. Replace each
- * such pair with the design of that type and rarity; ships already naming a design pass through unchanged.
- */
-export function upgradeLegacyWeapons(config: BattleConfig, catalog: Catalog): BattleConfig {
-    const upgrade = (fleet: unknown) => (Array.isArray(fleet) ? fleet.map((ship: ShipConfig & { rarity?: unknown }) => {
-        if (!ship || typeof ship !== 'object' || !('rarity' in ship)) return ship;
-        const { rarity, ...rest } = ship;
-        const design = catalog.weapons.find((weapon) => weapon.typeId === ship.weaponId && weapon.rarity === rarity);
-        return { ...rest, weaponId: design?.id ?? ship.weaponId };
-    }) : fleet) as ShipConfig[];
-    return { ...config, player: upgrade(config.player), enemy: upgrade(config.enemy) };
 }
 
 export function saveConfig(config: BattleConfig): void {
@@ -104,9 +95,11 @@ export function saveConfig(config: BattleConfig): void {
 
 export function isValid(config: BattleConfig, catalog: Catalog): boolean {
     if (!backgrounds.includes(config.background)) return false;
-    const validLoadout = (ids: unknown) => Array.isArray(ids) && ids.length <= maxLoadoutSkills && new Set(ids).size === ids.length
+    const ids: unknown = config.skills;
+    const validLoadout = Array.isArray(ids) && ids.length <= maxLoadoutSkills && new Set(ids).size === ids.length
         && ids.every((id) => catalog.skills.some((skill) => skill.id === id));
-    if (!validLoadout(config.skills?.player) || !validLoadout(config.skills?.enemy)) return false;
+    if (!validLoadout) return false;
+    if (config.bossId !== null && !catalog.bosses.some((boss) => boss.id === config.bossId)) return false;
     return (['player', 'enemy'] as const).every((side) => {
         const fleet = config[side];
         if (!Array.isArray(fleet) || fleet.length < 1 || fleet.length > maxFleetSize) return false;
@@ -114,6 +107,7 @@ export function isValid(config: BattleConfig, catalog: Catalog): boolean {
             && catalog.ships.some(({ id }) => id === ship.designId)
             && catalog.weapons.some(({ id }) => id === ship.weaponId)
             && inRange(ship.enhancement, catalog.maxEnhancement)
+            && inRange(ship.level, catalog.maxLevel) && ship.level >= 1
             && catalog.parts.every(({ id }) => inRange(ship.upgrades?.[id], catalog.maxPartLevel)));
     });
 }
@@ -123,20 +117,15 @@ const inRange = (value: unknown, max: number) => Number.isInteger(value) && (val
 export const shipDesign = (catalog: Catalog, ship: ShipConfig) => catalog.ships.find(({ id }) => id === ship.designId) as ShipDesign;
 export const weaponDesign = (catalog: Catalog, ship: ShipConfig) => catalog.weapons.find(({ id }) => id === ship.weaponId) as WeaponDesign;
 
-/** Base stats with part upgrades applied, rounded like the backend (ShipUpgrades::applyTo). */
-export function upgradedStats(catalog: Catalog, ship: ShipConfig): ShipStats {
-    const stats = { ...shipDesign(catalog, ship).baseStats };
-    for (const part of catalog.parts) {
-        const level = ship.upgrades[part.id] ?? 0;
-        stats[part.stat] = Math.round(stats[part.stat] * (100 + level * part.bonusPercentPerLevel) / 100);
-    }
-    return stats;
-}
+/** A ship as the simulator's endpoints take it. */
+export const shipRequest = ({ name, designId, weaponId, enhancement, level, upgrades }: ShipConfig) => ({ name, designId, weaponId, enhancement, level, upgrades });
 
-/** Weapon base damage per hit: reference × type damage% × design rarity × (1 + enhancement × 5%), like WeaponDesign::baseDamage. */
-export function weaponDamage(catalog: Catalog, ship: ShipConfig): number {
-    const weapon = weaponDesign(catalog, ship);
-    const rarity = catalog.rarities.find(({ id }) => id === weapon.rarity)!;
-    return catalog.referenceDamage * weapon.damagePercent / 100 * rarity.damageMultiplier
-        * (1 + ship.enhancement * catalog.enhancementDamagePercentPerLevel / 100);
+/** The simulator's start request (CombatSimulatorController::store). */
+export function battleRequest(config: BattleConfig) {
+    return {
+        bossId: config.bossId,
+        skillIds: config.skills,
+        player: config.player.map(shipRequest),
+        enemy: config.bossId === null ? config.enemy.map(shipRequest) : null,
+    };
 }

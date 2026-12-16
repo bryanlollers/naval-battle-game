@@ -2,21 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Catalogs\BossCatalog;
 use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
+use App\Data\BossDefinition;
 use App\Data\CaptainSkill;
 use App\Data\ShipDesign;
 use App\Data\ShipUpgrades;
 use App\Data\WeaponDesign;
 use App\Enums\ShipPart;
-use App\Enums\WeaponRarity;
 use Illuminate\Http\JsonResponse;
 
-/** Static game definitions the combat page needs to build fleets from configuration. */
+/** Static game definitions the combat simulator needs to configure fleets. Stats are worked out by the server (/combat/preview). */
 class CombatCatalogController extends Controller
 {
-    public function __invoke(ShipCatalog $ships, WeaponCatalog $weapons, CaptainSkillCatalog $skills): JsonResponse
+    public function __invoke(ShipCatalog $ships, WeaponCatalog $weapons, CaptainSkillCatalog $skills, BossCatalog $bosses): JsonResponse
     {
         return response()->json([
             'ships' => array_map(fn (ShipDesign $design): array => [
@@ -32,21 +34,13 @@ class CombatCatalogController extends Controller
                 'typeId' => $weapon->type->id,
                 'rarity' => $weapon->rarity->value,
                 'icon' => $weapon->icon(),
-                // The type's damage percent, before the design's rarity multiplier.
-                'damagePercent' => $weapon->type->damagePercentPerHit,
                 'accuracy' => $weapon->type->baseAccuracy,
                 'targeting' => $weapon->type->targeting->value,
                 'count' => $weapon->type->count,
             ], $weapons->all()),
-            'rarities' => array_map(fn (WeaponRarity $rarity): array => [
-                'id' => $rarity->value,
-                'damageMultiplier' => $rarity->damageMultiplier(),
-            ], WeaponRarity::cases()),
             'parts' => array_map(fn (ShipPart $part): array => [
                 'id' => $part->value,
                 'label' => $part->label(),
-                'stat' => $part->stat(),
-                'bonusPercentPerLevel' => $part->bonusPercentPerLevel(),
             ], ShipPart::cases()),
             'skills' => array_map(fn (CaptainSkill $skill): array => [
                 'id' => $skill->id,
@@ -60,10 +54,15 @@ class CombatCatalogController extends Controller
                 'maxHullPercent' => $skill->maxHullPercent,
                 'requiredTargeting' => $skill->requiredTargeting?->value,
             ], $skills->all()),
-            'referenceDamage' => WeaponDesign::REFERENCE_DAMAGE,
+            // Boss fleets the simulator can face; their ships and skills come from BossCatalog.
+            'bosses' => array_map(fn (BossDefinition $boss): array => [
+                'id' => $boss->id,
+                'name' => $boss->name,
+                'background' => $boss->background,
+            ], $bosses->all()),
+            'maxLevel' => PlayerProgressionCatalog::MAX_LEVEL,
             'maxPartLevel' => ShipUpgrades::MAX_LEVEL,
             'maxEnhancement' => WeaponDesign::MAX_ENHANCEMENT,
-            'enhancementDamagePercentPerLevel' => WeaponDesign::ENHANCEMENT_DAMAGE_PERCENT_PER_LEVEL,
         ]);
     }
 }
