@@ -32,7 +32,7 @@ class RollEnemyFleetTest extends TestCase
 
             foreach ($fleet as $enemy) {
                 $this->assertInstanceOf(EnemyShip::class, $enemy);
-                $this->assertContains($ships->find($enemy->designId)->faction, [...ShipFaction::CrimsonCorsairs->rivals(), ShipFaction::Ghost]);
+                $this->assertContains($ships->find($enemy->designId)->faction, [...ShipFaction::CrimsonCorsairs->rivals(), ShipFaction::DreadtideLegion]);
                 $this->assertGreaterThanOrEqual(31, $enemy->level);
                 $this->assertLessThanOrEqual(35, $enemy->level);
             }
@@ -40,24 +40,24 @@ class RollEnemyFleetTest extends TestCase
 
         ksort($sizes);
         $this->assertSame([1, 2, 3], array_keys($sizes));
-        unset($rolled[ShipFaction::Ghost->value]);
+        unset($rolled[ShipFaction::DreadtideLegion->value]);
         $this->assertCount(5, $rolled, 'Every rival faction is rolled.');
     }
 
-    public function test_the_ghost_fleet_is_rare(): void
+    public function test_the_dreadtide_fleet_is_rare(): void
     {
         $action = new RollEnemyFleet(new Randomizer(new Mt19937(7)));
         $battle = (new MissionCatalog)->find('squall-line-battle');
         $ships = new ShipCatalog;
-        $ghosts = 0;
+        $dreadtides = 0;
 
         for ($i = 0; $i < 2000; $i++) {
             $fleet = $action->execute($battle, ShipFaction::CrimsonCorsairs);
-            $ghosts += (int) ($ships->find($fleet[0]->designId)->faction === ShipFaction::Ghost);
+            $dreadtides += (int) ($ships->find($fleet[0]->designId)->faction === ShipFaction::DreadtideLegion);
         }
 
-        $this->assertGreaterThan(0, $ghosts, 'The ghost fleet is rolled.');
-        $this->assertLessThan(60, $ghosts, 'The ghost fleet is rolled about 1% of the time.');
+        $this->assertGreaterThan(0, $dreadtides, 'The Dreadtide Legion fleet is rolled.');
+        $this->assertLessThan(60, $dreadtides, 'The Dreadtide Legion fleet is rolled about 1% of the time.');
     }
 
     public function test_the_first_subarea_never_rolls_three_ships(): void

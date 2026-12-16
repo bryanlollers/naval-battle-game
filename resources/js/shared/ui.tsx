@@ -90,7 +90,7 @@ export function Panel({ className = '', children, ...props }: { className?: stri
 
 /** wide: room for side-by-side choices, such as the onboarding factions. */
 export function AccountPanel({ children, wide = false, ...props }: { children: ReactNode; wide?: boolean; 'aria-labelledby'?: string }) {
-    return <Panel className={`mx-auto grid w-full gap-4 ${wide ? 'max-w-3xl' : 'max-w-md'}`} {...props}>{children}</Panel>;
+    return <Panel className={`mx-auto grid w-full gap-4 ${wide ? 'max-w-6xl' : 'max-w-md'}`} {...props}>{children}</Panel>;
 }
 
 /** Thin gold progress bar on a dark track, used for experience and timers. */

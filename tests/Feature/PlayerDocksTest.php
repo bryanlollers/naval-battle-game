@@ -123,7 +123,7 @@ class PlayerDocksTest extends TestCase
             ->assertJsonCount(6, 'factions')
             ->assertJsonPath('factions.5.id', 'royal-lion-armada')
             ->assertJsonPath('factions.5.badge', 5);
-        $this->postJson('/api/onboarding', ['name' => '-Bad Name', 'faction' => 'ghost'])
+        $this->postJson('/api/onboarding', ['name' => '-Bad Name', 'faction' => 'dreadtide-legion'])
             ->assertUnprocessable()->assertJsonValidationErrors(['name', 'faction', 'confirmed']);
         $this->assertDatabaseCount('players', 0);
 

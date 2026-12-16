@@ -248,7 +248,7 @@ function Encounter({ catalog, initial, onExit }: { catalog: Catalog; initial: Se
                 attackButton.current?.focus();
             }}>
                 <div className="relative">
-                    <BattleScene battle={display} background={server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('ghost-')))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
+                    <BattleScene battle={display} background={server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-')))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
                     <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
                         max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
                         <span className={`${label} whitespace-nowrap text-gold max-[510px]:text-[.62rem]`}>Round {display.round} / {server.maxRounds}</span>

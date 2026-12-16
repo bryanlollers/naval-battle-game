@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { FactionBadge, factionAccent, type Faction } from '../../shared/FactionBadge';
+import { FactionBadge, type Faction } from '../../shared/FactionBadge';
 import { Spinner } from '../../shared/imageLoading';
 import { errorMessage, post, request } from '../../shared/request';
 import { SignOut } from '../../shared/SignOut';
 import { AccountPanel, Button, Details, ErrorText, Field } from '../../shared/ui';
 
-const factionClass = 'flex cursor-pointer items-start gap-3 rounded-md border border-line border-l-4 bg-ink p-3 '
+const factionClass = 'flex cursor-pointer items-start gap-3 rounded-md border border-line bg-ink p-3 '
     + 'has-checked:border-gold has-checked:bg-gold/10 has-focus-visible:outline-2 has-focus-visible:outline-gold';
 
 /** onSignOut is called after the player signs out from this page. */
@@ -65,7 +65,7 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
                 {review ? (
                     <form className="grid gap-4" onSubmit={confirm}>
                         <Details items={[['Player name', name], ['Faction', chosen && <span className="flex items-center gap-2">
-                            <FactionBadge faction={chosen} className="w-10" />{chosen.name}
+                            <FactionBadge faction={chosen} className="w-14" />{chosen.name}
                         </span>]]} />
                         <div className="flex flex-wrap gap-2">
                             <Button onClick={() => setReview(false)} disabled={pending}>Edit</Button>
@@ -83,10 +83,10 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
                             <legend className="mb-1 text-sm font-medium">Faction</legend>
                             <p id="faction-note" className="text-xs text-muted sm:col-span-2">Your faction sets your colors and banner. Every faction sails the same ships with the same strength.</p>
                             {factions === null ? !error && <Spinner className="size-6 justify-self-center sm:col-span-2" /> : factions.map((entry) => (
-                                <label key={entry.id} className={`${factionClass} ${factionAccent[entry.id] ?? ''}`}>
+                                <label key={entry.id} className={factionClass}>
                                     <input className="sr-only" name="faction" type="radio" value={entry.id} required
                                         checked={faction === entry.id} onChange={() => setFaction(entry.id)} aria-describedby={`faction-${entry.id}`} />
-                                    <FactionBadge faction={entry} className="w-14" />
+                                    <FactionBadge faction={entry} className="w-24" />
                                     <span className="grid gap-1">
                                         <span className="font-semibold">{entry.name}</span>
                                         <span id={`faction-${entry.id}`} className="grid gap-1 text-xs text-muted">

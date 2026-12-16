@@ -62,7 +62,7 @@ describe('battle background', () => {
         assert.deepEqual([...seen].sort(), backgrounds.filter((id) => id !== 'moonlit' && id !== 'vortex').sort());
     });
 
-    test('a ghost fleet always sails under the moonlit sky', async () => {
+    test('a Dreadtide Legion fleet always sails under the moonlit sky', async () => {
         const { battleBackground } = await import('../../resources/js/features/combat/backgrounds.ts');
         assert.equal(battleBackground(7, true), 'moonlit');
     });

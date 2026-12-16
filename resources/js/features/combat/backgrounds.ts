@@ -18,10 +18,10 @@ export function chooseBackground(encounterBackground: BackgroundId): BackgroundI
 
 /**
  * A background that varies between battles but stays the same for one battle, so a resumed battle keeps its look.
- * A ghost fleet always sails under the moonlit sky.
+ * A Dreadtide Legion fleet always sails under the moonlit sky.
  */
-export function battleBackground(battleId: number, ghostFleet = false): BackgroundId {
-    if (ghostFleet) return chooseBackground('moonlit');
+export function battleBackground(battleId: number, dreadtideFleet = false): BackgroundId {
+    if (dreadtideFleet) return chooseBackground('moonlit');
     // Knuth's multiplicative hash spreads consecutive ids across the list.
     const hash = Math.imul(battleId, 2654435761) >>> 0;
     return chooseBackground(rollable[hash % rollable.length]);

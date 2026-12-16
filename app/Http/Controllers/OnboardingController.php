@@ -16,7 +16,7 @@ class OnboardingController extends Controller
     /** The factions a new player may join. */
     public function factions(FactionCatalog $factions): JsonResponse
     {
-        return response()->json(['factions' => $factions->all()]);
+        return response()->json(['factions' => $factions->selectable()]);
     }
 
     public function store(Request $request, CompleteOnboarding $onboarding): Response

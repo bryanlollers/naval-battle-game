@@ -5,9 +5,11 @@ namespace App\Actions;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
+use App\Catalogs\ShipCatalog;
 use App\Combat\Side;
 use App\Data\MissionDefinition;
 use App\Enums\MissionType;
+use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use App\Models\Battle;
 use App\Models\BattleCombatant;
@@ -23,10 +25,14 @@ use LogicException;
  */
 final readonly class FinalizeBattle
 {
+    /** A victory over the rare Dreadtide Legion fleet (RollEnemyFleet::DREADTIDE_PERCENT) pays this many times the usual reward. */
+    public const DREADTIDE_REWARD_MULTIPLIER = 2;
+
     public function __construct(
         private MissionCatalog $missions,
         private PlayerProgressionCatalog $progression,
         private BossCatalog $bosses,
+        private ShipCatalog $ships,
     ) {}
 
     public function execute(Battle $battle): void
@@ -75,7 +81,7 @@ final readonly class FinalizeBattle
 
     /**
      * XP and gold for a victory. A boss pays its fixed reward on its first defeat only, recording that defeat; regular
-     * battles pay by tier and enemy bonus.
+     * battles pay by tier and enemy bonus, multiplied against the Dreadtide Legion.
      *
      * @return array{int, int}
      */
@@ -83,8 +89,9 @@ final readonly class FinalizeBattle
     {
         if ($mission->type !== MissionType::Boss) {
             $enemyLevels = $battle->enemyLevels();
+            $multiplier = $this->enemyFaction($battle) === ShipFaction::DreadtideLegion ? self::DREADTIDE_REWARD_MULTIPLIER : 1;
 
-            return [$mission->victoryXp($enemyLevels), $mission->victoryGold($enemyLevels)];
+            return [$mission->victoryXp($enemyLevels) * $multiplier, $mission->victoryGold($enemyLevels) * $multiplier];
         }
 
         $boss = $this->bosses->forMission($mission->id) ?? throw new LogicException('Unknown mission boss.');
@@ -96,5 +103,13 @@ final readonly class FinalizeBattle
         $player->bossVictories()->create(['boss_id' => $boss->id, 'battle_id' => $battle->id]);
 
         return [$boss->xp, $boss->gold];
+    }
+
+    /** The faction of the enemy fleet. A rolled fleet sails under one faction, so the first enemy ship tells. */
+    private function enemyFaction(Battle $battle): ?ShipFaction
+    {
+        $enemy = $battle->combatants()->where('side', Side::Enemy->value)->first();
+
+        return $enemy === null ? null : $this->ships->find($enemy->snapshot['designId'])?->faction;
     }
 }

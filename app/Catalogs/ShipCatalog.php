@@ -15,7 +15,7 @@ final readonly class ShipCatalog
         'galleon' => 'A towering galleon with tiered gun decks and a lantern-lit sterncastle.',
     ];
 
-    private const GHOST_DESCRIPTIONS = [
+    private const DREADTIDE_DESCRIPTIONS = [
         'sloop' => 'A translucent cutter with a torn sail and a pale wake.',
         'brig' => 'A two-masted wreck with broken spars and blue light behind its gunports.',
         'frigate' => 'A frost-pale broadside ship with ragged canvas and an exposed ribbed stern.',
@@ -41,8 +41,8 @@ final readonly class ShipCatalog
                     type: $type,
                     faction: $faction,
                     role: $role,
-                    visualDescription: $faction === ShipFaction::Ghost
-                        ? self::GHOST_DESCRIPTIONS[$type->value]
+                    visualDescription: $faction === ShipFaction::DreadtideLegion
+                        ? self::DREADTIDE_DESCRIPTIONS[$type->value]
                         : self::VISUAL_DESCRIPTIONS[$type->value].' It flies the colors of the '.$faction->label().'.',
                     baseStats: $baseStats,
                 );

@@ -50,6 +50,8 @@ interface ExplorationPageProps {
     now: number;
     /** Called with the player's gold whenever the server reports it, e.g. after salvage pays out. */
     onGold: (gold: number) => void;
+    /** Called once a salvage has started, so the shared game data (e.g. the docks) picks up the fleet at sea. */
+    onSalvage: () => void;
     /** Called once a battle has started, or to return to the one in progress. */
     onBattle: () => void;
     /** The sea whose details open first, e.g. the one just fought in. */
@@ -60,7 +62,7 @@ interface ExplorationPageProps {
 /** The chart's images, so the game can fetch them before the page opens. The parchment is also written out in the frame's class, which Tailwind needs literally. */
 export const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp' };
 
-export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: ExplorationPageProps) {
+export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
@@ -104,6 +106,7 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
         setExploration(result);
         onGold(result.gold);
         setSalvageMission(null);
+        onSalvage();
     }
 
     async function startBattle(fleetId: number, missionId: string) {

@@ -122,9 +122,9 @@ class MissionCatalogTest extends TestCase
             $rivals = $faction->rivals();
             $this->assertCount(5, $rivals);
             $this->assertNotContains($faction, $rivals);
-            $this->assertNotContains(ShipFaction::Ghost, $rivals);
+            $this->assertNotContains(ShipFaction::DreadtideLegion, $rivals);
         }
-        $this->assertNotContains(ShipFaction::Ghost, ShipFaction::selectable());
+        $this->assertNotContains(ShipFaction::DreadtideLegion, ShipFaction::selectable());
     }
 
     public function test_enemy_ships_belong_to_the_given_enemy_faction(): void

@@ -123,7 +123,9 @@ export function GameLayout() {
         const controller = new AbortController();
         request<GameData>('/api/game', { signal: controller.signal })
             .then((result) => {
-                if (!controller.signal.aborted) setData(result);
+                if (controller.signal.aborted) return;
+                setData(result);
+                setError('');
             })
             .catch((failure: unknown) => {
                 if (!controller.signal.aborted) setError(errorMessage(failure));
@@ -169,12 +171,15 @@ export function GameLayout() {
         if (returned > 0) setAttempt((current) => current + 1);
     }, [returned]);
 
-    if (error || !data) {
+    const retry = () => { setError(''); setAttempt((current) => current + 1); };
+
+    // Only the first load replaces the page. A failed refresh keeps the page on the data it has and offers a retry.
+    if (!data) {
         return <>
             {showBanner && <GameBanner title={title} />}
             {error ? <Panel className="grid justify-items-start gap-4">
                 <ErrorText>{error}</ErrorText>
-                <Button onClick={() => { setError(''); setAttempt(attempt + 1); }}>Try Again</Button>
+                <Button onClick={retry}>Try Again</Button>
             </Panel> : <p className="text-muted" role="status">{loadingTexts[pathname] ?? `Loading ${title}…`}</p>}
         </>;
     }
@@ -232,6 +237,10 @@ export function GameLayout() {
 
     return <>
         {showBanner && <GameBanner title={title} player={data.player} />}
+        {error && <Panel className="mb-4 flex flex-wrap items-center gap-4">
+            <ErrorText>Could not refresh your game: {error}</ErrorText>
+            <Button onClick={retry}>Try Again</Button>
+        </Panel>}
         <Outlet context={context} />
     </>;
 }
@@ -293,11 +302,11 @@ export function QuartersRoute() {
 }
 
 export function ExplorationRoute() {
-    const { now, setGold } = useGame();
+    const { now, setGold, reload } = useGame();
     const navigate = useNavigate();
     // After a won battle, the chart reopens the sea it was fought in.
     const seaId = (useLocation().state as { seaId?: string } | null)?.seaId ?? null;
-    return <ExplorationPage now={now} onGold={setGold} onBattle={() => navigate('/battle')} initialSeaId={seaId} />;
+    return <ExplorationPage now={now} onGold={setGold} onSalvage={reload} onBattle={() => navigate('/battle')} initialSeaId={seaId} />;
 }
 
 export function BattleRoute() {

@@ -37,7 +37,7 @@ const factionSheets: Record<string, string> = {
     'sapphire-marauders': 'pirate-sapphire',
     'emerald-reavers': 'pirate-emerald',
     'royal-lion-armada': 'naval-royal',
-    ghost: 'ghost',
+    'dreadtide-legion': 'dreadtide-legion',
 };
 
 export const shipSprites: Record<string, ShipSheet> = {
