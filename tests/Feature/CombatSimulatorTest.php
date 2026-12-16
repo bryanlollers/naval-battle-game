@@ -67,6 +67,22 @@ class CombatSimulatorTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('action');
     }
 
+    public function test_a_simulated_battle_can_test_any_faction_skill(): void
+    {
+        config(['app.combat_simulator' => true]);
+        $fleet = ['player' => [$this->ship('royal-lion-armada-galleon')], 'enemy' => [$this->ship('crimson-corsairs-sloop')]];
+
+        $this->postJson('/combat/battle', [...$fleet, 'skillIds' => ['deadeye', 'full-broadside', 'evasive-maneuver'], 'factionSkillId' => 'crimson-fury'])
+            ->assertCreated()
+            ->assertJsonCount(4, 'skills')
+            ->assertJsonPath('skills.0.id', 'crimson-fury');
+
+        $this->postJson('/combat/battle', [...$fleet, 'skillIds' => [], 'factionSkillId' => 'deadeye'])
+            ->assertUnprocessable()->assertJsonValidationErrors('factionSkillId');
+        $this->postJson('/combat/battle', [...$fleet, 'skillIds' => ['crimson-fury']])
+            ->assertUnprocessable()->assertJsonValidationErrors('skillIds.0');
+    }
+
     public function test_a_simulated_boss_battle_uses_the_boss_fleet_and_skills(): void
     {
         config(['app.combat_simulator' => true]);

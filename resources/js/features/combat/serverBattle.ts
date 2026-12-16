@@ -176,6 +176,7 @@ export function withBossSkills(catalog: Catalog, battle: ServerBattle): Catalog 
         name: skill.name,
         description: skill.description,
         category: 'boss',
+        faction: null,
         target: 'self',
         modifiers: {},
         duration: 0,

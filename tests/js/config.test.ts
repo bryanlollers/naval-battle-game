@@ -8,7 +8,10 @@ const catalog: Catalog = {
     ships: ['royal-lion-armada-sloop', 'royal-lion-armada-brig', 'royal-lion-armada-frigate', 'crimson-corsairs-galleon'].map((id) => ({ id, name: id, type: 'sloop', faction: 'royal-lion-armada', baseStats: stats })) as Catalog['ships'],
     weapons: ['standard-cannon', 'ironfang'].map((id) => ({ id, name: id, typeId: 'standard-cannon', rarity: 'common', icon: id, accuracy: 90, targeting: 'single-target', count: 1 })),
     parts: [],
-    skills: ['full-broadside', 'rapid-reload', 'defensive-formation'].map((id) => ({ id })) as Catalog['skills'],
+    skills: [
+        ...['full-broadside', 'rapid-reload', 'defensive-formation'].map((id) => ({ id, faction: null })),
+        { id: 'royal-command', faction: 'royal-lion-armada' },
+    ] as Catalog['skills'],
     bosses: [{ id: 'black-lantern', name: 'The Black Lantern', background: 'moonlit' }],
     maxLevel: 50,
     maxPartLevel: 10,
@@ -18,6 +21,13 @@ const catalog: Catalog = {
 describe('simulator configuration', () => {
     test('the default configuration is valid', () => {
         assert.ok(isValid(defaultConfig, catalog));
+    });
+
+    test('the faction skill has its own slot, apart from the universal loadout', () => {
+        assert.ok(isValid({ ...defaultConfig, factionSkillId: null }, catalog));
+        assert.ok(!isValid({ ...defaultConfig, factionSkillId: 'full-broadside' }, catalog));
+        assert.ok(!isValid({ ...defaultConfig, skills: ['royal-command'] }, catalog));
+        assert.equal(battleRequest(defaultConfig).factionSkillId, 'royal-command');
     });
 
     test('levels stay within the captain levels', () => {

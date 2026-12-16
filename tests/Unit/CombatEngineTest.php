@@ -267,6 +267,75 @@ class CombatEngineTest extends TestCase
         $this->assertSame(800, $state->hull['p1']);
     }
 
+    public function test_faction_skills_resolve_through_the_ordinary_skill_rules(): void
+    {
+        $engine = $this->engine();
+
+        // Crimson Fury: self damage buff.
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['crimson-fury']);
+        $engine->act($state, CombatAction::skill('crimson-fury'));
+        $this->assertSame([54], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '40 × 1.35');
+
+        // Blackwake Terror: the selected enemy deals less damage.
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['blackwake-terror']);
+        $engine->act($state, CombatAction::skill('blackwake-terror', ['e1']));
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame([32], $this->damage($engine->act($state, CombatAction::attack(['p1']))), '40 × 0.8');
+
+        // Reaver's Resilience: instant heal plus a damage-taken reduction.
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['reavers-resilience']);
+        $state->hull['p1'] = 500;
+        $engine->act($state, CombatAction::skill('reavers-resilience'));
+        $this->assertSame(650, $state->hull['p1']);
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame([34], $this->damage($engine->act($state, CombatAction::attack(['p1']))), '40 × 0.85');
+
+        // Royal Command: every surviving ally, once per battle side.
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('p2', speed: 25), $this->ship('e1', speed: 20)], ['royal-command']);
+        $engine->act($state, CombatAction::skill('royal-command'));
+        $this->assertCount(2, $state->effects);
+        $this->assertSame([44], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '40 × 1.1');
+        $this->assertThrows(fn () => $engine->act($state, CombatAction::skill('royal-command')), 'once per battle side');
+    }
+
+    public function test_soul_harvest_heals_by_a_share_of_the_hull_its_hits_remove(): void
+    {
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('p1', speed: 30, weapon: 'twin'), $this->ship('e1', speed: 20), $this->ship('e2', speed: 10)], ['soul-harvest']);
+        $state->hull['p1'] = 500;
+
+        // Two hits of 40: 12 hull each.
+        $engine->act($state, CombatAction::skill('soul-harvest'));
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame(524, $state->hull['p1']);
+
+        // Overkill does not count: only the 10 hull the target had left.
+        $engine->act($state, CombatAction::defend());
+        $engine->act($state, CombatAction::defend());
+        $state->hull['e1'] = 10;
+        $before = $state->hull['p1'];
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame($before + 3, $state->hull['p1']);
+
+        // Never above maximum hull.
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['soul-harvest']);
+        $state->hull['p1'] = 995;
+        $engine->act($state, CombatAction::skill('soul-harvest'));
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame(1000, $state->hull['p1']);
+    }
+
+    public function test_soul_harvest_restores_nothing_on_a_miss(): void
+    {
+        $engine = $this->engine(hit: false);
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['soul-harvest']);
+        $state->hull['p1'] = 500;
+
+        $engine->act($state, CombatAction::skill('soul-harvest'));
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertSame(500, $state->hull['p1']);
+    }
+
     public function test_level_gap_reduces_every_hit_including_criticals_and_follow_ups(): void
     {
         $engine = $this->engine();

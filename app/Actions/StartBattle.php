@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Catalogs\BossCatalog;
+use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
@@ -15,12 +16,13 @@ use App\Enums\MissionType;
 use App\Models\Battle;
 use App\Models\FleetSlot;
 use App\Models\Player;
+use App\Models\SkillLoadout;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
 /**
- * Starts a battle or boss mission with one of the player's fleets: snapshots the fleet and the active skill loadout,
+ * Starts a battle or boss mission with one of the player's fleets: snapshots the fleet, the active skill loadout plus the faction skill,
  * rolls the enemy fleet (or builds the boss's fixed fleet), and persists the initial state. Enemy ships faster than the
  * whole player fleet act at once.
  */
@@ -33,6 +35,7 @@ final readonly class StartBattle
         private WeaponCatalog $weapons,
         private CombatEngine $engine,
         private RollEnemyFleet $rollEnemies,
+        private CaptainSkillCatalog $skills,
         private RecordBattleProgress $record,
         private BossCatalog $bosses,
         private BuildBossFleet $buildBossFleet,
@@ -96,8 +99,7 @@ final readonly class StartBattle
                 }
             }
 
-            $loadout = $lockedPlayer->skillLoadouts()->where('position', $lockedPlayer->active_skill_loadout)->first();
-            [$state, $events] = $this->engine->start($combatants, ['player' => $loadout->skill_ids ?? []], $bossSkills);
+            [$state, $events] = $this->engine->start($combatants, ['player' => $this->battleSkills($lockedPlayer)], $bossSkills);
             $resolved = $this->engine->resolveEnemyTurns($state);
 
             $battle = $lockedPlayer->battles()->create([
@@ -163,5 +165,26 @@ final readonly class StartBattle
             enhancement: $enemy->weaponEnhancement,
             level: $enemy->level,
         );
+    }
+
+    /**
+     * The player's battle skills: the faction skill, always present, then the active preset's learned universal skills.
+     *
+     * @return list<string>
+     */
+    private function battleSkills(Player $player): array
+    {
+        $loadout = $player->skillLoadouts()->where('position', $player->active_skill_loadout)->first();
+        $learned = $player->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all();
+        $universal = array_filter(
+            $loadout->skill_ids ?? [],
+            fn (string $id): bool => in_array($id, $learned, true) && $this->skills->find($id)?->isExclusive() === false,
+        );
+        $factionSkill = $this->skills->forFaction($player->faction);
+
+        return array_values(array_unique([
+            ...($factionSkill === null ? [] : [$factionSkill->id]),
+            ...array_slice(array_values($universal), 0, SkillLoadout::MAX_SKILLS),
+        ]));
     }
 }

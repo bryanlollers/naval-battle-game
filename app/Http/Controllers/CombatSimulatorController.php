@@ -59,12 +59,13 @@ class CombatSimulatorController extends Controller implements HasMiddleware
             'bossId' => ['nullable', 'string', 'max:40'],
             'skillIds' => ['present', 'array', 'list', 'max:'.SkillLoadout::MAX_SKILLS],
             'skillIds.*' => ['string', 'max:40', 'distinct'],
+            'factionSkillId' => ['nullable', 'string', 'max:40'],
             ...$this->fleetRules('player', 1),
             ...$this->fleetRules('enemy', $request->input('bossId') === null ? 1 : 0),
         ]);
 
         try {
-            [$state, $events] = $start->execute($data['player'], $data['enemy'] ?? [], $data['bossId'] ?? null, $data['skillIds']);
+            [$state, $events] = $start->execute($data['player'], $data['enemy'] ?? [], $data['bossId'] ?? null, $data['skillIds'], $data['factionSkillId'] ?? null);
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['skillIds' => $exception->getMessage()]);
         }

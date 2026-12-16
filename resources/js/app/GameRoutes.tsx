@@ -323,7 +323,7 @@ export function FoundryRoute() {
 export function QuartersRoute() {
     const { data, researchSkill, saveLoadout, activateLoadout } = useGame();
     const now = useNow();
-    return <CaptainsQuartersPage skills={data.skills} gold={data.player.gold} now={now}
+    return <CaptainsQuartersPage skills={data.skills} faction={data.player.faction} gold={data.player.gold} now={now}
         onResearch={researchSkill} onSaveLoadout={saveLoadout} onActivateLoadout={activateLoadout} />;
 }
 

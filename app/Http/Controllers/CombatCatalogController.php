@@ -53,6 +53,7 @@ class CombatCatalogController extends Controller
                 'healPercent' => $skill->healPercent,
                 'maxHullPercent' => $skill->maxHullPercent,
                 'requiredTargeting' => $skill->requiredTargeting?->value,
+                'faction' => $skill->faction?->value,
             ], $skills->all()),
             // Boss fleets the simulator can face; their ships and skills come from BossCatalog.
             'bosses' => array_map(fn (BossDefinition $boss): array => [

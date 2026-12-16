@@ -18,6 +18,10 @@ final readonly class StartSkillResearch
     /** Whether the player has opened the sea that makes this skill eligible for research. */
     public function isUnlocked(Player $player, CaptainSkill $skill): bool
     {
+        if ($skill->seaId === null) {
+            return false;
+        }
+
         $sea = $this->world->findSea($skill->seaId)
             ?? throw new LogicException('Unknown skill research sea.');
 
@@ -28,6 +32,10 @@ final readonly class StartSkillResearch
     {
         $skill = $this->skills->find($skillId)
             ?? throw ValidationException::withMessages(['skillId' => 'Unknown skill.']);
+
+        if ($skill->isExclusive()) {
+            throw ValidationException::withMessages(['skillId' => "{$skill->name} is a faction skill and cannot be researched."]);
+        }
 
         DB::transaction(function () use ($player, $skill): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);

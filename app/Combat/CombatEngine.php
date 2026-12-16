@@ -295,8 +295,19 @@ final class CombatEngine
             $this->emit(CombatEventType::CriticalHit, $hit);
         }
 
-        $state->hull[$target->id] = max(0, $state->hull[$target->id] - $damage);
+        $dealt = min($damage, $state->hull[$target->id]);
+        $state->hull[$target->id] -= $dealt;
         $this->emit(CombatEventType::DamageApplied, ['target' => $target->id, 'amount' => $damage, 'hull' => $state->hull[$target->id]]);
+
+        // Soul Harvest: heal by a share of the hull actually removed (overkill excluded), up to maximum hull.
+        $lifeSteal = $this->modifier($state, $attacker->id, SkillModifier::LifeSteal);
+        if ($lifeSteal > 0 && $state->afloat($attacker->id)) {
+            $restored = min($a->hullPoints - $state->hull[$attacker->id], (int) round($dealt * $lifeSteal / 100));
+            if ($restored > 0) {
+                $state->hull[$attacker->id] += $restored;
+                $this->emit(CombatEventType::HealingApplied, ['target' => $attacker->id, 'amount' => $restored, 'hull' => $state->hull[$attacker->id]]);
+            }
+        }
 
         if ($state->hull[$target->id] === 0) {
             $this->destroy($state, $target);

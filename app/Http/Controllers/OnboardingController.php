@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\CompleteOnboarding;
+use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\FactionCatalog;
 use App\Enums\ShipFaction;
 use App\Models\Player;
@@ -13,10 +14,19 @@ use Illuminate\Validation\Rule;
 
 class OnboardingController extends Controller
 {
-    /** The factions a new player may join. */
-    public function factions(FactionCatalog $factions): JsonResponse
+    /** The factions a new player may join, each with its exclusive skill. */
+    public function factions(FactionCatalog $factions, CaptainSkillCatalog $skills): JsonResponse
     {
-        return response()->json(['factions' => $factions->selectable()]);
+        return response()->json(['factions' => array_map(function (array $faction) use ($skills): array {
+            $skill = $skills->forFaction(ShipFaction::from($faction['id']));
+
+            return [...$faction, 'skill' => $skill === null ? null : [
+                'id' => $skill->id,
+                'name' => $skill->name,
+                'description' => $skill->description,
+                'target' => $skill->target->value,
+            ]];
+        }, $factions->selectable())]);
     }
 
     public function store(Request $request, CompleteOnboarding $onboarding): Response

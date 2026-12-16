@@ -25,8 +25,10 @@ export interface BattleConfig {
     enemy: ShipConfig[];
     /** A boss fleet from the catalog to face instead of the enemy fleet, or null. */
     bossId: string | null;
-    /** The player fleet's skill loadout: distinct skill ids. Enemies use no captain skills, as in the game. */
+    /** The player fleet's skill loadout: distinct universal skill ids. Enemies use no captain skills, as in the game. */
     skills: string[];
+    /** A faction-exclusive skill to test in its own slot, or null. */
+    factionSkillId: string | null;
 }
 
 export const maxFleetSize = 3;
@@ -74,6 +76,7 @@ export const defaultConfig: BattleConfig = {
     ],
     bossId: null,
     skills: ['full-broadside', 'rapid-reload', 'defensive-formation'],
+    factionSkillId: 'royal-command',
 };
 
 const storageKey = 'naval-battle:combat-config';
@@ -97,8 +100,9 @@ export function isValid(config: BattleConfig, catalog: Catalog): boolean {
     if (!backgrounds.includes(config.background)) return false;
     const ids: unknown = config.skills;
     const validLoadout = Array.isArray(ids) && ids.length <= maxLoadoutSkills && new Set(ids).size === ids.length
-        && ids.every((id) => catalog.skills.some((skill) => skill.id === id));
+        && ids.every((id) => catalog.skills.some((skill) => skill.id === id && skill.faction === null));
     if (!validLoadout) return false;
+    if (config.factionSkillId !== null && !catalog.skills.some((skill) => skill.id === config.factionSkillId && skill.faction !== null)) return false;
     if (config.bossId !== null && !catalog.bosses.some((boss) => boss.id === config.bossId)) return false;
     return (['player', 'enemy'] as const).every((side) => {
         const fleet = config[side];
@@ -125,6 +129,7 @@ export function battleRequest(config: BattleConfig) {
     return {
         bossId: config.bossId,
         skillIds: config.skills,
+        factionSkillId: config.factionSkillId,
         player: config.player.map(shipRequest),
         enemy: config.bossId === null ? config.enemy.map(shipRequest) : null,
     };

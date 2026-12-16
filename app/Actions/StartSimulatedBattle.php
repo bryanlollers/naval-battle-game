@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Catalogs\BossCatalog;
+use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
 use App\Combat\BattleState;
@@ -26,16 +27,32 @@ final readonly class StartSimulatedBattle
         private WeaponCatalog $weapons,
         private BossCatalog $bosses,
         private BuildBossFleet $buildBossFleet,
+        private CaptainSkillCatalog $skills,
     ) {}
 
     /**
      * @param  list<array{name: string, designId: string, weaponId: string, enhancement: int, level: int, upgrades: array<string, int>}>  $player
      * @param  list<array{name: string, designId: string, weaponId: string, enhancement: int, level: int, upgrades: array<string, int>}>  $enemy  Ignored when a boss is given.
-     * @param  list<string>  $skillIds  The player fleet's loadout.
+     * @param  list<string>  $skillIds  The player fleet's universal loadout.
+     * @param  string|null  $factionSkillId  A faction-exclusive skill to test; grants no player entitlement.
      * @return array{BattleState, list<CombatEvent>} The state after any opening enemy turns, and every event so far.
      */
-    public function execute(array $player, array $enemy, ?string $bossId, array $skillIds): array
+    public function execute(array $player, array $enemy, ?string $bossId, array $skillIds, ?string $factionSkillId = null): array
     {
+        foreach ($skillIds as $index => $skillId) {
+            if ($this->skills->find($skillId)?->isExclusive() === true) {
+                throw ValidationException::withMessages(["skillIds.{$index}" => 'Faction skills go in the faction skill slot.']);
+            }
+        }
+
+        if ($factionSkillId !== null) {
+            if ($this->skills->find($factionSkillId)?->isExclusive() !== true) {
+                throw ValidationException::withMessages(['factionSkillId' => 'Unknown faction skill.']);
+            }
+
+            $skillIds = [$factionSkillId, ...$skillIds];
+        }
+
         $combatants = array_map(fn (array $ship, int $index) => $this->combatant($ship, Side::Player, $index + 1), $player, array_keys($player));
         $bossSkills = [];
 

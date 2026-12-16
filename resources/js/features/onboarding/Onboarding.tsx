@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FactionBadge, type Faction } from '../../shared/FactionBadge';
+import { SkillIcon } from '../../shared/SkillIcon';
+
+/** A faction with the exclusive skill its players start with. */
+interface FactionOption extends Faction {
+    skill: { id: string; name: string; description: string; target: 'self' | 'enemy' | 'allies' };
+}
+
+const targetLabels = { self: 'Own ship', enemy: 'One enemy', allies: 'All allies' } as const;
 import { Spinner } from '../../shared/imageLoading';
 import { errorMessage, post, request } from '../../shared/request';
 import { SignOut } from '../../shared/SignOut';
@@ -12,7 +20,7 @@ const factionClass = 'flex cursor-pointer items-start gap-3 rounded-md border bo
 /** onSignOut is called after the player signs out from this page. */
 export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promise<void>; onSignOut: () => Promise<void> }) {
     const [name, setName] = useState('');
-    const [factions, setFactions] = useState<Faction[] | null>(null);
+    const [factions, setFactions] = useState<FactionOption[] | null>(null);
     const [faction, setFaction] = useState('');
     const [review, setReview] = useState(false);
     const [pending, setPending] = useState(false);
@@ -25,7 +33,7 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
 
     useEffect(() => {
         const controller = new AbortController();
-        request<{ factions: Faction[] }>('/api/onboarding/factions', { signal: controller.signal })
+        request<{ factions: FactionOption[] }>('/api/onboarding/factions', { signal: controller.signal })
             .then((result) => setFactions(result.factions))
             .catch((failure) => {
                 if (!controller.signal.aborted) setError(errorMessage(failure));
@@ -81,7 +89,7 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
                         </div>
                         <fieldset className="grid gap-2 sm:grid-cols-2" aria-describedby="faction-note">
                             <legend className="mb-1 text-sm font-medium">Faction</legend>
-                            <p id="faction-note" className="text-xs text-muted sm:col-span-2">Your faction sets your colors and banner. Every faction sails the same ships with the same strength.</p>
+                            <p id="faction-note" className="text-xs text-muted sm:col-span-2">Your faction sets your colors and banner, and grants one exclusive captain skill that is always ready in battle. Every faction sails the same ships with the same strength.</p>
                             {factions === null ? !error && <Spinner className="size-6 justify-self-center sm:col-span-2" /> : factions.map((entry) => (
                                 <label key={entry.id} className={factionClass}>
                                     <input className="sr-only" name="faction" type="radio" value={entry.id} required
@@ -92,6 +100,13 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
                                         <span id={`faction-${entry.id}`} className="grid gap-1 text-xs text-muted">
                                             <span className="italic text-gold">{entry.motto}</span>
                                             <span>{entry.description}</span>
+                                            <span className="mt-1 flex items-start gap-2 text-text">
+                                                <SkillIcon skillId={entry.skill.id} className="size-8 shrink-0" />
+                                                <span className="grid">
+                                                    <strong className="text-gold">{entry.skill.name} <span className="font-normal text-muted">· {targetLabels[entry.skill.target]}</span></strong>
+                                                    <span className="text-muted">{entry.skill.description}</span>
+                                                </span>
+                                            </span>
                                         </span>
                                     </span>
                                 </label>

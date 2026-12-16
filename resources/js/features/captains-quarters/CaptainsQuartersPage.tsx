@@ -3,14 +3,16 @@ import type { FormEvent } from 'react';
 import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
+import type { Faction } from '../../shared/FactionBadge';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { Select } from '../../shared/Select';
 import { Button, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { researchState } from './skillData';
-import type { ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
+import type { FactionSkill, ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
 
 interface CaptainsQuartersPageProps {
     skills: Skills;
+    faction: Faction;
     gold: number;
     now: number;
     onResearch: (skillId: string) => Promise<void>;
@@ -34,20 +36,36 @@ export function CaptainsQuartersPage(props: CaptainsQuartersPageProps) {
         </div>
         <div role="tabpanel" id={`quarters-panel-${tab}`} aria-labelledby={`quarters-tab-${tab}`}>
             {tab === 'research'
-                ? <ResearchTab skills={props.skills} gold={props.gold} now={props.now} onResearch={props.onResearch} />
+                ? <ResearchTab skills={props.skills} faction={props.faction} gold={props.gold} now={props.now} onResearch={props.onResearch} />
                 : <LoadoutTab skills={props.skills} now={props.now} onSave={props.onSaveLoadout} onActivate={props.onActivateLoadout} />}
         </div>
     </Panel>;
 }
 
+const targetLabels = { self: 'Own ship', enemy: 'One enemy', allies: 'All allies' } as const;
+
+/** The permanent faction skill, listed first among the skills: learned at onboarding, never researched or equipped. */
+function FactionSkillItem({ skill, faction }: { skill: FactionSkill; faction: Faction }) {
+    return <li className={`grid content-start gap-2 rounded-lg bg-deep p-3 ${woodTexture} ${insetPanel}`}>
+        <div className="flex items-center gap-3">
+            <SkillIcon skillId={skill.id} className="size-12 shrink-0" />
+            <strong className="flex-1">{skill.name}</strong>
+            <span className="text-xs font-semibold text-success">Learned</span>
+        </div>
+        <p className="text-sm text-muted">{skill.description}</p>
+        <p className="text-xs text-gold">{faction.name} exclusive skill · {targetLabels[skill.target]}</p>
+    </li>;
+}
+
 interface ResearchTabProps {
     skills: Skills;
+    faction: Faction;
     gold: number;
     now: number;
     onResearch: (skillId: string) => Promise<void>;
 }
 
-function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
+function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProps) {
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState('');
     const active = skills.catalog.find((skill) => researchState(skill, now) === 'researching');
@@ -74,6 +92,7 @@ function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         <ul className="grid gap-2 md:grid-cols-2" aria-label="Skills">
+            {skills.factionSkill && <FactionSkillItem skill={skills.factionSkill} faction={faction} />}
             {skills.catalog.map((skill) => {
                 const state = researchState(skill, now);
                 const short = gold < skill.researchCost;
@@ -124,7 +143,7 @@ function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
             </li>)}
         </ul>
         {/* Keyed so the form starts from the saved values of whichever preset is selected. */}
-        <LoadoutEditor key={loadout.position} loadout={loadout} learned={learned}
+        <LoadoutEditor key={loadout.position} loadout={loadout} learned={learned} factionSkill={skills.factionSkill}
             catalog={skills.catalog} maxSkills={skills.maxLoadoutSkills} active={loadout.position === skills.activeLoadout}
             onSave={onSave} onActivate={onActivate} />
     </div>;
@@ -132,6 +151,7 @@ function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
 
 interface LoadoutEditorProps {
     loadout: SkillLoadout;
+    factionSkill: FactionSkill | null;
     learned: SkillEntry[];
     catalog: SkillEntry[];
     maxSkills: number;
@@ -140,7 +160,7 @@ interface LoadoutEditorProps {
     onActivate: (position: number) => Promise<void>;
 }
 
-function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, onActivate }: LoadoutEditorProps) {
+function LoadoutEditor({ loadout, factionSkill, learned, catalog, maxSkills, active, onSave, onActivate }: LoadoutEditorProps) {
     const [name, setName] = useState(loadout.name);
     const [slots, setSlots] = useState(() => Array.from({ length: maxSkills }, (_, slot) => loadout.skillIds[slot] ?? ''));
     const [pending, setPending] = useState(false);
@@ -172,6 +192,13 @@ function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, o
         <Field label="Preset name" value={name} maxLength={24} required onChange={(event) => setName(event.target.value)} />
         <fieldset className="grid gap-2">
             <legend className={`${sectionHeading} mb-2`}>Skills</legend>
+            {factionSkill && <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs font-medium text-muted">
+                <span className="col-start-2">Faction slot · always equipped</span>
+                <SkillIcon skillId={factionSkill.id} className="row-start-2 size-12" />
+                <p className="row-start-2 rounded-md border border-line bg-ink px-3 py-2 text-sm text-text">
+                    <strong>{factionSkill.name}</strong> <span className="text-muted">— {factionSkill.description}</span>
+                </p>
+            </div>}
             {learned.length === 0 && <p className="text-sm text-muted">Research skills in the Skill Research tab to equip them here.</p>}
             {slots.map((skillId, slot) => (
                 <label key={slot} className="grid grid-cols-[3rem_minmax(0,1fr)] items-end gap-x-3 gap-y-1 text-xs font-medium text-muted">

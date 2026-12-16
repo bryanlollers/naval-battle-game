@@ -184,7 +184,7 @@ class GameController extends Controller
         $research = $player->skillResearch()->get()->keyBy('skill_id');
         // Research order: by the sea batch that unlocks each skill, then catalog order (usort is stable).
         $seaOrder = array_flip(array_keys(CaptainSkillCatalog::RESEARCH));
-        $catalog = $this->skillCatalog->all();
+        $catalog = $this->skillCatalog->universal();
         usort($catalog, fn (CaptainSkill $a, CaptainSkill $b) => $seaOrder[$a->seaId] <=> $seaOrder[$b->seaId]);
 
         return [
@@ -219,6 +219,15 @@ class GameController extends Controller
             ])->values(),
             'activeLoadout' => $player->active_skill_loadout,
             'maxLoadoutSkills' => SkillLoadout::MAX_SKILLS,
+            // Always learned and always in battle; never researched or placed in a preset.
+            'factionSkill' => ($factionSkill = $this->skillCatalog->forFaction($player->faction)) === null ? null : [
+                'id' => $factionSkill->id,
+                'name' => $factionSkill->name,
+                'description' => $factionSkill->description,
+                'target' => $factionSkill->target->value,
+                'requiredTargeting' => $factionSkill->requiredTargeting?->value,
+                'faction' => $player->faction->value,
+            ],
         ];
     }
 

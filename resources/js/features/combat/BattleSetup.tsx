@@ -88,7 +88,9 @@ export function BattleSetup({ catalog, config, onApply, onCancel }: Props) {
         <div className="grid gap-4 lg:grid-cols-2">
             <div className="grid content-start gap-3">
                 <FleetEditor side="player" catalog={catalog} fleet={draft.player} preview={preview?.player} onChange={(fleet) => updateFleet('player', fleet)} />
-                <LoadoutEditor catalog={catalog} skillIds={draft.skills} onChange={(skills) => setDraft((current) => ({ ...current, skills }))} />
+                <LoadoutEditor catalog={catalog} skillIds={draft.skills} factionSkillId={draft.factionSkillId}
+                    onChange={(skills) => setDraft((current) => ({ ...current, skills }))}
+                    onFactionSkillChange={(factionSkillId) => setDraft((current) => ({ ...current, factionSkillId }))} />
             </div>
             <div className="grid content-start gap-3">
                 <label className={labelClass}>Opponent
@@ -145,8 +147,21 @@ function FleetEditor({ side, catalog, fleet, preview, onChange }: FleetEditorPro
     </section>;
 }
 
-/** The player fleet's skill loadout: up to three distinct skills, usable once per battle by any of its ships. No research needed here. */
-function LoadoutEditor({ catalog, skillIds, onChange }: { catalog: Catalog; skillIds: string[]; onChange: (skillIds: string[]) => void }) {
+interface LoadoutEditorProps {
+    catalog: Catalog;
+    skillIds: string[];
+    factionSkillId: string | null;
+    onChange: (skillIds: string[]) => void;
+    onFactionSkillChange: (factionSkillId: string | null) => void;
+}
+
+/**
+ * The player fleet's skill loadout: any one faction skill plus up to three distinct universal skills, usable once per battle
+ * by any of its ships. No research or faction needed here.
+ */
+function LoadoutEditor({ catalog, skillIds, factionSkillId, onChange, onFactionSkillChange }: LoadoutEditorProps) {
+    const universal = catalog.skills.filter((skill) => skill.faction === null);
+    const exclusive = catalog.skills.filter((skill) => skill.faction !== null);
     const slots = Array.from({ length: maxLoadoutSkills }, (_, slot) => skillIds[slot] ?? '');
 
     function choose(slot: number, skillId: string) {
@@ -155,10 +170,14 @@ function LoadoutEditor({ catalog, skillIds, onChange }: { catalog: Catalog; skil
 
     return <fieldset className="grid gap-2 rounded-lg border border-line bg-deep p-3">
         <legend className="px-1 text-sm font-bold">Player skill loadout</legend>
+        <label className={labelClass}>Faction skill
+            <Select className={selectClass} value={factionSkillId ?? ''} onChange={(value) => onFactionSkillChange(value === '' ? null : value)}
+                options={[{ value: '', label: 'None' }, ...exclusive.map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
+        </label>
         {slots.map((skillId, slot) => (
             <label key={slot} className={labelClass}>Skill {slot + 1}
                 <Select className={selectClass} value={skillId} onChange={(value) => choose(slot, value)}
-                    options={[{ value: '', label: 'Empty' }, ...catalog.skills
+                    options={[{ value: '', label: 'Empty' }, ...universal
                         .filter((skill) => skill.id === skillId || !skillIds.includes(skill.id))
                         .map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
             </label>

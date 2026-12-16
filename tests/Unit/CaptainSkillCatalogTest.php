@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Catalogs\CaptainSkillCatalog;
 use App\Data\CaptainSkill;
+use App\Enums\ShipFaction;
 use App\Enums\SkillCategory;
 use App\Enums\SkillTarget;
 use App\Enums\WeaponTargeting;
@@ -12,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 class CaptainSkillCatalogTest extends TestCase
 {
-    public function test_it_lists_the_thirteen_skills_with_their_balance_baseline(): void
+    public function test_it_lists_the_thirteen_universal_skills_with_their_balance_baseline(): void
     {
         $catalog = new CaptainSkillCatalog;
         $expected = [
@@ -32,7 +33,7 @@ class CaptainSkillCatalogTest extends TestCase
         ];
 
         $actual = [];
-        foreach ($catalog->all() as $skill) {
+        foreach ($catalog->universal() as $skill) {
             $actual[] = [
                 $skill->id,
                 $skill->target,
@@ -57,13 +58,13 @@ class CaptainSkillCatalogTest extends TestCase
     {
         $skills = (new CaptainSkillCatalog)->all();
 
-        $this->assertCount(13, array_unique(array_map(fn (CaptainSkill $skill) => $skill->id, $skills)));
-        $this->assertCount(13, array_unique(array_map(fn (CaptainSkill $skill) => $skill->name, $skills)));
+        $this->assertCount(20, array_unique(array_map(fn (CaptainSkill $skill) => $skill->id, $skills)));
+        $this->assertCount(20, array_unique(array_map(fn (CaptainSkill $skill) => $skill->name, $skills)));
     }
 
     public function test_every_sea_has_a_research_batch(): void
     {
-        $seas = array_unique(array_map(fn (CaptainSkill $skill) => $skill->seaId, (new CaptainSkillCatalog)->all()));
+        $seas = array_unique(array_map(fn (CaptainSkill $skill) => $skill->seaId, (new CaptainSkillCatalog)->universal()));
 
         $this->assertSame(array_keys(CaptainSkillCatalog::RESEARCH), array_values($seas));
     }
@@ -87,5 +88,47 @@ class CaptainSkillCatalogTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         new CaptainSkill('broken', 'Broken', 'Bad modifier.', SkillCategory::OffensiveBuff, SkillTarget::Self, 'lantern-sea', 1, 1, modifiers: ['luck' => 10], duration: 2);
+    }
+
+    public function test_each_faction_has_one_exclusive_skill(): void
+    {
+        $catalog = new CaptainSkillCatalog;
+        $expected = [
+            'crimson-corsairs' => ['crimson-fury', SkillTarget::Self, ['damage-dealt' => 35, 'accuracy' => 10], 0],
+            'blackwake-brotherhood' => ['blackwake-terror', SkillTarget::Enemy, ['damage-dealt' => -20, 'accuracy' => -10], 0],
+            'violet-covenant' => ['deceptive-tactics', SkillTarget::Self, ['evasion' => 10, 'accuracy' => 15], 0],
+            'sapphire-marauders' => ['riding-the-tide', SkillTarget::Allies, ['evasion' => 10, 'damage-dealt' => 10], 0],
+            'emerald-reavers' => ['reavers-resilience', SkillTarget::Self, ['damage-taken' => -15], 15],
+            'royal-lion-armada' => ['royal-command', SkillTarget::Allies, ['damage-dealt' => 10, 'damage-taken' => -10], 0],
+            'dreadtide-legion' => ['soul-harvest', SkillTarget::Self, ['life-steal' => 30], 0],
+        ];
+
+        foreach (ShipFaction::cases() as $faction) {
+            $skill = $catalog->forFaction($faction);
+            $this->assertNotNull($skill);
+            $this->assertSame($expected[$faction->value], [$skill->id, $skill->target, $skill->modifiers, $skill->healPercent]);
+            $this->assertSame($faction, $skill->faction);
+            $this->assertNull($skill->seaId);
+            $this->assertSame([0, 0, CaptainSkillCatalog::EFFECT_TURNS], [$skill->researchCost, $skill->researchHours, $skill->duration]);
+
+            $available = $catalog->availableTo($faction);
+            $this->assertCount(14, $available);
+            $this->assertSame([$skill], array_values(array_filter($available, fn (CaptainSkill $entry) => $entry->isExclusive())));
+        }
+
+    }
+
+    public function test_it_rejects_an_exclusive_skill_with_research_requirements(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new CaptainSkill('bad-skill', 'Bad', 'Bad.', SkillCategory::OffensiveBuff, SkillTarget::Self, null, 100, 1, ['damage-dealt' => 10], 2, faction: ShipFaction::CrimsonCorsairs);
+    }
+
+    public function test_it_rejects_a_universal_skill_without_a_sea(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new CaptainSkill('bad-skill', 'Bad', 'Bad.', SkillCategory::OffensiveBuff, SkillTarget::Self, null, 100, 1, ['damage-dealt' => 10], 2);
     }
 }

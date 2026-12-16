@@ -43,7 +43,7 @@ class BattleApiTest extends TestCase
             ->assertJsonPath('combatants.0.shipId', $player->ships()->sole()->id)
             ->assertJsonPath('events.0.sequence', 1)
             ->assertJsonPath('events.0.type', 'battle_started')
-            ->assertJsonPath('skills', [])
+            ->assertJsonPath('skills', [['id' => 'royal-command', 'used' => false, 'blocker' => null]])
             ->assertJsonPath('controls.attackTargets', 1)
             ->assertJsonPath('controls.skillUsedThisTurn', false)
             ->assertJsonPath('repairs', []);
@@ -143,6 +143,33 @@ class BattleApiTest extends TestCase
         // A stale version is a conflict.
         $this->postJson($url, [...$this->action($battle, 'defend', 'y'), 'version' => 0])->assertConflict();
         $this->assertSame(1, Battle::findOrFail($battle['id'])->version);
+    }
+
+    public function test_the_faction_skill_joins_the_active_preset_in_battle(): void
+    {
+        $player = $this->onboardPlayer();
+        foreach (['deadeye', 'full-broadside', 'evasive-maneuver'] as $skillId) {
+            $player->skillResearch()->create(['skill_id' => $skillId, 'completes_at' => now()->subMinute()]);
+        }
+        $player->skillLoadouts()->where('position', 1)->update(['skill_ids' => ['deadeye', 'full-broadside', 'evasive-maneuver']]);
+
+        $battle = $this->startBattle($player);
+        $this->assertSame(['royal-command', 'deadeye', 'full-broadside', 'evasive-maneuver'], array_column($battle['skills'], 'id'));
+        $this->assertSame(['deadeye', 'full-broadside', 'evasive-maneuver'], $player->skillLoadouts()->where('position', 1)->sole()->skill_ids);
+
+        // The faction skill activates under the ordinary rules: one skill per turn, once per battle.
+        $url = "/api/battles/{$battle['id']}/actions";
+        $after = $this->postJson($url, $this->action($battle, 'skill', 's1', [], 'royal-command'))->assertOk()->json();
+        $this->assertTrue(collect($after['skills'])->firstWhere('id', 'royal-command')['used']);
+        $this->postJson($url, $this->action($after, 'skill', 's2', [], 'deadeye'))->assertUnprocessable()->assertJsonValidationErrors('action');
+    }
+
+    public function test_an_empty_preset_still_carries_the_faction_skill(): void
+    {
+        $player = $this->onboardPlayer();
+        $player->update(['active_skill_loadout' => 3]);
+
+        $this->assertSame(['royal-command'], array_column($this->startBattle($player)['skills'], 'id'));
     }
 
     public function test_escape_returns_the_finalized_result(): void

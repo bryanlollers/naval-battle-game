@@ -39,7 +39,7 @@ export interface WeaponDesign {
     count: number | null;
 }
 
-export type SkillModifier = 'damage-dealt' | 'damage-taken' | 'accuracy' | 'evasion' | 'speed' | 'armor-ignored' | 'follow-up-volley' | 'focused-fire';
+export type SkillModifier = 'damage-dealt' | 'damage-taken' | 'accuracy' | 'evasion' | 'speed' | 'armor-ignored' | 'follow-up-volley' | 'focused-fire' | 'life-steal';
 export type SkillTarget = 'self' | 'enemy' | 'allies';
 
 /** A battle skill, usable once per battle by one ship of the side whose loadout holds it (CaptainSkillCatalog). */
@@ -56,6 +56,8 @@ export interface CaptainSkill {
     healPercent: number;
     maxHullPercent: number | null;
     requiredTargeting: Targeting | null;
+    /** The faction this skill is exclusive to; null for universal skills. */
+    faction: string | null;
 }
 
 export interface Part {
