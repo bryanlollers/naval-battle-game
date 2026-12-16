@@ -13,7 +13,7 @@ class SettingsTest extends TestCase
     private function onboard(string $email, string $name): User
     {
         $user = User::factory()->create(['email' => $email]);
-        $this->actingAs($user)->postJson('/api/onboarding', ['name' => $name, 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $this->actingAs($user)->postJson('/api/onboarding', ['name' => $name, 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertNoContent();
 
         return $user;
     }

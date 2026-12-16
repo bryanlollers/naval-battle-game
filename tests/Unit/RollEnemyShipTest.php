@@ -67,14 +67,50 @@ class RollEnemyShipTest extends TestCase
         $weapons = new WeaponCatalog;
 
         for ($i = 0; $i < 50; $i++) {
-            $enemy = $action->execute($battle, ShipFaction::Naval);
+            $enemy = $action->execute($battle, ShipFaction::VioletCovenant);
 
-            $this->assertSame(ShipFaction::Pirate, $ships->find($enemy->designId)->faction);
+            $this->assertSame(ShipFaction::VioletCovenant, $ships->find($enemy->designId)->faction);
             $this->assertGreaterThanOrEqual(21, $enemy->level);
             $this->assertLessThanOrEqual(25, $enemy->level);
             $this->assertSame(WeaponRarity::Rare, $weapons->find($enemy->weaponDesignId)?->rarity);
             $this->assertSame($enemy->level - 21, $enemy->weaponEnhancement);
             $this->assertSame(intdiv($enemy->level, 5), $enemy->upgrades->hull);
+        }
+    }
+
+    public function test_starting_sea_enemies_carry_only_single_target_weapons(): void
+    {
+        $action = new RollEnemyShip(new WeaponCatalog, new Randomizer(new Mt19937(7)));
+        $weapons = new WeaponCatalog;
+        $rolled = fn (string $missionId) => array_unique(array_map(
+            fn () => $weapons->find($action->execute((new MissionCatalog)->find($missionId), ShipFaction::RoyalLionArmada)->weaponDesignId)->type->id,
+            range(1, 300),
+        ));
+
+        // The four single-target types, and nothing else, in the starting sea past its first subarea.
+        $starting = $rolled('longwake-reach-battle');
+        sort($starting);
+        $this->assertSame(['heavy-cannon', 'long-gun', 'standard-cannon', 'twin-cannon'], $starting);
+
+        // Every type from the second sea on.
+        $this->assertCount(count($weapons->types()), $rolled('black-current-battle'));
+    }
+
+    public function test_first_subarea_enemies_carry_a_bare_standard_cannon(): void
+    {
+        $action = new RollEnemyShip(new WeaponCatalog, new Randomizer(new Mt19937(3)));
+        $battle = (new MissionCatalog)->find('beacon-roads-battle');
+        $weapons = new WeaponCatalog;
+
+        for ($i = 0; $i < 100; $i++) {
+            $enemy = $action->execute($battle, ShipFaction::RoyalLionArmada);
+            $weapon = $weapons->find($enemy->weaponDesignId);
+
+            $this->assertSame('standard-cannon', $weapon->type->id);
+            $this->assertSame(WeaponRarity::Common, $weapon->rarity);
+            $this->assertSame(0, $enemy->weaponEnhancement);
+            $this->assertSame(0, $enemy->upgrades->hull);
+            $this->assertLessThanOrEqual(5, $enemy->level);
         }
     }
 

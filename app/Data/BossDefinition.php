@@ -3,6 +3,7 @@
 namespace App\Data;
 
 use App\Enums\BossRole;
+use App\Enums\ShipFaction;
 use InvalidArgumentException;
 
 /** One major boss encounter: the fixed fleet that guards a sea, and the reward for its first defeat. */
@@ -18,6 +19,7 @@ final readonly class BossDefinition
      * @param  int  $defensePercent  Flagship defense, in percent of its upgraded value.
      * @param  list<BossSkill>  $skills  The flagship's skills.
      * @param  string  $background  Battle background id.
+     * @param  ShipFaction  $faction  The colors the fleet flies; a player of the same faction meets a rival's ships instead.
      */
     public function __construct(
         public string $id,
@@ -34,7 +36,12 @@ final readonly class BossDefinition
         public int $xp,
         public int $gold,
         public string $background,
+        public ShipFaction $faction,
     ) {
+        if (! $faction->isSelectable()) {
+            throw new InvalidArgumentException("Boss [{$id}] must sail under a selectable faction.");
+        }
+
         $count = count($combatants);
         if ($count < 1 || $count > self::MAX_SHIPS) {
             throw new InvalidArgumentException("Boss [{$id}] needs 1 to ".self::MAX_SHIPS.' ships.');

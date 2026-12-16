@@ -35,7 +35,7 @@ class BossCatalogTest extends TestCase
             $this->assertSame($sea->bossLevel, $boss->requiredLevel);
             $this->assertSame($sea->bossLevel, $boss->flagship()->level);
             $this->assertSame($boss, $bosses->forMission($boss->missionId));
-            $this->assertContains($boss->background, ['day', 'night', 'sunset']);
+            $this->assertContains($boss->background, ['day', 'night', 'sunset', 'clear', 'overcast', 'fog', 'rain', 'storm', 'moonlit', 'vortex']);
 
             foreach ($boss->combatants as $ship) {
                 $this->assertNotNull($weapons->find($ship->weaponDesignId), $ship->weaponDesignId);
@@ -54,7 +54,7 @@ class BossCatalogTest extends TestCase
 
         $this->assertSame([2, 3, 3, 3, 3], array_map(fn ($boss) => count($boss->combatants), $bosses->all()));
         $this->assertSame([2_000, 4_000, 6_000, 8_000, 0], array_map(fn ($boss) => $boss->xp, $bosses->all()));
-        $this->assertSame(300_000, array_sum(array_map(fn ($boss) => $boss->gold, $bosses->all())));
+        $this->assertSame(450_000, array_sum(array_map(fn ($boss) => $boss->gold, $bosses->all())));
         $this->assertSame(
             [['black-broadside'], ['ride-the-winds'], ['iron-bastion', 'reinforced-bulkheads'], ['gathering-storm', 'tempest-barrage'], ['sovereigns-command', 'unbreakable-dominion', 'final-reckoning']],
             array_map(fn ($boss) => array_map(fn ($skill) => $skill->id, $boss->skills), $bosses->all()),
@@ -65,19 +65,43 @@ class BossCatalogTest extends TestCase
     public function test_the_fleet_applies_upgrades_then_flagship_multipliers(): void
     {
         $boss = (new BossCatalog)->find('black-lantern');
-        [$escort, $flagship] = (new BuildBossFleet)->execute($boss, ShipFaction::Naval);
+        [$escort, $flagship] = (new BuildBossFleet)->execute($boss, ShipFaction::RoyalLionArmada);
 
-        $this->assertSame(['e1', 1, 'Beacon Stalker', 'pirate-sloop', BossRole::Escort, 8], [$escort->id, $escort->position, $escort->name, $escort->designId, $escort->role, $escort->level]);
-        $this->assertSame(['e2', 2, 'pirate-brig', BossRole::Flagship], [$flagship->id, $flagship->position, $flagship->designId, $flagship->role]);
+        $this->assertSame(['e1', 1, 'Beacon Stalker', 'blackwake-brotherhood-sloop', BossRole::Escort, 8], [$escort->id, $escort->position, $escort->name, $escort->designId, $escort->role, $escort->level]);
+        $this->assertSame(['e2', 2, 'blackwake-brotherhood-brig', BossRole::Flagship], [$flagship->id, $flagship->position, $flagship->designId, $flagship->role]);
         $this->assertSame('heavy-cannon', $flagship->weapon->designId);
 
-        $brig = RollEnemyShip::upgradesFor(10)->applyTo((new ShipCatalog)->find('pirate-brig')->baseStats);
+        $brig = RollEnemyShip::upgradesFor(10)->applyTo((new ShipCatalog)->find('blackwake-brotherhood-brig')->baseStats);
         $this->assertSame((int) round($brig->hullPoints * 1.4), $flagship->stats->hullPoints);
         $this->assertSame((int) round($brig->attack * 1.1), $flagship->stats->attack);
         $this->assertSame((int) round($brig->defense * 1.05), $flagship->stats->defense);
         $this->assertSame($brig->speed, $flagship->stats->speed);
 
-        $sloop = RollEnemyShip::upgradesFor(8)->applyTo((new ShipCatalog)->find('pirate-sloop')->baseStats);
+        $sloop = RollEnemyShip::upgradesFor(8)->applyTo((new ShipCatalog)->find('blackwake-brotherhood-sloop')->baseStats);
         $this->assertSame($sloop->hullPoints, $escort->stats->hullPoints);
+    }
+
+    public function test_the_whole_boss_fleet_sails_the_boss_sheet(): void
+    {
+        foreach ((new BossCatalog)->all() as $boss) {
+            $this->assertFileExists(dirname(__DIR__, 2)."/public/assets/battle/boss-{$boss->id}-se.webp");
+
+            foreach ((new BuildBossFleet)->execute($boss, ShipFaction::BlackwakeBrotherhood) as $ship) {
+                $this->assertSame("boss-{$boss->id}-{$ship->shipType->value}", $ship->sprite);
+            }
+        }
+    }
+
+    public function test_a_boss_flies_a_rival_faction_when_the_player_shares_its_own(): void
+    {
+        $boss = (new BossCatalog)->find('black-lantern');
+        $this->assertSame(ShipFaction::BlackwakeBrotherhood, $boss->faction);
+
+        $fleet = (new BuildBossFleet)->execute($boss, ShipFaction::BlackwakeBrotherhood);
+        $ships = new ShipCatalog;
+
+        foreach ($fleet as $ship) {
+            $this->assertContains($ships->find($ship->designId)->faction, ShipFaction::BlackwakeBrotherhood->rivals());
+        }
     }
 }

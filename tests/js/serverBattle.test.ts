@@ -7,7 +7,7 @@ import type { BattleEvent, ServerBattle, ServerCombatant } from '../../resources
 const stats = { hullPoints: 100, attack: 10, defense: 0, accuracy: 90, evasion: 0, speed: 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0 };
 
 const catalog = {
-    ships: [{ id: 'naval-sloop', name: 'Naval Sloop', type: 'sloop', faction: 'naval', baseStats: stats }],
+    ships: [{ id: 'royal-lion-armada-sloop', name: 'Armada Sloop', type: 'sloop', faction: 'royal-lion-armada', baseStats: stats }],
     weapons: [{ id: 'standard-cannon', name: 'Standard Cannon', typeId: 'standard-cannon', rarity: 'common', icon: 'standard-cannon', damagePercent: 100, accuracy: 90, targeting: 'single-target', count: 1 }],
     skills: [{ id: 'full-broadside', name: 'Full Broadside', description: '', category: '', target: 'self', modifiers: { 'damage-dealt': 75 }, duration: 2, healPercent: 0, maxHullPercent: null, requiredTargeting: null }],
     rarities: [], parts: [], referenceDamage: 20, maxPartLevel: 10, maxEnhancement: 10, enhancementDamagePercentPerLevel: 5,
@@ -15,9 +15,9 @@ const catalog = {
 
 function combatant(id: string, side: 'player' | 'enemy', position: number): ServerCombatant {
     return {
-        id, side, position, name: id, designId: 'naval-sloop', shipType: 'sloop', level: 1, stats,
+        id, side, position, name: id, designId: 'royal-lion-armada-sloop', shipType: 'sloop', level: 1, stats,
         weapon: { designId: 'standard-cannon', name: 'Standard Cannon', rarity: 'common', enhancement: 0, damage: 20, accuracy: 90, targeting: 'single-target', count: 1 },
-        shipId: null, role: null, hull: 100, maxHull: 100, defending: false, waited: false, effects: [],
+        shipId: null, role: null, sprite: null, hull: 100, maxHull: 100, defending: false, waited: false, effects: [],
     };
 }
 

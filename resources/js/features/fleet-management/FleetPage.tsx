@@ -3,11 +3,12 @@ import type { FormEvent } from 'react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
+import { showNotice } from '../../shared/notice';
 import type { Salvage } from '../../shared/salvage';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { isUnderRepair, type Ship } from '../../shared/shipData';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, Field, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
 
 interface FleetShip {
     id: number;
@@ -96,7 +97,6 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
     const [addition, setAddition] = useState('');
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     const [disbanding, setDisbanding] = useState(false);
     const away = fleet.salvage !== null && Date.parse(fleet.salvage.completesAt) > now;
     const available = ships.filter((ship) => !order.includes(ship.id) && !takenShipIds.includes(ship.id));
@@ -107,7 +107,6 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
         setOrder(next);
         if (next.includes(Number(addition))) setAddition('');
         setError('');
-        setNotice('');
     }
 
     function move(index: number, offset: number) {
@@ -120,10 +119,9 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
     async function run(action: () => Promise<void>, success: string) {
         setPending(true);
         setError('');
-        setNotice('');
         try {
             await action();
-            setNotice(success);
+            showNotice(success);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -140,7 +138,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
         <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-48 flex-1">
                 <Field label="Fleet name" value={name} maxLength={24} required disabled={locked}
-                    onChange={(event) => { setName(event.target.value); setError(''); setNotice(''); }} />
+                    onChange={(event) => { setName(event.target.value); setError(''); }} />
             </div>
             <p className="text-sm text-muted">{order.length} of {maxShips} slots filled</p>
         </div>
@@ -159,7 +157,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                         <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
                         <span className="grid min-w-0">
                             <strong className="wrap-anywhere">{ship.name}</strong>
-                            <span className="text-xs capitalize text-muted">{ship.faction} · {ship.type}</span>
+                            <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {ship.repair && isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy" role="status">
                                 Under repair · <span className="tabular-nums">{countdown(ship.repair.completesAt, now)}</span>
                             </span>}
@@ -180,7 +178,6 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                 onClick={() => { edit([...order, Number(addition)]); setAddition(''); }}>Add to Fleet</Button>
         </div>}
         {error && <ErrorText>{error}</ErrorText>}
-        {notice && <NoticeText>{notice}</NoticeText>}
         <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" disabled={locked || !changed || name.trim() === ''}>{pending ? 'Saving…' : 'Save Fleet'}</Button>
             {changed && <Button disabled={pending} onClick={() => { setName(fleet.name); setOrder(fleet.shipIds); setAddition(''); setError(''); }}>Discard Changes</Button>}

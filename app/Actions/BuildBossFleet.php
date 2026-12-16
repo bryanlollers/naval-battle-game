@@ -15,7 +15,8 @@ use App\Enums\ShipFaction;
 use LogicException;
 
 /**
- * Builds a boss's fixed fleet as enemy combatants: ships of the player's opposing faction with the normal enemy part
+ * Builds a boss's fixed fleet as enemy combatants: ships of the boss's faction (or a rival when the player shares it), drawn
+ * with the boss's own sheet (boss-<boss id>-<type>), with the normal enemy part
  * upgrades for their level, then the flagship's hull, attack and defense multipliers, then the usual stat caps.
  */
 final readonly class BuildBossFleet
@@ -37,7 +38,8 @@ final readonly class BuildBossFleet
 
     private function combatant(BossDefinition $boss, BossCombatant $ship, int $position, ShipFaction $playerFaction): Combatant
     {
-        $designId = $playerFaction->opponent()->value.'-'.$ship->shipType->value;
+        $faction = $boss->faction === $playerFaction ? $playerFaction->rivals()[0] : $boss->faction;
+        $designId = $faction->value.'-'.$ship->shipType->value;
         $design = $this->ships->find($designId) ?? throw new LogicException("Unknown boss ship design [{$designId}].");
         $weapon = $this->weapons->find($ship->weaponDesignId) ?? throw new LogicException("Unknown boss weapon [{$ship->weaponDesignId}].");
 
@@ -62,6 +64,7 @@ final readonly class BuildBossFleet
             stats: Combatant::capped($stats),
             weapon: CombatWeapon::fromDesign($weapon, $ship->weaponEnhancement),
             role: $ship->role,
+            sprite: "boss-{$boss->id}-{$design->type->value}",
         );
     }
 

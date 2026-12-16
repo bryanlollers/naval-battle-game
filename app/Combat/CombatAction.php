@@ -4,7 +4,7 @@ namespace App\Combat;
 
 use InvalidArgumentException;
 
-/** One action submitted for the active ship (or a player surrender). */
+/** One action submitted for the active ship (or a player escape). */
 final readonly class CombatAction
 {
     /**
@@ -42,8 +42,8 @@ final readonly class CombatAction
         return new self(ActionType::Skill, $targets, $skillId);
     }
 
-    public static function surrender(): self
+    public static function escape(): self
     {
-        return new self(ActionType::Surrender);
+        return new self(ActionType::Escape);
     }
 }

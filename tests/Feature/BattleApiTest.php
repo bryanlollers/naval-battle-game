@@ -145,20 +145,20 @@ class BattleApiTest extends TestCase
         $this->assertSame(1, Battle::findOrFail($battle['id'])->version);
     }
 
-    public function test_surrender_returns_the_finalized_result(): void
+    public function test_escape_returns_the_finalized_result(): void
     {
         $player = $this->onboardPlayer();
         $battle = $this->startBattle($player);
 
-        $this->postJson("/api/battles/{$battle['id']}/actions", $this->action($battle, 'surrender', 's1'))->assertOk()
-            ->assertJsonPath('outcome', 'surrendered')
+        $this->postJson("/api/battles/{$battle['id']}/actions", $this->action($battle, 'escape', 's1'))->assertOk()
+            ->assertJsonPath('outcome', 'escaped')
             ->assertJsonPath('activeCombatantId', null)
             ->assertJsonPath('controls', null)
             ->assertJsonPath('repairs', [])
             ->assertJsonPath('events.0.type', 'battle_ended');
 
         $this->getJson('/api/battles/active')->assertOk()->assertJsonPath('battle', null);
-        $this->getJson("/api/battles/{$battle['id']}")->assertOk()->assertJsonPath('outcome', 'surrendered');
+        $this->getJson("/api/battles/{$battle['id']}")->assertOk()->assertJsonPath('outcome', 'escaped');
         $this->postJson("/api/battles/{$battle['id']}/actions", [...$this->action($battle, 'defend', 's2'), 'version' => 2])->assertConflict();
     }
 
@@ -170,7 +170,7 @@ class BattleApiTest extends TestCase
         $this->onboardPlayer('Other Captain');
 
         $this->getJson("/api/battles/{$battle['id']}")->assertNotFound();
-        $this->postJson("/api/battles/{$battle['id']}/actions", $this->action($battle, 'surrender', 'x'))->assertNotFound();
+        $this->postJson("/api/battles/{$battle['id']}/actions", $this->action($battle, 'escape', 'x'))->assertNotFound();
         $this->getJson('/api/battles/active')->assertOk()->assertJsonPath('battle', null);
     }
 
@@ -200,7 +200,7 @@ class BattleApiTest extends TestCase
     private function onboardPlayer(string $name = 'Battle Captain'): Player
     {
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => $name, 'faction' => 'naval', 'confirmed' => true])->assertSuccessful();
+        $this->postJson('/api/onboarding', ['name' => $name, 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertSuccessful();
 
         return Player::query()->where('name', $name)->sole();
     }

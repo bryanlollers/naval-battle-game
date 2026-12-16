@@ -1,6 +1,10 @@
 // Battle background variants: square images in public/assets/battle/backgrounds/<id>.webp.
 // To add one, save the image there and add its id to this list.
-export const backgrounds = ['day', 'night', 'sunset'] as const;
+export const backgrounds = ['day', 'night', 'sunset', 'clear', 'overcast', 'fog', 'rain', 'storm', 'moonlit', 'vortex'] as const;
+
+/** Reserved backgrounds (e.g. for bosses) are left out of the random roll for regular battles. */
+const reserved: readonly BackgroundId[] = ['moonlit', 'vortex'];
+const rollable = backgrounds.filter((id) => !reserved.includes(id));
 
 export type BackgroundId = (typeof backgrounds)[number];
 
@@ -12,9 +16,13 @@ export function chooseBackground(encounterBackground: BackgroundId): BackgroundI
     return backgrounds.find((id) => id === requested) ?? encounterBackground;
 }
 
-/** A background that varies between battles but stays the same for one battle, so a resumed battle keeps its look. */
-export function battleBackground(battleId: number): BackgroundId {
+/**
+ * A background that varies between battles but stays the same for one battle, so a resumed battle keeps its look.
+ * A ghost fleet always sails under the moonlit sky.
+ */
+export function battleBackground(battleId: number, ghostFleet = false): BackgroundId {
+    if (ghostFleet) return chooseBackground('moonlit');
     // Knuth's multiplicative hash spreads consecutive ids across the list.
     const hash = Math.imul(battleId, 2654435761) >>> 0;
-    return chooseBackground(backgrounds[hash % backgrounds.length]);
+    return chooseBackground(rollable[hash % rollable.length]);
 }

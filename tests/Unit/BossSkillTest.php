@@ -38,7 +38,7 @@ class BossSkillTest extends TestCase
             side: str_starts_with($id, 'p') ? Side::Player : Side::Enemy,
             position: (int) substr($id, 1),
             name: $id,
-            designId: 'pirate-sloop',
+            designId: 'crimson-corsairs-sloop',
             shipType: ShipType::Sloop,
             level: 1,
             stats: new ShipStats($hull, 20, 0, 100, 0, $speed, 0, 150, 0),

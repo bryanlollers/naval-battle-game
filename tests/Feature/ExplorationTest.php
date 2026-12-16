@@ -31,8 +31,8 @@ class ExplorationTest extends TestCase
         ], $response->json('seas.0.missions.*.id'));
         $response->assertJsonPath('seas.0.missions.0.summary', 'Comb the shallows below the beacon towers for cargo lost in the fog.')
             ->assertJsonPath('seas.0.missions.0.durations', [
-                ['hours' => 1, 'gold' => 2_000], ['hours' => 2, 'gold' => 4_000],
-                ['hours' => 4, 'gold' => 8_000], ['hours' => 8, 'gold' => 16_000],
+                ['hours' => 1, 'gold' => 3_000], ['hours' => 2, 'gold' => 6_000],
+                ['hours' => 4, 'gold' => 12_000], ['hours' => 8, 'gold' => 24_000],
             ])
             ->assertJsonPath('seas.0.missions.0.minEnemyLevel', null)
             ->assertJsonPath('seas.0.missions.1.minEnemyLevel', 1)
@@ -52,8 +52,9 @@ class ExplorationTest extends TestCase
             ->assertJsonPath('seas.0.boss.minLevel', 10)
             ->assertJsonPath('seas.0.boss.levelReached', false)
             ->assertJsonPath('seas.0.boss.shipCount', 2)
+            ->assertJsonPath('seas.0.boss.sprite', ['faction' => 'boss-black-lantern', 'type' => 'brig'])
             ->assertJsonPath('seas.0.boss.xp', 2_000)
-            ->assertJsonPath('seas.0.boss.gold', 20_000)
+            ->assertJsonPath('seas.0.boss.gold', 30_000)
             ->assertJsonPath('seas.0.boss.defeated', false)
             ->assertJsonPath('seas.1.unlocked', false);
     }
@@ -94,7 +95,7 @@ class ExplorationTest extends TestCase
         $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'longwake-reach-salvage', 'hours' => 2])->assertCreated()
             ->assertJsonPath('fleets.0.salvage.missionId', 'longwake-reach-salvage')
             ->assertJsonPath('fleets.0.salvage.hours', 2)
-            ->assertJsonPath('fleets.0.salvage.gold', 8_000)
+            ->assertJsonPath('fleets.0.salvage.gold', 12_000)
             ->assertJsonPath('fleets.1.salvage', null)
             ->assertJsonPath('gold', $gold);
 
@@ -114,7 +115,7 @@ class ExplorationTest extends TestCase
 
         $this->getJson('/api/exploration')->assertOk()
             ->assertJsonPath('fleets.0.salvage', null)
-            ->assertJsonPath('gold', $gold + 8_000);
+            ->assertJsonPath('gold', $gold + 12_000);
         $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])->assertCreated();
     }
 
@@ -123,7 +124,7 @@ class ExplorationTest extends TestCase
         $this->onboardPlayer();
         $fleet = Player::sole()->fleets()->sole()->id;
         $foreign = User::factory()->create()->player()->create([
-            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1,
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'crimson-corsairs', 'level' => 1,
         ])->fleets()->create(['name' => 'Fleet 1'])->id;
 
         $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-battle', 'hours' => 1])
@@ -173,7 +174,7 @@ class ExplorationTest extends TestCase
     private function onboardPlayer(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => 'Salvage Captain', 'faction' => 'naval', 'confirmed' => true])->assertSuccessful();
+        $this->postJson('/api/onboarding', ['name' => 'Salvage Captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertSuccessful();
     }
 
     private function signInPlayer(int $level): void
@@ -181,7 +182,7 @@ class ExplorationTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user);
         $user->player()->create([
-            'name' => 'Chart Captain', 'name_key' => 'chart captain', 'faction' => 'naval', 'level' => $level, 'gold' => 0,
+            'name' => 'Chart Captain', 'name_key' => 'chart captain', 'faction' => 'royal-lion-armada', 'level' => $level, 'gold' => 0,
         ]);
     }
 }

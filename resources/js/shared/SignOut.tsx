@@ -26,6 +26,12 @@ export function SignOut({ onComplete, link = false }: { onComplete: () => Promis
         {link
             ? <button type="button" className="cursor-pointer text-sm text-muted underline underline-offset-2 hover:text-text disabled:cursor-default disabled:opacity-60"
                 onClick={() => void signOut()} disabled={pending}>{pending ? 'Signing out…' : 'Sign out'}</button>
-            : <Button onClick={() => void signOut()} disabled={pending}>{pending ? 'Signing Out…' : 'Sign Out'}</Button>}
+            : <Button className="whitespace-nowrap px-3!"onClick={() => void signOut()} disabled={pending}>
+                {/* Both labels share one cell, so the button keeps the longer label's size and does not grow while pending. */}
+                <span className="grid">
+                    <span className={`col-start-1 row-start-1 ${pending ? '' : 'invisible'}`} aria-hidden={!pending}>Signing Out…</span>
+                    <span className={`col-start-1 row-start-1 ${pending ? 'invisible' : ''}`} aria-hidden={pending}>Sign Out</span>
+                </span>
+            </Button>}
     </div>;
 }

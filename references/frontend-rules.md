@@ -46,7 +46,7 @@ resources/js/
   - Containers and layouts use composition: they render `children`, and the caller decides what goes inside (`<Panel>...</Panel>`).
   - Don't add a prop only to pass in a piece of markup (`header`, `footer`, `rightSlot`). Use `children` or small sub-components instead.
   - Data-driven props like `items` are fine while every entry has the same shape. Once one entry needs custom markup, switch to composition.
-- Forms: `pending`, `error` and `notice` states; disable controls while pending; show errors with `ErrorText` and success with `NoticeText`.
+- Forms: `pending` and `error` states; disable controls while pending; show errors inline with `ErrorText`. Announce success with `showNotice(message)` from `shared/notice.tsx`, which shows a toast at the bottom right of the screen; don't keep success text in the page. Finished timers (built, repaired, salvage returned, research learned) are announced with `showTimerNotice` from `app/GameRoutes.tsx`, at the top right.
 - Look entities up by id or property, never by array position.
 - Release resources an effect created (timers, PIXI apps, loaded textures) in its cleanup.
 

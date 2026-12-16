@@ -8,5 +8,5 @@ enum ActionType: string
     case Defend = 'defend';
     case Wait = 'wait';
     case Skill = 'skill';
-    case Surrender = 'surrender';
+    case Escape = 'escape';
 }

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
+import { showNotice } from '../../shared/notice';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, Field, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { researchState } from './skillData';
 import type { ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
 
@@ -49,17 +50,15 @@ interface ResearchTabProps {
 function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     const active = skills.catalog.find((skill) => researchState(skill, now) === 'researching');
 
     async function research(skill: SkillEntry) {
         setPending(skill.id);
         setError('');
-        setNotice('');
 
         try {
             await onResearch(skill.id);
-            setNotice(`Research on ${skill.name} has begun.`);
+            showNotice(`Research on ${skill.name} has begun.`);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -74,7 +73,6 @@ function ResearchTab({ skills, gold, now, onResearch }: ResearchTabProps) {
                 : <p className="text-muted">No research in progress. Only one skill can be researched at a time.</p>}
         </div>
         {error && <ErrorText>{error}</ErrorText>}
-        {notice && <NoticeText>{notice}</NoticeText>}
         <ul className="grid gap-2 md:grid-cols-2" aria-label="Skills">
             {skills.catalog.map((skill) => {
                 const state = researchState(skill, now);
@@ -147,18 +145,16 @@ function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, o
     const [slots, setSlots] = useState(() => Array.from({ length: maxSkills }, (_, slot) => loadout.skillIds[slot] ?? ''));
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     const chosen = slots.filter((id) => id !== '');
     const dirty = name !== loadout.name || chosen.join() !== loadout.skillIds.join();
 
     async function run(action: () => Promise<void>, done: string) {
         setPending(true);
         setError('');
-        setNotice('');
 
         try {
             await action();
-            setNotice(done);
+            showNotice(done);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -197,7 +193,6 @@ function LoadoutEditor({ loadout, learned, catalog, maxSkills, active, onSave, o
                 {active ? 'Active in Battle' : 'Use in Battle'}
             </Button>
             {error && <ErrorText>{error}</ErrorText>}
-            {notice && <NoticeText>{notice}</NoticeText>}
         </div>
     </form>;
 }

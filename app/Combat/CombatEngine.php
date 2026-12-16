@@ -106,18 +106,18 @@ final class CombatEngine
      */
     public function submit(BattleState $state, CombatAction $action): array
     {
-        if (! $state->isOver() && $action->type !== ActionType::Surrender && $state->active()?->side !== Side::Player) {
+        if (! $state->isOver() && $action->type !== ActionType::Escape && $state->active()?->side !== Side::Player) {
             throw new InvalidCombatAction('It is not the player\'s turn.');
         }
 
-        $actor = $action->type === ActionType::Surrender ? null : $state->active()?->id;
+        $actor = $action->type === ActionType::Escape ? null : $state->active()?->id;
         $resolved = new ResolvedAction($action, Side::Player, $actor, $this->act($state, $action));
 
         return [$resolved, ...$this->resolveEnemyTurns($state)];
     }
 
     /**
-     * Resolve one action for the active combatant (or a player surrender).
+     * Resolve one action for the active combatant (or a player escape).
      *
      * @return list<CombatEvent>
      */
@@ -131,7 +131,7 @@ final class CombatEngine
         $actor = $state->active();
 
         match ($action->type) {
-            ActionType::Surrender => $this->finish($state, BattleOutcome::Surrendered),
+            ActionType::Escape => $this->finish($state, BattleOutcome::Escaped),
             ActionType::Attack => $this->attack($state, $actor, $action->targets),
             ActionType::Defend => $this->defend($state, $actor),
             ActionType::Wait => $this->wait($state, $actor),

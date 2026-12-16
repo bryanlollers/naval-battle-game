@@ -49,7 +49,7 @@ class CombatEngineTest extends TestCase
             side: str_starts_with($id, 'p') ? Side::Player : Side::Enemy,
             position: (int) substr($id, 1),
             name: $id,
-            designId: 'naval-sloop',
+            designId: 'royal-lion-armada-sloop',
             shipType: ShipType::Sloop,
             level: $level,
             stats: new ShipStats($hull, 20, $defense, 100, $evasion, $speed, $crit, 150, 0),
@@ -345,14 +345,14 @@ class CombatEngineTest extends TestCase
         $this->assertSame(CombatEngine::MAX_ROUNDS, $state->round);
     }
 
-    public function test_surrender_ends_the_battle(): void
+    public function test_escape_ends_the_battle(): void
     {
         $engine = $this->engine();
         $state = $this->start($engine, [$this->ship('p1', speed: 10), $this->ship('e1', speed: 20)]);
 
-        $engine->act($state, CombatAction::surrender());
+        $engine->act($state, CombatAction::escape());
 
-        $this->assertSame(BattleOutcome::Surrendered, $state->outcome);
+        $this->assertSame(BattleOutcome::Escaped, $state->outcome);
     }
 
     public function test_submit_resolves_enemy_turns_after_the_player(): void

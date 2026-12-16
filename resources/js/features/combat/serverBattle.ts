@@ -13,7 +13,9 @@ export interface ServerCombatant {
     side: Side;
     position: number;
     name: string;
-    designId: ShipSpriteId;
+    designId: string;
+    /** Its sprite when it differs from its design's: a boss fleet's own sheet. */
+    sprite: ShipSpriteId | null;
     shipType: ShipType;
     level: number;
     stats: ShipStats;
@@ -51,7 +53,7 @@ export interface ServerBoss {
     gameCompleted: boolean;
 }
 
-export type Outcome = 'victory' | 'defeat' | 'surrendered' | 'round-limit';
+export type Outcome = 'victory' | 'defeat' | 'escaped' | 'round-limit';
 
 /** One ordered combat event (CombatEventType). Payload keys depend on the type. */
 export interface BattleEvent {
@@ -88,12 +90,12 @@ export interface ServerBattle {
     events: BattleEvent[];
 }
 
-export type ActionType = 'attack' | 'defend' | 'wait' | 'skill' | 'surrender';
+export type ActionType = 'attack' | 'defend' | 'wait' | 'skill' | 'escape';
 
 export const outcomeLabels: Record<Outcome, string> = {
     victory: 'Victory',
     defeat: 'Defeat',
-    surrendered: 'Surrendered',
+    escaped: 'Escaped',
     'round-limit': 'Out of Time',
 };
 
@@ -108,7 +110,7 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
             id: combatant.id,
             side: combatant.side,
             name: combatant.name,
-            sprite: combatant.designId,
+            sprite: combatant.sprite ?? combatant.designId,
             type: combatant.shipType,
             faction: catalog.ships.find((design) => design.id === combatant.designId)?.faction ?? '',
             row,

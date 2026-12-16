@@ -26,6 +26,7 @@ final readonly class Combatant
      * @param  int  $position  Fleet formation slot, also the initiative tie-break within a side.
      * @param  ?int  $shipId  The owned ship this combatant snapshots; null for enemies.
      * @param  ?BossRole  $role  Its place in a boss fleet; null outside boss encounters.
+     * @param  ?string  $sprite  Its sprite when it differs from its design's (a boss fleet's own sheet); null otherwise.
      */
     public function __construct(
         public string $id,
@@ -39,6 +40,7 @@ final readonly class Combatant
         public CombatWeapon $weapon,
         public ?int $shipId = null,
         public ?BossRole $role = null,
+        public ?string $sprite = null,
     ) {
         if ($stats->hullPoints < 1) {
             throw new InvalidArgumentException("Combatant [{$id}] needs positive hull points.");
@@ -97,6 +99,7 @@ final readonly class Combatant
             'weapon' => $this->weapon->toArray(),
             'shipId' => $this->shipId,
             'role' => $this->role?->value,
+            'sprite' => $this->sprite,
         ];
     }
 
@@ -115,6 +118,7 @@ final readonly class Combatant
             weapon: CombatWeapon::fromArray($data['weapon']),
             shipId: $data['shipId'],
             role: BossRole::tryFrom($data['role'] ?? ''),
+            sprite: $data['sprite'] ?? null,
         );
     }
 }

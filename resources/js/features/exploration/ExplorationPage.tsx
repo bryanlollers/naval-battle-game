@@ -1,8 +1,10 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { errorMessage, request } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
 import { Button, Details, ErrorText, FrameLayers, Panel, framedBox, insetPanel } from '../../shared/ui';
+import { Spinner } from '../../shared/imageLoading';
 import { Modal } from '../../shared/Modal';
+import { ShipPortrait } from '../../shared/ShipPortrait';
 import { BattleDialog } from './BattleDialog';
 import type { BattleChoice } from './BattleDialog';
 import { SalvageDialog } from './SalvageDialog';
@@ -11,16 +13,29 @@ import type { Exploration, Fleet, Mission, MissionType, Sea, SeaBoss, SeaDanger 
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
 
-/** Outline of each sea on the chart, in the 644 × 483 chart coordinate space, by sea id. */
-const seaOutlines: Record<string, string> = {
-    'trade-wind-sea': '0,0 319,0 319,50 322,65 335,90 345,112 347,133 345,140 337,158 325,175 305,183 280,188 255,188 240,187 225,195 205,205 190,220 175,240 155,255 135,262 120,253 100,247 85,247 65,250 45,255 0,255',
-    'far-horizon-sea': '644,0 319,0 319,50 322,65 335,90 345,112 347,133 360,142 385,152 415,160 440,172 455,190 458,215 470,240 487,252 510,253 530,258 550,265 565,278 600,278 644,270',
-    'ironwater-sea': '347,133 345,140 337,158 325,175 305,183 280,188 255,188 240,187 225,195 205,205 190,220 175,240 155,255 135,262 142,280 148,300 160,315 185,325 215,332 250,345 275,360 290,372 305,362 320,350 345,340 375,330 410,320 435,310 455,295 475,270 487,252 470,240 458,215 455,190 440,172 415,160 385,152 360,142',
-    'lantern-sea': '0,255 45,255 65,250 85,247 100,247 120,253 135,262 142,280 148,300 160,315 185,325 215,332 250,345 275,360 290,372 300,395 305,420 312,450 315,483 0,483',
-    'stormglass-sea': '290,372 300,395 305,420 312,450 315,483 644,483 644,270 600,278 565,278 550,265 530,258 510,253 487,252 475,270 455,295 435,310 410,320 375,330 345,340 320,350 305,362',
+/** Each sea on the chart: its name and outline in the 644 × 483 chart coordinate space, by sea id. Drawn before the data arrives. */
+const chartSeas: { id: string; name: string; points: string }[] = Object.entries({
+    'trade-wind-sea': ['The Trade Wind Sea', '0,0 319,0 319,50 322,65 335,90 345,112 347,133 345,140 337,158 325,175 305,183 280,188 255,188 240,187 225,195 205,205 190,220 175,240 155,255 135,262 120,253 100,247 85,247 65,250 45,255 0,255'],
+    'far-horizon-sea': ['The Far Horizon Sea', '644,0 319,0 319,50 322,65 335,90 345,112 347,133 360,142 385,152 415,160 440,172 455,190 458,215 470,240 487,252 510,253 530,258 550,265 565,278 600,278 644,270'],
+    'ironwater-sea': ['The Ironwater Sea', '347,133 345,140 337,158 325,175 305,183 280,188 255,188 240,187 225,195 205,205 190,220 175,240 155,255 135,262 142,280 148,300 160,315 185,325 215,332 250,345 275,360 290,372 305,362 320,350 345,340 375,330 410,320 435,310 455,295 475,270 487,252 470,240 458,215 455,190 440,172 415,160 385,152 360,142'],
+    'lantern-sea': ['The Lantern Sea', '0,255 45,255 65,250 85,247 100,247 120,253 135,262 142,280 148,300 160,315 185,325 215,332 250,345 275,360 290,372 300,395 305,420 312,450 315,483 0,483'],
+    'stormglass-sea': ['The Stormglass Sea', '290,372 300,395 305,420 312,450 315,483 644,483 644,270 600,278 565,278 550,265 530,258 510,253 487,252 475,270 455,295 435,310 410,320 375,330 345,340 320,350 305,362'],
+} satisfies Record<string, [string, string]>).map(([id, [name, points]]) => ({ id, name, points }));
+
+/** Where each sea's status badge sits on the chart, in the same 644 × 483 space: the badge's bottom edge, centred just above the sea's name on the map. */
+const badgePositions: Record<string, [number, number]> = {
+    'trade-wind-sea': [174, 130],
+    'far-horizon-sea': [503, 114],
+    'ironwater-sea': [322, 230],
+    'lantern-sea': [145, 356],
+    'stormglass-sea': [471, 359],
 };
 
+const seaStatus = (sea: Sea) => !sea.unlocked ? 'Locked' : sea.boss?.defeated ? 'Conquered' : 'Available';
+
 const missionLabels: Record<MissionType, string> = { salvage: 'Salvage', battle: 'Battle' };
+/** Display order of missions within a subarea: Battle before Salvage. */
+const missionOrder: Record<MissionType, number> = { battle: 0, salvage: 1 };
 
 function missionReward(mission: Mission) {
     const first = mission.durations[0];
@@ -42,6 +57,9 @@ interface ExplorationPageProps {
 }
 
 /** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
+/** The chart's images, so the game can fetch them before the page opens. The parchment is also written out in the frame's class, which Tailwind needs literally. */
+export const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp' };
+
 export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
     const [error, setError] = useState('');
@@ -49,8 +67,15 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
     const [selectedId, setSelectedId] = useState<string | null>(initialSeaId);
     const [salvageMission, setSalvageMission] = useState<Mission | null>(null);
     const [battle, setBattle] = useState<BattleChoice | null>(null);
+    // The chart stays hidden until its own map image has loaded and can be drawn, so the panel never shows empty.
+    // A cached map is often complete before React attaches onLoad, so the ref checks it on mount.
+    const [mapLoaded, setMapLoaded] = useState(false);
+    const mapRef = useCallback((image: HTMLImageElement | null) => {
+        if (image?.complete) setMapLoaded(true);
+    }, []);
     const seas = exploration?.seas;
     const selected = seas?.find((sea) => sea.id === selectedId);
+    const selectedChartSea = chartSeas.find((sea) => sea.id === selectedId);
     const fleets = exploration?.fleets ?? [];
     // How many fleets have returned; when it rises the server pays out their salvage.
     const returned = fleets.filter((fleet) => fleet.salvage && Date.parse(fleet.salvage.completesAt) <= now).length;
@@ -100,8 +125,7 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
         </Panel>;
     }
 
-    if (!seas) return <p className="text-muted" role="status">Loading the charts…</p>;
-
+    // The chart and its seas are drawn before the data arrives; a sea opened early shows its details once they load.
     const inBattle = exploration?.activeBattleId != null;
 
     return <div className="grid gap-6">
@@ -112,38 +136,58 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
             <p role="status">Your fleet is in battle. Its ships and your skill loadouts are locked until it ends.</p>
             <Button variant="primary" onClick={onBattle}>Return to Battle</Button>
         </Panel>}
-        <section aria-label="Sea chart" className={framedBox.panel}>
+        {!mapLoaded && <p className="text-muted" role="status">Loading the charts…</p>}
+        <section aria-label="Sea chart" hidden={!mapLoaded} className={framedBox.panel}>
             <FrameLayers frame="panel" className="bg-[url('/textures/parchment.webp')] bg-cover bg-center" />
             <div className="relative">
                 <img
-                    src="/maps/sea-map.webp"
+                    ref={mapRef}
+                    src={chartImages.map}
+                    onLoad={() => setMapLoaded(true)}
+                    onError={() => setMapLoaded(true)}
                     alt="Chart of the five seas: the Trade Wind Sea, the Far Horizon Sea, the Ironwater Sea, the Lantern Sea and the Stormglass Sea"
                     className="block w-full mix-blend-multiply sepia saturate-150 contrast-110"
                 />
                 <svg className="absolute inset-0 size-full" viewBox="0 0 644 483" preserveAspectRatio="none" aria-label="Sea areas">
-                    {seas.map((sea) => {
-                        const points = seaOutlines[sea.id];
-                        if (!points) return null;
+                    {chartSeas.map(({ id, name, points }) => {
+                        // Until the data arrives every sea looks open; a locked one turns maroon once it is known.
+                        const locked = seas?.find((sea) => sea.id === id)?.unlocked === false;
                         return <polygon
-                            key={sea.id}
+                            key={id}
                             points={points}
                             role="button"
                             tabIndex={0}
-                            aria-label={sea.unlocked ? sea.name : `${sea.name} (locked)`}
-                            aria-pressed={sea.id === selectedId}
-                            className={'cursor-pointer fill-transparent stroke-transparent stroke-2 outline-none transition-colors '
-                                + (sea.unlocked
-                                    ? 'hover:fill-ally/30 hover:stroke-ally focus-visible:fill-ally/30 focus-visible:stroke-ally aria-pressed:fill-gold/30 aria-pressed:stroke-gold'
-                                    : 'hover:fill-maroon/35 focus-visible:fill-maroon/35 aria-pressed:fill-maroon/50 aria-pressed:stroke-maroon')}
-                            onClick={() => setSelectedId(sea.id)}
-                            onKeyDown={(event) => onKey(event, sea.id)}
+                            aria-label={locked ? `${name} (locked)` : name}
+                            aria-pressed={id === selectedId}
+                            // Hover, keyboard focus and selection tint the sea without outlining it.
+                            className={'cursor-pointer fill-transparent outline-none transition-colors '
+                                + (locked
+                                    ? 'hover:fill-maroon/35 focus-visible:fill-maroon/35 aria-pressed:fill-maroon/50'
+                                    : 'hover:fill-gold/30 focus-visible:fill-gold/30 aria-pressed:fill-gold/30')}
+                            onClick={() => setSelectedId(id)}
+                            onKeyDown={(event) => onKey(event, id)}
                         />;
                     })}
                 </svg>
+                {seas?.map((sea) => {
+                    const position = badgePositions[sea.id];
+                    if (!position) return null;
+                    const status = seaStatus(sea);
+                    return <span key={sea.id} aria-hidden="true"
+                        className={'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-full border bg-deep/85 px-2 py-0.5 text-[clamp(.6rem,1.2vw,.75rem)] font-semibold tracking-wider uppercase '
+                            + (status === 'Locked' ? 'border-maroon text-muted' : 'border-gold/70 text-gold')}
+                        style={{ left: `${position[0] / 644 * 100}%`, top: `${position[1] / 483 * 100}%` }}>{status}</span>;
+                })}
             </div>
         </section>
-        {selected && <SeaDetails sea={selected} fleets={fleets} now={now} inBattle={inBattle}
-            onSalvage={setSalvageMission} onBattle={setBattle} onClose={() => setSelectedId(null)} />}
+        {selectedChartSea && <SeaDialog name={selectedChartSea.name} onClose={() => setSelectedId(null)}>
+            {selected
+                ? <SeaDetails sea={selected} fleets={fleets} now={now} inBattle={inBattle} onSalvage={setSalvageMission} onBattle={setBattle} />
+                : <div className="grid min-h-48 place-items-center content-center gap-3 text-sm text-muted">
+                    <Spinner className="size-10 border-4" />
+                    <p role="status">Loading the sea’s details…</p>
+                </div>}
+        </SeaDialog>}
         {exploration && salvageMission && <SalvageDialog
             mission={salvageMission}
             fleets={exploration.fleets}
@@ -170,19 +214,26 @@ interface MissionActions {
     onBattle: (battle: BattleChoice) => void;
 }
 
-/** The selected sea's details and missions, in a modal over the chart. */
-function SeaDetails({ sea, onClose, ...actions }: MissionActions & { sea: Sea; onClose: () => void }) {
-    const status = !sea.unlocked ? 'Locked' : sea.boss?.defeated ? 'Conquered' : 'Available';
-
+/** The selected sea's modal. It opens at once with the sea's name; its body updates in place once the details load. */
+function SeaDialog({ name, onClose, children }: { name: string; onClose: () => void; children: ReactNode }) {
     return <Modal wide labelledBy="sea-heading" onCancel={onClose}>
         <div className="flex items-start justify-between gap-3">
-            <h2 id="sea-heading" className="font-display text-xl font-bold text-gold">{sea.name}</h2>
+            <h2 id="sea-heading" className="font-display text-xl font-bold text-gold">{name}</h2>
             <button type="button" className="cursor-pointer rounded-md p-1 text-muted hover:bg-raised hover:text-text" aria-label="Close" onClick={onClose}>
                 <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
             </button>
         </div>
+        {children}
+    </Modal>;
+}
+
+/** The selected sea's details and missions. */
+function SeaDetails({ sea, ...actions }: MissionActions & { sea: Sea }) {
+    const status = seaStatus(sea);
+
+    return <>
         <p className="text-muted">{sea.description}</p>
         <Details columns items={[
             ['Levels', `${sea.minLevel}–${sea.maxLevel}`],
@@ -199,7 +250,7 @@ function SeaDetails({ sea, onClose, ...actions }: MissionActions & { sea: Sea; o
                 {sea.boss && <BossCard boss={sea.boss} {...actions} />}
             </section>
             : <p className="text-sm text-muted">Defeat the boss of the previous sea to unlock these waters.</p>}
-    </Modal>;
+    </>;
 }
 
 function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: MissionActions & { missions: Mission[] }) {
@@ -207,7 +258,7 @@ function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: M
     const ready = fleets.some((fleet) => canSail(fleet, now));
 
     return <ul className="grid gap-2 sm:grid-cols-2">
-        {missions.map((mission) => {
+        {[...missions].sort((a, b) => missionOrder[a.type] - missionOrder[b.type]).map((mission) => {
             const away = fleets.filter((fleet) => fleet.salvage?.missionId === mission.id);
             return <li key={mission.id} className={`grid gap-2 rounded-md bg-deep px-3 py-2 ${insetPanel}`}>
                 <div>
@@ -240,17 +291,20 @@ function BossCard({ boss, fleets, now, inBattle, onBattle }: MissionActions & { 
     const fleetSize = boss.shipCount === 1 ? 'Sails alone' : `Flagship and ${boss.shipCount - 1} escort${boss.shipCount === 2 ? '' : 's'}`;
     const rewards = [boss.xp > 0 && `${boss.xp.toLocaleString()} XP`, `${boss.gold.toLocaleString()} gold`].filter(Boolean).join(' · ');
 
-    return <section aria-labelledby="boss-heading" className={`grid gap-2 rounded-md border border-gold/60 bg-deep px-3 py-2 ${insetPanel}`}>
-        <h4 id="boss-heading" className="text-sm font-semibold uppercase tracking-wider text-gold">Sea Boss</h4>
-        <div>
-            <span className="font-display text-lg font-bold">{boss.name}</span>
-            <span className="block text-sm">{boss.description}</span>
-            <span className="block text-sm text-muted">Level {boss.level} · {fleetSize}</span>
-            <span className="block text-sm text-muted">First victory: {rewards}</span>
+    return <section aria-labelledby="boss-heading" className={`grid gap-2 rounded-md bg-deep px-3 py-2 ${insetPanel}`}>
+        <h4 id="boss-heading" className="text-sm font-semibold uppercase tracking-wider text-gold">Boss Battle</h4>
+        <div className="flex items-center gap-3">
+            <ShipPortrait faction={boss.sprite.faction} type={boss.sprite.type} className="w-24 shrink-0 sm:w-32" />
+            <div className="min-w-0">
+                <span className="font-display text-lg font-bold">{boss.name}</span>
+                <span className="block text-sm">{boss.description}</span>
+                <span className="block text-sm text-muted">Level {boss.level} · {fleetSize}</span>
+                <span className="block text-sm text-muted">First victory: {rewards}</span>
+            </div>
         </div>
         {boss.defeated
             ? <p className="text-sm font-semibold text-gold">Defeated</p>
-            : <Button variant="primary" className="self-end justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
+            : <Button className="self-end justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
                 onClick={() => onBattle({
                     missionId: boss.missionId,
                     title: `Challenge ${boss.name}`,

@@ -13,7 +13,7 @@ return new class extends Migration
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
             $table->string('name', 24);
             $table->string('name_key', 24)->unique();
-            $table->string('faction', 16);
+            $table->string('faction', 32);
             $table->unsignedSmallInteger('level');
             // Experience earned toward the next level.
             $table->unsignedInteger('experience')->default(0);

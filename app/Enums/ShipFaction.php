@@ -2,24 +2,58 @@
 
 namespace App\Enums;
 
+/** A player's faction. Purely cosmetic: every faction shares the same ships, weapons, skills and progression. */
 enum ShipFaction: string
 {
-    case Naval = 'naval';
-    case Pirate = 'pirate';
+    case CrimsonCorsairs = 'crimson-corsairs';
+    case BlackwakeBrotherhood = 'blackwake-brotherhood';
+    case VioletCovenant = 'violet-covenant';
+    case SapphireMarauders = 'sapphire-marauders';
+    case EmeraldReavers = 'emerald-reavers';
+    case RoyalLionArmada = 'royal-lion-armada';
+    /** Not selectable; a rare enemy fleet in battle missions (RollEnemyFleet::GHOST_PERCENT). */
     case Ghost = 'ghost';
 
     public function label(): string
     {
-        return ucfirst($this->value);
+        return match ($this) {
+            self::CrimsonCorsairs => 'Crimson Corsairs',
+            self::BlackwakeBrotherhood => 'Blackwake Brotherhood',
+            self::VioletCovenant => 'Violet Covenant',
+            self::SapphireMarauders => 'Sapphire Marauders',
+            self::EmeraldReavers => 'Emerald Reavers',
+            self::RoyalLionArmada => 'Royal Lion Armada',
+            self::Ghost => 'Ghost',
+        };
     }
 
-    /** The faction a player of this faction fights in missions. Ghosts are reserved for future plans. */
-    public function opponent(): self
+    public function shortName(): string
     {
         return match ($this) {
-            self::Naval => self::Pirate,
-            self::Pirate => self::Naval,
-            self::Ghost => throw new \LogicException('Ghost faction has no mission opponent yet.'),
+            self::CrimsonCorsairs => 'Crimson',
+            self::BlackwakeBrotherhood => 'Blackwake',
+            self::VioletCovenant => 'Covenant',
+            self::SapphireMarauders => 'Sapphire',
+            self::EmeraldReavers => 'Emerald',
+            self::RoyalLionArmada => 'Armada',
+            self::Ghost => 'Ghost',
         };
+    }
+
+    public function isSelectable(): bool
+    {
+        return $this !== self::Ghost;
+    }
+
+    /** @return list<self> The factions a player may join, in catalog order. */
+    public static function selectable(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $faction) => $faction->isSelectable()));
+    }
+
+    /** @return list<self> The factions a player of this faction fights in missions: every other selectable faction. */
+    public function rivals(): array
+    {
+        return array_values(array_filter(self::selectable(), fn (self $faction) => $faction !== $this));
     }
 }

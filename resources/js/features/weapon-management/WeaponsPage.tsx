@@ -2,9 +2,10 @@ import { WeaponName } from '../../shared/WeaponName';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../shared/request';
+import { showNotice } from '../../shared/notice';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { Select } from '../../shared/Select';
-import { Button, Details, ErrorText, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, Details, ErrorText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { targetingLabel } from '../../shared/weaponData';
 import type { Weapon } from '../../shared/weaponData';
@@ -20,24 +21,25 @@ interface Props {
     ships: WeaponShip[];
     weapons: Weapon[];
     onEquip: (shipId: number, weaponId: number) => Promise<void>;
+    /** Open this weapon's enhancement in the Foundry. */
+    onUpgrade: (weaponId: number) => void;
 }
 
-export function WeaponsPage({ ships, weapons, onEquip }: Props) {
+export function WeaponsPage({ ships, weapons, onEquip, onUpgrade }: Props) {
     return <Panel>
         <p className="mb-4 text-sm text-muted">Every ship carries exactly one weapon. Equipping a weapon that another ship carries swaps their weapons; otherwise the replaced weapon returns to your inventory.</p>
         <ul className="grid gap-4" aria-label="Owned weapons">
             {weapons.map((weapon) => <li key={weapon.id}>
-                <WeaponCard weapon={weapon} ships={ships} onEquip={onEquip} />
+                <WeaponCard weapon={weapon} ships={ships} onEquip={onEquip} onUpgrade={() => onUpgrade(weapon.id)} />
             </li>)}
         </ul>
     </Panel>;
 }
 
-function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponShip[]; onEquip: Props['onEquip'] }) {
+function WeaponCard({ weapon, ships, onEquip, onUpgrade }: { weapon: Weapon; ships: WeaponShip[]; onEquip: Props['onEquip']; onUpgrade: () => void }) {
     const [target, setTarget] = useState('');
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     const holder = ships.find((ship) => ship.id === weapon.shipId);
     const candidates = ships.filter((ship) => ship.id !== weapon.shipId);
     const headingId = `weapon-${weapon.id}`;
@@ -48,12 +50,11 @@ function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponS
         if (!ship) return;
         setPending(true);
         setError('');
-        setNotice('');
 
         try {
             await onEquip(ship.id, weapon.id);
             setTarget('');
-            setNotice(`${weapon.name} equipped on ${ship.name}.`);
+            showNotice(`${weapon.name} equipped on ${ship.name}.`);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -62,12 +63,13 @@ function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponS
     }
 
     return <section className={`grid gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} aria-labelledby={headingId}>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
             <WeaponIcon icon={weapon.icon} className="h-16 w-20 shrink-0" />
-            <div className="grid gap-0.5">
+            <div className="grid flex-1 gap-0.5">
                 <h3 id={headingId} className="text-lg font-bold"><WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={weapon.enhancement} /></h3>
                 <span className="text-sm capitalize text-muted">{weapon.rarity}</span>
             </div>
+            <Button onClick={onUpgrade}>Upgrade in Foundry</Button>
         </div>
         <Details columns items={[
             ['Base damage', weapon.baseDamage],
@@ -80,12 +82,11 @@ function WeaponCard({ weapon, ships, onEquip }: { weapon: Weapon; ships: WeaponS
         </div> : <p className="text-sm text-muted">In inventory</p>}
         {candidates.length > 0 && <form className="flex flex-wrap items-end gap-2" onSubmit={equip}>
             <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">Equip on
-                <Select value={target} disabled={pending} placeholder="Choose a ship" onChange={(value) => { setTarget(value); setNotice(''); }}
+                <Select value={target} disabled={pending} placeholder="Choose a ship" onChange={(value) => { setTarget(value); }}
                     options={candidates.map((ship) => ({ value: String(ship.id), label: ship.name }))} />
             </label>
             <Button type="submit" variant="primary" disabled={pending || !target}>{pending ? 'Equipping…' : 'Equip'}</Button>
         </form>}
         {error && <ErrorText>{error}</ErrorText>}
-        {notice && <NoticeText>{notice}</NoticeText>}
     </section>;
 }

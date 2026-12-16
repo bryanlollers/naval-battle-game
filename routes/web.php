@@ -24,5 +24,10 @@ Route::post('/sign-in', [AccountController::class, 'login'])->middleware('thrott
 Route::post('/sign-up', [AccountController::class, 'register'])->middleware('throttle:5,1');
 Route::post('/sign-out', [AccountController::class, 'logout'])->middleware('auth:web');
 
-Route::view('/combat', 'combat');
+// Development tool, off unless COMBAT_SIMULATOR=true. The catalog stays public: the game's battle page loads it too.
+Route::get('/combat', function () {
+    abort_unless(config('app.combat_simulator'), 404);
+
+    return view('combat');
+});
 Route::get('/combat/catalog', CombatCatalogController::class);

@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type Ref } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import { MuteButton } from '../shared/MuteButton';
+import { NoticeToasts } from '../shared/notice';
 import { SettingsButton } from '../shared/SettingsButton';
 import { SignOut } from '../shared/SignOut';
 
@@ -19,6 +20,17 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) => 'rounded-md px-3 p
 export function MainLayout({ showNavigation, onSignOut, children, contentRef }: MainLayoutProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const hasMenu = showNavigation || onSignOut !== undefined;
+    // A battle fills the screen: no sidebar.
+    const inBattle = useLocation().pathname === '/battle';
+
+    if (inBattle) {
+        return <div>
+            <main ref={contentRef} tabIndex={-1} className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 outline-none">
+                {children}
+            </main>
+            <NoticeToasts />
+        </div>;
+    }
 
     return <div className="grid md:grid-cols-[14.5rem_minmax(0,1fr)]">
         {menuOpen && <div className="fixed inset-0 z-[5] bg-black/50 md:hidden" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
@@ -62,5 +74,6 @@ export function MainLayout({ showNavigation, onSignOut, children, contentRef }: 
         <main ref={contentRef} tabIndex={-1} className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 outline-none">
             {children}
         </main>
+        <NoticeToasts />
     </div>;
 }
