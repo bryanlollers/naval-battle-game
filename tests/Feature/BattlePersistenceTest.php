@@ -147,20 +147,20 @@ class BattlePersistenceTest extends TestCase
         $intruder = $this->onboardPlayer('Other Captain');
 
         $this->expectException(ModelNotFoundException::class);
-        $this->submit($intruder, $battle, CombatAction::surrender(), 'x');
+        $this->submit($intruder, $battle, CombatAction::escape(), 'x');
     }
 
-    public function test_surrender_finalizes_once(): void
+    public function test_escape_finalizes_once(): void
     {
         $player = $this->onboardPlayer();
-        $battle = $this->submit($player, $this->start($player), CombatAction::surrender(), 's1');
+        $battle = $this->submit($player, $this->start($player), CombatAction::escape(), 's1');
 
         $this->assertFalse($battle->isActive());
-        $this->assertSame(BattleOutcome::Surrendered, $battle->outcome);
+        $this->assertSame(BattleOutcome::Escaped, $battle->outcome);
         $this->assertNotNull($battle->finished_at);
         $this->assertNull($player->ships()->sole()->repair_completes_at, 'a surviving ship needs no repair');
         $this->assertSame(CombatEventType::BattleEnded, $battle->events()->get()->last()->type);
-        $this->assertSame([0, 0, 0], [$battle->xp_reward, $battle->gold_reward, $battle->levels_gained], 'surrender earns nothing');
+        $this->assertSame([0, 0, 0], [$battle->xp_reward, $battle->gold_reward, $battle->levels_gained], 'escape earns nothing');
 
         $this->expectException(ConflictHttpException::class);
         $this->submit($player, $battle, CombatAction::defend(), 's2');
@@ -246,7 +246,7 @@ class BattlePersistenceTest extends TestCase
         $this->postJson('/api/salvage', ['fleetId' => $fleet->id, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
             ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
 
-        $this->submit($player, $battle, CombatAction::surrender(), 'end');
+        $this->submit($player, $battle, CombatAction::escape(), 'end');
 
         $this->putJson('/api/skill-loadouts/active', ['position' => 2])->assertSuccessful();
         $this->putJson("/api/fleets/{$fleet->id}", ['name' => 'Renamed', 'shipIds' => [$ship->id]])->assertSuccessful();
@@ -266,7 +266,7 @@ class BattlePersistenceTest extends TestCase
     private function onboardPlayer(string $name = 'Battle Captain'): Player
     {
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => $name, 'faction' => 'naval', 'confirmed' => true])->assertSuccessful();
+        $this->postJson('/api/onboarding', ['name' => $name, 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertSuccessful();
 
         return Player::query()->where('name', $name)->sole();
     }

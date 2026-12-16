@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { errorMessage } from '../../shared/request';
+import { showNotice } from '../../shared/notice';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, NoticeText, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, Details, ErrorText, Panel, insetPanel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { rarities, targetingLabel } from '../../shared/weaponData';
 import { WeaponName, rarityText } from '../../shared/WeaponName';
@@ -16,6 +17,8 @@ interface FoundryPageProps {
     gold: number;
     onBuy: (designId: string) => Promise<void>;
     onEnhance: (weaponId: number) => Promise<void>;
+    /** Open on the Upgrade tab with this weapon selected, e.g. when sent from Weapons Management. */
+    initialUpgradeWeaponId?: number | null;
 }
 
 const tabs = [['buy', 'Buy Weapons'], ['upgrade', 'Upgrade Weapons']] as const;
@@ -25,8 +28,8 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 const listButton = 'flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
     + 'hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10';
 
-export function FoundryPage({ foundry, weapons, ships, gold, onBuy, onEnhance }: FoundryPageProps) {
-    const [tab, setTab] = useState<Tab>('buy');
+export function FoundryPage({ foundry, weapons, ships, gold, onBuy, onEnhance, initialUpgradeWeaponId = null }: FoundryPageProps) {
+    const [tab, setTab] = useState<Tab>(initialUpgradeWeaponId === null ? 'buy' : 'upgrade');
 
     return <Panel>
         <div role="tablist" aria-label="Foundry sections" className="mb-5 flex gap-2 border-b border-line pb-3">
@@ -36,7 +39,7 @@ export function FoundryPage({ foundry, weapons, ships, gold, onBuy, onEnhance }:
         <div role="tabpanel" id={`foundry-panel-${tab}`} aria-labelledby={`foundry-tab-${tab}`}>
             {tab === 'buy'
                 ? <BuyTab foundry={foundry} gold={gold} onBuy={onBuy} />
-                : <UpgradeTab foundry={foundry} weapons={weapons} ships={ships} gold={gold} onEnhance={onEnhance} />}
+                : <UpgradeTab foundry={foundry} weapons={weapons} ships={ships} gold={gold} onEnhance={onEnhance} initialWeaponId={initialUpgradeWeaponId} />}
         </div>
     </Panel>;
 }
@@ -49,7 +52,6 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
     const [rarityFilter, setRarityFilter] = useState(allFilter);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     // The server sends only unlocked designs. Filters only choose among them; every design keeps its own rarity and price.
     const availableRarities = rarities.filter((rarity) => foundry.designs.some((design) => design.rarity === rarity));
     const shown = foundry.designs.filter((design) => (typeFilter === allFilter || design.typeId === typeFilter)
@@ -58,18 +60,16 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
 
     function select(designId: string | null) {
         setSelectedId(designId);
-        setNotice('');
         setError('');
     }
 
     async function buy(design: FoundryDesign) {
         setPending(true);
         setError('');
-        setNotice('');
 
         try {
             await onBuy(design.designId);
-            setNotice(`Bought ${design.name}. It is waiting in your weapon inventory.`);
+            showNotice(`Bought ${design.name}. It is waiting in your weapon inventory.`);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -120,7 +120,6 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                         {pending ? 'Buying…' : `Buy for ${selected.price.toLocaleString()} Gold`}
                     </Button>
                     {error && <ErrorText>{error}</ErrorText>}
-                    {notice && <NoticeText>{notice}</NoticeText>}
                 </div>
             </div>
         </div>}
@@ -136,13 +135,13 @@ interface UpgradeTabProps {
     ships: Ship[];
     gold: number;
     onEnhance: (weaponId: number) => Promise<void>;
+    initialWeaponId: number | null;
 }
 
-function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProps) {
-    const [selectedId, setSelectedId] = useState<number | null>(null);
+function UpgradeTab({ foundry, weapons, ships, gold, onEnhance, initialWeaponId }: UpgradeTabProps) {
+    const [selectedId, setSelectedId] = useState<number | null>(initialWeaponId);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     const usable = weapons.filter((weapon) => weapon.shipId === null || ships.some((ship) => ship.id === weapon.shipId));
     const selected = usable.find((weapon) => weapon.id === selectedId) ?? usable[0];
 
@@ -154,11 +153,10 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
     async function enhance(weapon: Weapon) {
         setPending(true);
         setError('');
-        setNotice('');
 
         try {
             await onEnhance(weapon.id);
-            setNotice(`${weapon.name} upgraded to +${weapon.enhancement + 1}.`);
+            showNotice(`${weapon.name} upgraded to +${weapon.enhancement + 1}.`);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -170,7 +168,7 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
         <ul className="grid content-start gap-2" aria-label="Owned weapons">
             {usable.map((weapon) => <li key={weapon.id}>
                 <button type="button" aria-pressed={selected.id === weapon.id} className={listButton}
-                    onClick={() => { setSelectedId(weapon.id); setNotice(''); setError(''); }}>
+                    onClick={() => { setSelectedId(weapon.id); setError(''); }}>
                     <WeaponIcon icon={weapon.icon} className="h-10 w-12 shrink-0" />
                     <span className="grid min-w-0 gap-0.5">
                         <WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={weapon.enhancement} className="font-bold" />
@@ -201,7 +199,6 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance }: UpgradeTabProp
                     {cost === null ? 'Max Level' : pending ? 'Upgrading…' : `Upgrade for ${cost.toLocaleString()} Gold`}
                 </Button>
                 {error && <ErrorText>{error}</ErrorText>}
-                {notice && <NoticeText>{notice}</NoticeText>}
             </div>
         </div>
     </div>;

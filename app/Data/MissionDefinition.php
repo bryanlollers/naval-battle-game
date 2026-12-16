@@ -13,7 +13,7 @@ final readonly class MissionDefinition
     /** Salvage dispatch durations in hours. */
     public const SALVAGE_HOURS = [1, 2, 4, 8];
 
-    public const SALVAGE_GOLD_PER_TIER_HOUR = 2_000;
+    public const SALVAGE_GOLD_PER_TIER_HOUR = 3_000;
 
     public const BATTLE_XP_PER_TIER = 100;
 
@@ -23,7 +23,7 @@ final readonly class MissionDefinition
     /** Victory XP and gold bonus, in percent of the base, for each level an enemy ship rolled above the subarea's minimum. */
     public const BONUS_PERCENT_PER_ENEMY_LEVEL = 2;
 
-    public const BATTLE_GOLD_PER_TIER = 400;
+    public const BATTLE_GOLD_PER_TIER = 500;
 
     public const BATTLE_MIN_ENEMIES = 1;
 
@@ -129,10 +129,10 @@ final readonly class MissionDefinition
         return $random->getInt($this->minEnemyLevel, $this->maxEnemyLevel);
     }
 
-    /** Rolls one enemy ship's design id: a ship of the player's opposing faction, of a rolled type. */
-    public function rollEnemyShipDesignId(ShipFaction $playerFaction, Randomizer $random): string
+    /** Rolls one enemy ship's design id: a ship of the given enemy faction, of a rolled type. */
+    public function rollEnemyShipDesignId(ShipFaction $enemyFaction, Randomizer $random): string
     {
-        return $playerFaction->opponent()->value.'-'.$this->rollEnemyShipType($random)->value;
+        return $enemyFaction->value.'-'.$this->rollEnemyShipType($random)->value;
     }
 
     public function isRepeatable(): bool

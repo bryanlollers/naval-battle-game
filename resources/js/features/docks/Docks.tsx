@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import type { Faction } from '../../shared/FactionBadge';
 import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
 import { isUnderRepair, type Ship } from '../../shared/shipData';
@@ -6,7 +7,7 @@ import { insetPanel, Panel, ProgressBar, woodTexture } from '../../shared/ui';
 
 export interface DockPlayer {
     name: string;
-    faction: string;
+    faction: Faction;
     level: number;
     /** Experience earned toward the next level. */
     experience: number;
@@ -50,6 +51,7 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
         ['/fleet', 'Fleet', `${fleetCount} of ${maxFleets} fleets`],
         ['/weapons', 'Weapons', `${weaponCount} owned`],
         ['/shipyard', 'Shipyard', 'Build and upgrade ships'],
+        ['/foundry', 'Foundry', 'Buy and enhance weapons'],
         ['/quarters', 'Captain’s Quarters', 'Research skills and set battle loadouts'],
     ] as const;
 

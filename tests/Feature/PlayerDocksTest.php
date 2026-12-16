@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Data\ShipUpgrades;
+use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use App\Models\Player;
 use App\Models\User;
@@ -68,7 +69,7 @@ class PlayerDocksTest extends TestCase
 
         $this->postJson('/api/onboarding', ['name' => '  Sea   Captain  ', 'faction' => $faction, 'confirmed' => true])
             ->assertNoContent();
-        $this->postJson('/api/onboarding', ['name' => 'Other Captain', 'faction' => 'naval', 'confirmed' => true])
+        $this->postJson('/api/onboarding', ['name' => 'Other Captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])
             ->assertNoContent();
 
         $player = $user->player()->sole();
@@ -107,7 +108,7 @@ class PlayerDocksTest extends TestCase
 
     public static function starterFactions(): array
     {
-        return [['naval'], ['pirate']];
+        return array_map(fn (ShipFaction $faction) => [$faction->value], ShipFaction::selectable());
     }
 
     public function test_confirmation_requires_a_valid_name_faction_and_explicit_confirmation(): void
@@ -115,17 +116,22 @@ class PlayerDocksTest extends TestCase
         $this->getJson('/api/game')->assertUnauthorized();
         $this->postJson('/sign-out')->assertUnauthorized();
         $this->postJson('/api/onboarding')->assertUnauthorized();
+        $this->getJson('/api/onboarding/factions')->assertUnauthorized();
 
         $this->actingAs(User::factory()->create());
+        $this->getJson('/api/onboarding/factions')->assertOk()
+            ->assertJsonCount(6, 'factions')
+            ->assertJsonPath('factions.5.id', 'royal-lion-armada')
+            ->assertJsonPath('factions.5.badge', 5);
         $this->postJson('/api/onboarding', ['name' => '-Bad Name', 'faction' => 'ghost'])
             ->assertUnprocessable()->assertJsonValidationErrors(['name', 'faction', 'confirmed']);
         $this->assertDatabaseCount('players', 0);
 
-        $this->postJson('/api/onboarding', ['name' => 'Sea Captain', 'faction' => 'pirate', 'confirmed' => true])
+        $this->postJson('/api/onboarding', ['name' => 'Sea Captain', 'faction' => 'crimson-corsairs', 'confirmed' => true])
             ->assertNoContent();
 
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => 'sea captain', 'faction' => 'naval', 'confirmed' => true])
+        $this->postJson('/api/onboarding', ['name' => 'sea captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])
             ->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->assertDatabaseCount('players', 1);
         $this->assertDatabaseCount('owned_ships', 1);
@@ -138,14 +144,14 @@ class PlayerDocksTest extends TestCase
     {
         $user = User::factory()->create();
         $this->actingAs($user);
-        $this->postJson('/api/onboarding', ['name' => 'Fleet Captain', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Fleet Captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertNoContent();
         $player = $user->player()->sole();
         $first = $player->ships()->sole()->id;
         $second = $this->addShip($player);
         $third = $this->addShip($player);
         $fourth = $this->addShip($player);
         $otherPlayer = User::factory()->create()->player()->create([
-            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1,
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'crimson-corsairs', 'level' => 1,
         ]);
         $foreign = $this->addShip($otherPlayer);
 
@@ -180,7 +186,7 @@ class PlayerDocksTest extends TestCase
     public function test_players_can_have_at_most_ten_fleets(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->postJson('/api/onboarding', ['name' => 'Many Fleets', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Many Fleets', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertNoContent();
 
         for ($count = 2; $count <= 10; $count++) {
             $this->postJson('/api/fleets')->assertCreated()->assertJsonCount($count, 'fleets');
@@ -193,7 +199,7 @@ class PlayerDocksTest extends TestCase
     {
         $user = User::factory()->create();
         $this->actingAs($user);
-        $this->postJson('/api/onboarding', ['name' => 'Gun Captain', 'faction' => 'pirate', 'confirmed' => true])->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Gun Captain', 'faction' => 'crimson-corsairs', 'confirmed' => true])->assertNoContent();
         $player = $user->player()->sole();
         $first = $player->ships()->sole();
         $starter = $first->owned_weapon_id;
@@ -201,7 +207,7 @@ class PlayerDocksTest extends TestCase
         $secondWeapon = $second->owned_weapon_id;
         $spare = $this->addWeapon($player, 'long-gun');
         $otherPlayer = User::factory()->create()->player()->create([
-            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'naval', 'level' => 1,
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'royal-lion-armada', 'level' => 1,
         ]);
         $foreignWeapon = $this->addWeapon($otherPlayer, 'mortar');
         $foreignShip = $this->addShip($otherPlayer);
@@ -232,12 +238,14 @@ class PlayerDocksTest extends TestCase
     {
         $user = User::factory()->create();
         $this->actingAs($user);
-        $this->postJson('/api/onboarding', ['name' => 'Yard Captain', 'faction' => 'pirate', 'confirmed' => true])->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Yard Captain', 'faction' => 'crimson-corsairs', 'confirmed' => true])->assertNoContent();
         $player = $user->player()->sole();
 
         $this->getJson('/api/game')->assertOk()
             ->assertJsonCount(4, 'shipyard.designs')
-            ->assertJsonPath('shipyard.designs.0.faction', 'pirate')
+            ->assertJsonPath('player.faction.id', 'crimson-corsairs')
+            ->assertJsonPath('player.faction.name', 'Crimson Corsairs')
+            ->assertJsonPath('shipyard.designs.0.faction', 'crimson-corsairs')
             ->assertJsonPath('shipyard.maxUpgradeLevel', ShipUpgrades::MAX_LEVEL)
             ->assertJsonPath('shipyard.upgradeBonusPercent.armor-plating', 5)
             ->assertJsonPath('shipyard.designs.0.cost', 50_000)
@@ -255,8 +263,8 @@ class PlayerDocksTest extends TestCase
             ->assertJsonPath('player.gold', 5_000)
             ->assertJsonCount(2, 'ships')
             ->assertJsonPath('ships.1.type', 'galleon')
-            ->assertJsonPath('ships.1.faction', 'pirate')
-            ->assertJsonPath('ships.1.name', 'Pirate Galleon')
+            ->assertJsonPath('ships.1.faction', 'crimson-corsairs')
+            ->assertJsonPath('ships.1.name', 'Crimson Galleon')
             ->assertJsonPath('ships.1.weapon.name', 'Standard Cannon')
             ->assertJsonPath('fleets.0.shipIds', [$player->ships()->orderBy('id')->first()->id]);
 
@@ -271,7 +279,7 @@ class PlayerDocksTest extends TestCase
         $this->freezeSecond();
         $user = User::factory()->create();
         $this->actingAs($user);
-        $this->postJson('/api/onboarding', ['name' => 'Slow Builder', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Slow Builder', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertNoContent();
         $player = $user->player()->sole();
         $player->update(['gold' => 150_000]);
         $starter = $player->ships()->sole();
@@ -280,7 +288,7 @@ class PlayerDocksTest extends TestCase
         $this->postJson('/api/ships', ['type' => 'frigate'])->assertCreated()
             ->assertJsonPath('ships.0.completesAt', now()->toIso8601String())
             ->assertJsonPath('ships.1.completesAt', now()->addHours(6)->toIso8601String());
-        $frigate = $player->ships()->where('design_id', 'naval-frigate')->sole();
+        $frigate = $player->ships()->where('design_id', 'royal-lion-armada-frigate')->sole();
         $player->update(['gold' => 400_000]);
 
         $this->postJson('/api/ships', ['type' => 'frigate'])->assertUnprocessable()->assertJsonValidationErrors('type');
@@ -310,10 +318,10 @@ class PlayerDocksTest extends TestCase
     {
         $user = User::factory()->create();
         $this->actingAs($user);
-        $this->postJson('/api/onboarding', ['name' => 'Refit Captain', 'faction' => 'naval', 'confirmed' => true])->assertNoContent();
+        $this->postJson('/api/onboarding', ['name' => 'Refit Captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertNoContent();
         $ship = $user->player()->sole()->ships()->sole();
         $otherPlayer = User::factory()->create()->player()->create([
-            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1,
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'crimson-corsairs', 'level' => 1,
         ]);
         $foreignShip = $this->addShip($otherPlayer);
         $player = $user->player()->sole();
@@ -344,7 +352,7 @@ class PlayerDocksTest extends TestCase
     private function addShip(Player $player): int
     {
         return $player->ships()->create([
-            'design_id' => 'naval-brig',
+            'design_id' => 'royal-lion-armada-brig',
             'name' => 'Brig',
             'owned_weapon_id' => $this->addWeapon($player, 'standard-cannon'),
             'completes_at' => now(),

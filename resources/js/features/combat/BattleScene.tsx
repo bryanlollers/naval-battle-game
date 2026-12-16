@@ -1,6 +1,7 @@
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Crosshair, LocateFixed, TriangleAlert } from 'lucide-react';
+import { Spinner } from '../../shared/imageLoading';
 import { backgroundUrl } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
 import { gridColumns, gridPoint, gridRows, levelGapSummary, penaltyText, plannedTargets, untilAttack } from './battle';
@@ -53,7 +54,7 @@ function gridLayer() {
 function layout(unit: Unit) {
     const sheet = shipSprites[unit.sprite];
     const frame = sheet.se;
-    const scale = spriteHeight[unit.type] / frame.height;
+    const scale = spriteHeight[unit.type] / (frame.scaleHeight ?? frame.height);
     const { x, y } = gridPoint(unit.row, unit.column);
     return { unit, sheet, frame, scale, x, y: y + gridOffsetY };
 }
@@ -121,7 +122,6 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
         if (!host) return;
         let disposed = false;
         let initialized = false;
-        let loaded = false;
         const app = new Application();
         const frameTextures: Texture[] = [];
         const assetUrls = [...new Set([oceanUrl, ...fleetLayout.map(({ unit }) => shipSheetUrl(unit.sprite))])];
@@ -133,8 +133,8 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                 app.destroy();
                 return;
             }
+            // Left loaded when the scene closes, so the next battle draws these sheets at once.
             const textures = await Assets.load<Texture>(assetUrls);
-            loaded = true;
             if (disposed) return;
             const ocean = new Sprite(textures[oceanUrl]);
             const scale = Math.max(width / ocean.texture.width, height / ocean.texture.height);
@@ -196,7 +196,6 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
             render.current = null;
             if (initialized) app.destroy({ removeView: true }, { children: true });
             frameTextures.forEach((texture) => texture.destroy());
-            if (loaded) void Assets.unload(assetUrls);
         };
     }, [fleetLayout, oceanUrl]);
 
@@ -207,6 +206,11 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
     return (
         <div className="relative bg-deep bg-cover bg-center" data-renderer={status} style={{ aspectRatio: `${width} / ${height}`, backgroundImage: `url(${oceanUrl})` }}>
             <div className="absolute inset-0 [&>canvas]:block [&>canvas]:size-full" ref={mount} aria-hidden="true" />
+            {status === 'loading' && (
+                <div className="absolute inset-0 grid place-items-center bg-abyss/40">
+                    <Spinner className="size-12 border-4" />
+                </div>
+            )}
             {status === 'failed' && (
                 <div className="absolute inset-0" aria-hidden="true">
                     {visibleFleet.map(({ unit, sheet, frame, scale, x, y }) => (

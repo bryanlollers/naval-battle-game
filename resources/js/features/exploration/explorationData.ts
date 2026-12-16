@@ -39,6 +39,8 @@ export interface SeaBoss {
     /** The flagship's level. */
     level: number;
     shipCount: number;
+    /** The flagship's sprite, as ShipPortrait takes it. */
+    sprite: { faction: string; type: string };
     /** The player level needed to challenge it. */
     minLevel: number;
     levelReached: boolean;

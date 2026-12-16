@@ -9,26 +9,17 @@ use App\Enums\ShipType;
 final readonly class ShipCatalog
 {
     private const VISUAL_DESCRIPTIONS = [
-        'sloop' => [
-            'naval' => 'A narrow patrol hull with cream sails and a blue pennant.',
-            'pirate' => 'A tar-dark hull with a single patched red sail.',
-            'ghost' => 'A translucent cutter with a torn sail and a pale wake.',
-        ],
-        'brig' => [
-            'naval' => 'A two-masted escort with clean gunports and gold trim.',
-            'pirate' => 'A low raider with black sails and weathered red gunport lids.',
-            'ghost' => 'A two-masted wreck with broken spars and blue light behind its gunports.',
-        ],
-        'frigate' => [
-            'naval' => 'A long gun deck beneath cream sails and a heraldic stern.',
-            'pirate' => 'A captured warship with scored planking and mismatched black sails.',
-            'ghost' => 'A frost-pale broadside ship with ragged canvas and an exposed ribbed stern.',
-        ],
-        'galleon' => [
-            'naval' => 'A high-stern flagship with tiered decks and gilded galleries.',
-            'pirate' => 'A dark flagship with deep red canvas and a towering sterncastle.',
-            'ghost' => 'A spectral flagship with shattered galleries and torn sails hanging from ghostly rigging.',
-        ],
+        'sloop' => 'A nimble single-masted sloop with a light deck gun.',
+        'brig' => 'A two-masted brig with a single row of gunports.',
+        'frigate' => 'A three-masted frigate with a long gun deck.',
+        'galleon' => 'A towering galleon with tiered gun decks and a lantern-lit sterncastle.',
+    ];
+
+    private const GHOST_DESCRIPTIONS = [
+        'sloop' => 'A translucent cutter with a torn sail and a pale wake.',
+        'brig' => 'A two-masted wreck with broken spars and blue light behind its gunports.',
+        'frigate' => 'A frost-pale broadside ship with ragged canvas and an exposed ribbed stern.',
+        'galleon' => 'A spectral flagship with shattered galleries and torn sails hanging from ghostly rigging.',
     ];
 
     /** @var array<string, ShipDesign> */
@@ -46,11 +37,13 @@ final readonly class ShipCatalog
                 $id = $faction->value.'-'.$type->value;
                 $designs[$id] = new ShipDesign(
                     id: $id,
-                    name: $faction->label().' '.$type->label(),
+                    name: $faction->shortName().' '.$type->label(),
                     type: $type,
                     faction: $faction,
                     role: $role,
-                    visualDescription: self::VISUAL_DESCRIPTIONS[$type->value][$faction->value],
+                    visualDescription: $faction === ShipFaction::Ghost
+                        ? self::GHOST_DESCRIPTIONS[$type->value]
+                        : self::VISUAL_DESCRIPTIONS[$type->value].' It flies the colors of the '.$faction->label().'.',
                     baseStats: $baseStats,
                 );
             }

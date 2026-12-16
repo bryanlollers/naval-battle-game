@@ -88,8 +88,9 @@ export function Panel({ className = '', children, ...props }: { className?: stri
     </section>;
 }
 
-export function AccountPanel({ children, ...props }: { children: ReactNode; 'aria-labelledby'?: string }) {
-    return <Panel className="mx-auto grid w-full max-w-md gap-4" {...props}>{children}</Panel>;
+/** wide: room for side-by-side choices, such as the onboarding factions. */
+export function AccountPanel({ children, wide = false, ...props }: { children: ReactNode; wide?: boolean; 'aria-labelledby'?: string }) {
+    return <Panel className={`mx-auto grid w-full gap-4 ${wide ? 'max-w-3xl' : 'max-w-md'}`} {...props}>{children}</Panel>;
 }
 
 /** Thin gold progress bar on a dark track, used for experience and timers. */
@@ -104,10 +105,6 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
 
 export function ErrorText({ children }: { children: ReactNode }) {
     return <p className="text-sm text-danger" role="alert">{children}</p>;
-}
-
-export function NoticeText({ children }: { children: ReactNode }) {
-    return <p className="text-sm text-success" role="status">{children}</p>;
 }
 
 export function Details({ items, columns = false }: { items: [string, ReactNode][]; columns?: boolean }) {

@@ -84,7 +84,7 @@ class FoundryTest extends TestCase
         $player = $this->signInPlayer(level: 1, gold: 3_000);
         $weapon = $player->weapons()->create(['design_id' => 'standard-cannon']);
         $other = User::factory()->create()->player()->create([
-            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'pirate', 'level' => 1, 'gold' => 1_000_000,
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'crimson-corsairs', 'level' => 1, 'gold' => 1_000_000,
         ]);
         $foreign = $other->weapons()->create(['design_id' => 'standard-cannon']);
 
@@ -126,7 +126,7 @@ class FoundryTest extends TestCase
         $this->actingAs($user);
 
         return $user->player()->create([
-            'name' => 'Smith Captain', 'name_key' => 'smith captain', 'faction' => 'naval', 'level' => $level, 'gold' => $gold,
+            'name' => 'Smith Captain', 'name_key' => 'smith captain', 'faction' => 'royal-lion-armada', 'level' => $level, 'gold' => $gold,
         ]);
     }
 }

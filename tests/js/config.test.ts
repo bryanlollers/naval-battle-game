@@ -13,7 +13,7 @@ const weapons: WeaponDesign[] = names.map((id, index) => ({
 }));
 const stats = { hullPoints: 100, attack: 10, defense: 0, accuracy: 90, evasion: 0, speed: 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0 };
 const catalog: Catalog = {
-    ships: ['naval-sloop', 'naval-brig', 'naval-frigate', 'pirate-galleon'].map((id) => ({ id, name: id, type: 'sloop', faction: 'naval', baseStats: stats })) as Catalog['ships'],
+    ships: ['royal-lion-armada-sloop', 'royal-lion-armada-brig', 'royal-lion-armada-frigate', 'crimson-corsairs-galleon'].map((id) => ({ id, name: id, type: 'sloop', faction: 'royal-lion-armada', baseStats: stats })) as Catalog['ships'],
     weapons,
     rarities: rarities.map(([id, damageMultiplier]) => ({ id, damageMultiplier })),
     parts: [],
@@ -55,11 +55,16 @@ describe('combat configuration weapons', () => {
 });
 
 describe('battle background', () => {
-    test('is stable per battle and uses every variant', async () => {
+    test('is stable per battle and uses every variant but the reserved ones', async () => {
         const { backgrounds, battleBackground } = await import('../../resources/js/features/combat/backgrounds.ts');
         assert.equal(battleBackground(7), battleBackground(7));
         const seen = new Set(Array.from({ length: 30 }, (_, id) => battleBackground(id + 1)));
-        assert.deepEqual([...seen].sort(), [...backgrounds].sort());
+        assert.deepEqual([...seen].sort(), backgrounds.filter((id) => id !== 'moonlit' && id !== 'vortex').sort());
+    });
+
+    test('a ghost fleet always sails under the moonlit sky', async () => {
+        const { battleBackground } = await import('../../resources/js/features/combat/backgrounds.ts');
+        assert.equal(battleBackground(7, true), 'moonlit');
     });
 });
 

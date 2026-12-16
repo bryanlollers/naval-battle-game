@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { SignInPage } from '../features/auth/sign-in/SignInPage';
 import { SignUpPage } from '../features/auth/sign-up/SignUpPage';
 import { Onboarding } from '../features/onboarding/Onboarding';
+import { mountApp } from '../shared/mountApp';
 import { useMusic } from '../shared/music';
 import { errorMessage, onSessionChange, request } from '../shared/request';
 import { BattleRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
@@ -112,8 +112,4 @@ function App() {
     </MainLayout>;
 }
 
-const mount = document.getElementById('app');
-
-if (mount) {
-    createRoot(mount).render(<BrowserRouter><App /></BrowserRouter>);
-}
+mountApp('app', <BrowserRouter><App /></BrowserRouter>);

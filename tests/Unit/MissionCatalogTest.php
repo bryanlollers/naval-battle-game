@@ -9,7 +9,6 @@ use App\Enums\MissionType;
 use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use InvalidArgumentException;
-use LogicException;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -41,9 +40,9 @@ class MissionCatalogTest extends TestCase
         $first = $catalog->find('beacon-roads-salvage');
         $last = $catalog->find('the-uncharted-deep-salvage');
 
-        $this->assertSame(2_000, $first->salvageGold(1));
-        $this->assertSame(16_000, $first->salvageGold(8));
-        $this->assertSame(160_000, $last->salvageGold(8));
+        $this->assertSame(3_000, $first->salvageGold(1));
+        $this->assertSame(24_000, $first->salvageGold(8));
+        $this->assertSame(240_000, $last->salvageGold(8));
         $this->assertSame(0, $first->victoryXp([]));
 
         $this->expectException(InvalidArgumentException::class);
@@ -59,15 +58,15 @@ class MissionCatalogTest extends TestCase
         $this->assertSame(108, $mission->victoryXp([5]));
         $this->assertSame(130, $mission->victoryXp([1, 1, 1]));
         $this->assertSame(154, $mission->victoryXp([5, 5, 5]));
-        $this->assertSame(616, $mission->victoryGold([5, 5, 5]));
+        $this->assertSame(770, $mission->victoryGold([5, 5, 5]));
     }
 
     public function test_battle_rewards_scale_with_tier(): void
     {
         $catalog = new MissionCatalog;
 
-        $this->assertSame([100, 400], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
-        $this->assertSame([700, 2_800], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
+        $this->assertSame([100, 500], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
+        $this->assertSame([700, 3_500],[$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
 
         $this->expectException(InvalidArgumentException::class);
         $catalog->find('beacon-roads-battle')->salvageGold(1);
@@ -117,22 +116,26 @@ class MissionCatalogTest extends TestCase
         $catalog->bossFor('lantern-sea')->rollEnemyShipType($random);
     }
 
-    public function test_enemies_belong_to_the_opposing_faction(): void
+    public function test_a_factions_rivals_are_every_other_selectable_faction(): void
     {
-        $this->assertSame(ShipFaction::Pirate, ShipFaction::Naval->opponent());
-        $this->assertSame(ShipFaction::Naval, ShipFaction::Pirate->opponent());
+        foreach (ShipFaction::selectable() as $faction) {
+            $rivals = $faction->rivals();
+            $this->assertCount(5, $rivals);
+            $this->assertNotContains($faction, $rivals);
+            $this->assertNotContains(ShipFaction::Ghost, $rivals);
+        }
+        $this->assertNotContains(ShipFaction::Ghost, ShipFaction::selectable());
+    }
 
+    public function test_enemy_ships_belong_to_the_given_enemy_faction(): void
+    {
         $battle = (new MissionCatalog)->find('the-wreckfields-battle');
         $ships = new ShipCatalog;
         $random = new Randomizer(new Mt19937(3));
 
         for ($i = 0; $i < 50; $i++) {
-            $this->assertSame(ShipFaction::Pirate, $ships->find($battle->rollEnemyShipDesignId(ShipFaction::Naval, $random))->faction);
-            $this->assertSame(ShipFaction::Naval, $ships->find($battle->rollEnemyShipDesignId(ShipFaction::Pirate, $random))->faction);
+            $this->assertSame(ShipFaction::EmeraldReavers, $ships->find($battle->rollEnemyShipDesignId(ShipFaction::EmeraldReavers, $random))->faction);
         }
-
-        $this->expectException(LogicException::class);
-        ShipFaction::Ghost->opponent();
     }
 
     public function test_enemy_levels_stay_within_the_subarea_range(): void
