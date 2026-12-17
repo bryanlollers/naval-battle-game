@@ -28,6 +28,8 @@ interface GameData {
     ships: Ship[];
     weapons: Weapon[];
     fleets: Fleet[];
+    /** Ships in the active battle. */
+    battleShipIds: number[];
     maxFleets: number;
     shipyard: Shipyard;
     foundry: Foundry;
@@ -277,6 +279,19 @@ export function DocksRoute() {
     return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={data.ships.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} ships={data.ships} />;
 }
 
+/**
+ * Ships at sea, by id, with the reason: in the active battle or in a fleet away on salvage. The server refuses to
+ * upgrade them or change their weapons until they are back in port.
+ */
+function lockedShips(data: GameData, now: number): ReadonlyMap<number, string> {
+    const locked = new Map<number, string>();
+    for (const { salvage, shipIds } of data.fleets) {
+        if (salvage && Date.parse(salvage.completesAt) > now) shipIds.forEach((id) => locked.set(id, 'Away on salvage'));
+    }
+    data.battleShipIds.forEach((id) => locked.set(id, 'In battle'));
+    return locked;
+}
+
 export function ShipsRoute() {
     const { data, builtShips, renameShip } = useGame();
     const now = useNow();
@@ -285,7 +300,7 @@ export function ShipsRoute() {
         ? shipIds.map((id) => [id, { fleetName: name, salvage }])
         : []));
     const navigate = useNavigate();
-    return <ShipsPage ships={builtShips} away={away} now={now} onRename={renameShip}
+    return <ShipsPage ships={builtShips} away={away} locked={lockedShips(data, now)} now={now} onRename={renameShip}
         onUpgrade={(shipId) => navigate('/shipyard', { state: { upgradeShipId: shipId } })} />;
 }
 
@@ -297,9 +312,10 @@ export function FleetRoute() {
 }
 
 export function WeaponsRoute() {
-    const { builtShips, usableWeapons, equipWeapon } = useGame();
+    const { data, builtShips, usableWeapons, equipWeapon } = useGame();
+    const now = useNow();
     const navigate = useNavigate();
-    return <WeaponsPage ships={builtShips} weapons={usableWeapons} onEquip={equipWeapon}
+    return <WeaponsPage ships={builtShips} weapons={usableWeapons} locked={lockedShips(data, now)} onEquip={equipWeapon}
         onUpgrade={(weaponId) => navigate('/foundry', { state: { upgradeWeaponId: weaponId } })} />;
 }
 
@@ -309,14 +325,15 @@ export function ShipyardRoute() {
     // Sent from Ship Management: open the Upgrade tab on that ship.
     const shipId = (useLocation().state as { upgradeShipId?: number } | null)?.upgradeShipId ?? null;
     return <ShipyardPage ships={builtShips} underConstruction={data.ships.filter((ship) => !builtShips.includes(ship))} now={now}
-        shipyard={data.shipyard} gold={data.player.gold} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
+        shipyard={data.shipyard} gold={data.player.gold} locked={lockedShips(data, now)} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
 }
 
 export function FoundryRoute() {
     const { data, builtShips, buyWeapon, enhanceWeapon } = useGame();
+    const now = useNow();
     // Sent from Weapons Management: open the Upgrade tab on that weapon.
     const weaponId = (useLocation().state as { upgradeWeaponId?: number } | null)?.upgradeWeaponId ?? null;
-    return <FoundryPage foundry={data.foundry} weapons={data.weapons} ships={builtShips} gold={data.player.gold}
+    return <FoundryPage foundry={data.foundry} weapons={data.weapons} ships={builtShips} gold={data.player.gold} locked={lockedShips(data, now)}
         onBuy={buyWeapon} onEnhance={enhanceWeapon} initialUpgradeWeaponId={weaponId} />;
 }
 

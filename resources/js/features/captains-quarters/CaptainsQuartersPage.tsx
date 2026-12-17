@@ -6,7 +6,7 @@ import { showNotice } from '../../shared/notice';
 import type { Faction } from '../../shared/FactionBadge';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, ErrorText, Field, Panel, ProgressBar, insetPanel, woodTexture } from '../../shared/ui';
 import { researchState } from './skillData';
 import type { FactionSkill, ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
 
@@ -65,6 +65,12 @@ interface ResearchTabProps {
     onResearch: (skillId: string) => Promise<void>;
 }
 
+function ResearchProgress({ name, startedAt, completesAt, now }: { name: string; startedAt: string; completesAt: string; now: number }) {
+    const start = Date.parse(startedAt);
+    const end = Date.parse(completesAt);
+    return <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${name} research progress`} />;
+}
+
 function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProps) {
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -85,9 +91,12 @@ function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProp
     }
 
     return <div className="grid gap-5">
-        <div className={`rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} role="status">
+        <div className={`grid gap-2 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} role="status">
             {active && active.completesAt
-                ? <p>Researching <strong>{active.name}</strong>: ready in <span className="font-semibold text-gold">{countdown(active.completesAt, now)}</span></p>
+                ? <>
+                    <p>Researching <strong>{active.name}</strong>: ready in <span className="font-semibold text-gold">{countdown(active.completesAt, now)}</span></p>
+                    {active.startedAt && <ResearchProgress name={active.name} startedAt={active.startedAt} completesAt={active.completesAt} now={now} />}
+                </>
                 : <p className="text-muted">No research in progress. Only one skill can be researched at a time.</p>}
         </div>
         {error && <ErrorText>{error}</ErrorText>}

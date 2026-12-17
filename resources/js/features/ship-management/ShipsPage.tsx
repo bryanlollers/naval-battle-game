@@ -20,13 +20,15 @@ interface ShipsPageProps {
     ships: Ship[];
     /** Trips of the ships whose fleet is away on salvage, by ship id. */
     away: Record<number, AwayTrip>;
+    /** Ships at sea (in battle or away on salvage), by id, with the reason: they cannot be upgraded. */
+    locked: ReadonlyMap<number, string>;
     now: number;
     onRename: (id: number, name: string) => void;
     /** Open this ship's part upgrades in the Shipyard. */
     onUpgrade: (id: number) => void;
 }
 
-export function ShipsPage({ ships, away, now, onRename, onUpgrade }: ShipsPageProps) {
+export function ShipsPage({ ships, away, locked, now, onRename, onUpgrade }: ShipsPageProps) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
 
@@ -41,13 +43,13 @@ export function ShipsPage({ ships, away, now, onRename, onUpgrade }: ShipsPagePr
                             <strong className="wrap-anywhere">{ship.name}</strong>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
-                            {away[ship.id] && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
+                            {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
                         </span>
                     </button>
                 </li>)}
             </ul>
             <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
-                <ShipDetails key={selected.id} ship={selected} trip={away[selected.id]} now={now} onRename={(name) => onRename(selected.id, name)}
+                <ShipDetails key={selected.id} ship={selected} trip={away[selected.id]} locked={locked.get(selected.id)} now={now} onRename={(name) => onRename(selected.id, name)}
                     onUpgrade={() => onUpgrade(selected.id)} />
             </div>
         </div> : <p className="text-muted">No owned ships.</p>}
@@ -59,12 +61,14 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 interface ShipDetailsProps {
     ship: Ship;
     trip: AwayTrip | undefined;
+    /** Why the ship cannot be upgraded right now, if it is at sea. */
+    locked: string | undefined;
     now: number;
     onRename: (name: string) => void;
     onUpgrade: () => void;
 }
 
-function ShipDetails({ ship, trip, now, onRename, onUpgrade }: ShipDetailsProps) {
+function ShipDetails({ ship, trip, locked, now, onRename, onUpgrade }: ShipDetailsProps) {
     const [name, setName] = useState(ship.name);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -121,7 +125,7 @@ function ShipDetails({ ship, trip, now, onRename, onUpgrade }: ShipDetailsProps)
         <Details columns items={stats.map(([key, label, unit]) => [label, <>{ship.stats[key]}{unit}</>])} />
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className={sectionHeading}>Part Upgrades</h4>
-            <Button onClick={onUpgrade}>Upgrade in Shipyard</Button>
+            <Button disabled={locked !== undefined} onClick={onUpgrade}>Upgrade in Shipyard</Button>
         </div>
         <Details columns items={parts.map(([key, label]) => [label, '+' + ship.upgrades[key]])} />
     </>;

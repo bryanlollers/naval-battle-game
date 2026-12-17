@@ -241,6 +241,8 @@ class GameController extends Controller
             'player' => $this->player($player),
             ...$this->ships($player->ships()->orderBy('id')->get(), $player->weapons()->with('ship')->orderBy('id')->get()),
             'fleets' => $this->fleets($player),
+            // Ships in the active battle: they cannot be upgraded or change weapons until it ends.
+            'battleShipIds' => $player->battleShipIds(),
             'maxFleets' => Fleet::MAX_PER_PLAYER,
             'skills' => $this->skills($player),
             'shipyard' => [

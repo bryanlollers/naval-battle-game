@@ -94,10 +94,8 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
     const latest = useRef({ battle, selected, selecting, flashing, aimed });
     const [fleetLayout] = useState(() => battle.units.map(layout));
     const oceanUrl = backgroundUrl(background);
-    // Sunk ships stay listed (not afloat) so their water can settle instead of vanishing.
     const waterShips = useMemo(() => fleetLayout.map(({ unit, x, y }) =>
         waterShip(unit.id, unit.type, x, y, spriteHeight[unit.type], battle.hp[unit.id] > 0)), [fleetLayout, battle.hp]);
-    // Set once the ships are on the canvas: floats them by the ocean's bob offsets.
     const float = useRef<((bobs: ReadonlyMap<string, number>) => void) | null>(null);
     const rain = useRef<RainDraw | null>(null);
     // Damage numbers are removed once their fade ends, so they never linger even if the CSS animation does not run.
@@ -147,7 +145,6 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
             // Left loaded when the scene closes, so the next battle draws these sheets at once.
             const textures = await Assets.load<Texture>(assetUrls);
             if (disposed) return;
-            // The sea is drawn underneath by OceanBackground; this canvas only holds the fleets.
             if (showGrid) app.stage.addChild(gridLayer());
 
             const highlights = new Container();
@@ -173,7 +170,6 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                 return { unit, vessel, sprite, active, target };
             });
 
-            // Only the sprite bobs: the vessel keeps its logical position, so highlights and targeting never move.
             float.current = (bobs) => {
                 let moved = false;
                 for (const { unit, sprite } of vessels) {

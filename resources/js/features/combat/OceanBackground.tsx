@@ -6,14 +6,11 @@ import { OceanRenderer, webglAvailable } from './oceanRenderer';
 import { appearSeconds, bobOffset, sinkFadeSeconds, waterWeather } from './water';
 import type { WaterShip } from './water';
 
-/** Ambient motion does not need more; it halves the GPU work of a 60 Hz loop. */
 const frameMs = 1000 / 30;
-/** Keeps the drawing buffer small enough on large, dense screens. */
 const maxBufferSize = 2048;
 
 const loadedImages = new Map<string, Promise<HTMLImageElement>>();
 
-/** Decoded once per page, so later battles on the same background start at once. */
 function loadImage(url: string) {
     let image = loadedImages.get(url);
     if (!image) {
@@ -29,7 +26,6 @@ function loadImage(url: string) {
     return image;
 }
 
-/** Waves are unwelcome motion for players who ask the system to reduce it. */
 function useReducedMotion() {
     const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     useEffect(() => {
@@ -43,25 +39,11 @@ function useReducedMotion() {
 
 interface Props {
     background: BackgroundId;
-    /**
-     * Ships whose wakes, ripples and foam to draw, in battlefield pixels. Read every frame; changes need no restart.
-     * Pass them once the ships themselves are on screen: their water fades in from then.
-     */
     ships?: readonly WaterShip[];
-    /** Battlefield size the ships' positions refer to; it must have the same aspect ratio as the canvas. */
     scene?: { width: number; height: number };
-    /**
-     * Called on every drawn frame with each ship's whole-pixel bob and the animation's seconds, so other layers move in
-     * step with the sea. seconds is null when the sea stops for good.
-     */
     onFrame?: (bobs: ReadonlyMap<string, number>, seconds: number | null) => void;
 }
 
-/**
- * The battle background with its sea gently moving, drawn with WebGL. Fills its positioned parent like background-size: cover.
- * The parent should show the same image as a CSS background: it is what players see while this loads, when WebGL is
- * unavailable or lost, and when they prefer reduced motion.
- */
 export function OceanBackground({ background, ships, scene, onFrame }: Props) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const shipsRef = useRef(ships);
@@ -80,7 +62,6 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
         const weather = waterWeather[preset];
         const lightning = lightningBackgrounds[background];
         const water = scene ? { scene: { width: scene.width, height: scene.height }, weather } : null;
-        // Reused every frame: nothing is allocated while the sea runs.
         const bobs = new Map<string, number>();
         const fades = new Map<string, number>();
         const wakeFrame = { time: 0, seconds: 0, ships: [] as readonly WaterShip[], bobs, fades };
@@ -88,28 +69,23 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
         let disposed = false;
         let frame = 0;
         let lastFrame = 0;
-        // Animation time advances only while drawing, so pausing never makes the waves jump.
         let elapsed = 0;
         let onScreen = true;
 
         const time = () => {
             const seconds = elapsed / 1000 * motion.speed;
-            // The pace surges and slackens but never runs backwards while irregularity stays below 1.
             const surge = Math.sin(seconds * 0.31) / 0.31 * 0.6 + Math.sin(seconds * 0.73) / 0.73 * 0.4;
             return seconds + motion.irregularity * surge;
         };
 
-        /** Moves every ship's bob and sink fade to this moment; step is seconds since the last frame. */
         const advanceShips = (step: number) => {
             const current = shipsRef.current ?? [];
             const seconds = elapsed / 1000;
             for (const ship of current) {
                 bobs.set(ship.id, bobOffset(ship, weather, seconds));
-                // New ships' water fades in; a ship already sunk when first seen never gets any.
                 const fade = fades.get(ship.id) ?? 0;
                 fades.set(ship.id, ship.afloat ? Math.min(1, fade + step / appearSeconds) : Math.max(0, fade - step / sinkFadeSeconds));
             }
-            // Forget ships that have left the scene.
             if (fades.size > current.length) {
                 for (const id of fades.keys()) {
                     if (!current.some((ship) => ship.id === id)) {
@@ -141,7 +117,6 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
             frame = window.requestAnimationFrame(tick);
             const delta = now - lastFrame;
             if (delta < frameMs - 2) return;
-            // Cap the step after a stall so the sea does not lurch forward.
             const step = Math.min(delta, 100);
             elapsed += step;
             lastFrame = now;
@@ -158,6 +133,10 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
             window.cancelAnimationFrame(frame);
             frame = 0;
         };
+        const settle = () => {
+            bobs.clear();
+            frameCallback.current?.(bobs, null);
+        };
         const updateVisibility = () => (document.hidden ? stop() : start());
 
         const resizeObserver = new ResizeObserver(resize);
@@ -171,8 +150,10 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
             if (disposed) return;
             renderer = new OceanRenderer(canvas, image, motion, horizon, rainPresets[preset]?.splashes ?? 0, lightning ?? null, vortexBackgrounds[background] ?? null, water, (lost) => {
                 setVisible(!lost);
-                if (lost) stop();
-                else start();
+                if (lost) {
+                    stop();
+                    settle();
+                } else start();
             });
             resize();
             setVisible(true);
@@ -181,7 +162,6 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
             document.addEventListener('visibilitychange', updateVisibility);
             start();
         }).catch(() => {
-            // The CSS background behind the canvas stays in view.
             renderer?.destroy();
             renderer = null;
         });
@@ -194,14 +174,10 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
             document.removeEventListener('visibilitychange', updateVisibility);
             renderer?.destroy();
             setVisible(false);
-            // Ships settle back onto their logical positions.
-            bobs.clear();
-            frameCallback.current?.(bobs, null);
+            settle();
         };
-        // scene is compared by value, through sceneSize.
     }, [background, reducedMotion, sceneSize]);
 
-    // A fresh canvas per background: a context released with loseContext cannot be used again.
     return <canvas key={`${background}-${reducedMotion}`} ref={canvasRef} aria-hidden="true"
         className={`pointer-events-none absolute inset-0 block size-full ${visible ? 'opacity-100' : 'opacity-0'}`} />;
 }

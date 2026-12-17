@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { errorMessage, request } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
-import { Button, Details, ErrorText, Panel, insetPanel } from '../../shared/ui';
+import { Button, Details, ErrorText, Panel, ParchmentEdge, insetPanel, parchment } from '../../shared/ui';
 import { Spinner } from '../../shared/imageLoading';
 import { Modal } from '../../shared/Modal';
 import { ShipPortrait } from '../../shared/ShipPortrait';
@@ -58,10 +58,9 @@ interface ExplorationPageProps {
     initialSeaId?: string | null;
 }
 
-/** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
-/** The chart's images, so the game can fetch them before the page opens. The parchment and burnt edge are also written out in their classes, which Tailwind needs literally. */
-const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp', frame: '/textures/chart-frame.webp' };
+const seaChartUrl = '/maps/sea-map.webp';
 
+/** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
 export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
     const [error, setError] = useState('');
@@ -140,13 +139,12 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
             <Button variant="primary" onClick={onBattle}>Return to Battle</Button>
         </Panel>}
         {!mapLoaded && <p className="text-muted" role="status">Loading the charts…</p>}
-        <section aria-label="Sea chart" hidden={!mapLoaded} className="relative isolate overflow-hidden bg-[url('/textures/parchment.webp')] bg-cover bg-center p-[clamp(16px,3vw,32px)] shadow-[0_6px_18px_color-mix(in_srgb,var(--color-abyss)_70%,transparent)]">
-            {/* Burnt parchment edge: corners 140px of the source, sides repeated so they never stretch; multiplied over the paper and map. */}
-            <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-10 border-[clamp(16px,3vw,32px)] border-transparent [border-image:url('/textures/chart-frame.webp')_140_round] mix-blend-multiply" />
+        <section aria-label="Sea chart" hidden={!mapLoaded} className={parchment}>
+            <ParchmentEdge />
             <div className="relative">
                 <img
                     ref={mapRef}
-                    src={chartImages.map}
+                    src={seaChartUrl}
                     onLoad={() => setMapLoaded(true)}
                     onError={() => setMapLoaded(true)}
                     alt="Chart of the five seas: the Trade Wind Sea, the Far Horizon Sea, the Ironwater Sea, the Lantern Sea and the Stormglass Sea"
@@ -271,7 +269,8 @@ function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: M
                     <span className="block text-sm text-muted">{missionReward(mission)}</span>
                 </div>
                 {away.map((fleet) => fleet.salvage && <SalvageProgress key={fleet.id} fleetName={fleet.name} salvage={fleet.salvage} now={now} />)}
-                {mission.type === 'salvage' && <Button className="self-end justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
+                {/* While a fleet is on this salvage, its progress bar takes the button's place. */}
+                {mission.type === 'salvage' && away.length === 0 && <Button className="self-end justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
                     {!mission.levelReached ? `Requires Level ${mission.minLevel}` : ready ? 'Start Salvage' : 'No Fleet Available'}
                 </Button>}
                 {mission.type === 'battle' && <Button className="self-end justify-self-start" disabled={inBattle || !ready || !mission.levelReached}

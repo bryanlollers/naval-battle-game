@@ -75,6 +75,12 @@ export function FrameLayers({ frame, className = '', style }: { frame: FrameKind
     </>;
 }
 
+export const parchment = "relative isolate overflow-hidden bg-[url('/textures/parchment.webp')] bg-cover bg-center p-[clamp(16px,3vw,32px)] shadow-[0_6px_18px_color-mix(in_srgb,var(--color-abyss)_70%,transparent)]";
+
+export function ParchmentEdge() {
+    return <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-10 border-[clamp(16px,3vw,32px)] border-transparent [border-image:url('/textures/chart-frame.webp')_140_round] mix-blend-multiply" />;
+}
+
 /** Wood grain over a panel's background color: the grayscale texture overlays and tints to that color. Add to a bg-* surface. */
 export const woodTexture = 'bg-(image:--texture-wood) bg-size-[1344px_auto] bg-blend-overlay';
 

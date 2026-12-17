@@ -14,6 +14,8 @@ interface ShipyardPageProps {
     now: number;
     shipyard: Shipyard;
     gold: number;
+    /** Ships at sea (in battle or away on salvage), by id, with the reason: their parts cannot be upgraded. */
+    locked: ReadonlyMap<number, string>;
     onBuild: (type: string) => Promise<void>;
     onUpgrade: (shipId: number, part: string) => Promise<void>;
     /** Open on the Upgrade tab with this ship selected, e.g. when sent from Ship Management. */
@@ -27,7 +29,7 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 const listButton = 'flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
     + 'hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10';
 
-export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
+export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, locked, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
     const [tab, setTab] = useState<Tab>(initialUpgradeShipId === null ? 'build' : 'upgrade');
 
     return <Panel>
@@ -38,7 +40,7 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, on
         <div role="tabpanel" id={`shipyard-panel-${tab}`} aria-labelledby={`shipyard-tab-${tab}`}>
             {tab === 'build'
                 ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} now={now} gold={gold} onBuild={onBuild} />
-                : <UpgradeTab ships={ships} now={now} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
+                : <UpgradeTab ships={ships} locked={locked} now={now} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
         </div>
     </Panel>;
 }
@@ -127,6 +129,7 @@ function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabPr
 
 interface UpgradeTabProps {
     ships: Ship[];
+    locked: ReadonlyMap<number, string>;
     now: number;
     shipyard: Shipyard;
     gold: number;
@@ -134,7 +137,7 @@ interface UpgradeTabProps {
     initialShipId: number | null;
 }
 
-function UpgradeTab({ ships, now, shipyard, gold, onUpgrade, initialShipId }: UpgradeTabProps) {
+function UpgradeTab({ ships, locked, now, shipyard, gold, onUpgrade, initialShipId }: UpgradeTabProps) {
     const [selectedId, setSelectedId] = useState<number | null>(initialShipId);
     const [pendingPart, setPendingPart] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -169,6 +172,7 @@ function UpgradeTab({ ships, now, shipyard, gold, onUpgrade, initialShipId }: Up
                         <strong className="wrap-anywhere">{ship.name}</strong>
                         <span className="text-xs capitalize text-muted">{ship.type}</span>
                         {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
+                        {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
                     </span>
                 </button>
             </li>)}
@@ -185,6 +189,7 @@ function UpgradeTab({ ships, now, shipyard, gold, onUpgrade, initialShipId }: Up
             {selected.repair && repairing && <p className="text-sm text-enemy" role="status">
                 Under repair: parts can be upgraded once repairs finish in <span className="tabular-nums">{countdown(selected.repair.completesAt, now)}</span>.
             </p>}
+            {locked.has(selected.id) && <p className="text-sm text-gold" role="status">{locked.get(selected.id)}: parts can be upgraded once the ship is back in port.</p>}
             <ul className="grid gap-2" aria-label="Ship parts">
                 {parts.map(([key, label, part, stat]) => {
                     const level = selected.upgrades[key];
@@ -203,7 +208,7 @@ function UpgradeTab({ ships, now, shipyard, gold, onUpgrade, initialShipId }: Up
                                 {!maxed && next !== undefined && <> → <span className="text-success">{next}{unit}</span></>}
                             </span>
                         </div>
-                        <Button disabled={maxed || repairing || pendingPart !== null || gold < cost}
+                        <Button disabled={maxed || repairing || locked.has(selected.id) || pendingPart !== null || gold < cost}
                             aria-label={maxed ? undefined : `Upgrade ${label.toLowerCase()} for ${cost.toLocaleString()} gold`}
                             onClick={() => upgrade(selected, part, label)}>
                             {maxed ? 'Max Level' : pendingPart === part ? 'Upgrading…' : `Upgrade for ${cost.toLocaleString()} Gold`}

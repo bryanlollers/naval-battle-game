@@ -138,7 +138,6 @@
 
     body {
         @apply min-h-screen bg-ink font-sans text-text antialiased;
-        /* Captain's cabin backdrop, washed with the ink brown so the page keeps its colour. */
         background-image:
             linear-gradient(
                 color-mix(in srgb, var(--color-ink) 98.5%, transparent),

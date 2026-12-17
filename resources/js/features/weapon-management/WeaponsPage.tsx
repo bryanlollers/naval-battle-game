@@ -20,28 +20,32 @@ interface WeaponShip {
 interface Props {
     ships: WeaponShip[];
     weapons: Weapon[];
+    /** Ships at sea (in battle or away on salvage), by id, with the reason: their weapons cannot change. */
+    locked: ReadonlyMap<number, string>;
     onEquip: (shipId: number, weaponId: number) => Promise<void>;
     /** Open this weapon's enhancement in the Foundry. */
     onUpgrade: (weaponId: number) => void;
 }
 
-export function WeaponsPage({ ships, weapons, onEquip, onUpgrade }: Props) {
+export function WeaponsPage({ ships, weapons, locked, onEquip, onUpgrade }: Props) {
     return <Panel>
         <p className="mb-4 text-sm text-muted">Every ship carries exactly one weapon. Equipping a weapon that another ship carries swaps their weapons; otherwise the replaced weapon returns to your inventory.</p>
         <ul className="grid gap-4" aria-label="Owned weapons">
             {weapons.map((weapon) => <li key={weapon.id}>
-                <WeaponCard weapon={weapon} ships={ships} onEquip={onEquip} onUpgrade={() => onUpgrade(weapon.id)} />
+                <WeaponCard weapon={weapon} ships={ships} locked={locked} onEquip={onEquip} onUpgrade={() => onUpgrade(weapon.id)} />
             </li>)}
         </ul>
     </Panel>;
 }
 
-function WeaponCard({ weapon, ships, onEquip, onUpgrade }: { weapon: Weapon; ships: WeaponShip[]; onEquip: Props['onEquip']; onUpgrade: () => void }) {
+function WeaponCard({ weapon, ships, locked, onEquip, onUpgrade }: { weapon: Weapon; ships: WeaponShip[]; locked: ReadonlyMap<number, string>; onEquip: Props['onEquip']; onUpgrade: () => void }) {
     const [target, setTarget] = useState('');
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
     const holder = ships.find((ship) => ship.id === weapon.shipId);
-    const candidates = ships.filter((ship) => ship.id !== weapon.shipId);
+    // A ship at sea cannot change weapons: neither the holder nor the ship receiving this weapon.
+    const holderLock = weapon.shipId === null ? undefined : locked.get(weapon.shipId);
+    const candidates = ships.filter((ship) => ship.id !== weapon.shipId && !locked.has(ship.id));
     const headingId = `weapon-${weapon.id}`;
 
     async function equip(event: FormEvent<HTMLFormElement>) {
@@ -69,7 +73,7 @@ function WeaponCard({ weapon, ships, onEquip, onUpgrade }: { weapon: Weapon; shi
                 <h3 id={headingId} className="text-lg font-bold"><WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={weapon.enhancement} /></h3>
                 <span className="text-sm capitalize text-muted">{weapon.rarity}</span>
             </div>
-            <Button onClick={onUpgrade}>Upgrade in Foundry</Button>
+            <Button disabled={holderLock !== undefined} onClick={onUpgrade}>Upgrade in Foundry</Button>
         </div>
         <Details columns items={[
             ['Base damage', weapon.baseDamage],
@@ -78,9 +82,9 @@ function WeaponCard({ weapon, ships, onEquip, onUpgrade }: { weapon: Weapon; shi
         ]} />
         {holder ? <div className="flex items-center gap-3 text-sm">
             <ShipPortrait faction={holder.faction} type={holder.type} className="w-10 shrink-0" />
-            <span>Equipped on <strong>{holder.name}</strong></span>
+            <span>Equipped on <strong>{holder.name}</strong>{holderLock && <span className="text-gold"> · {holderLock.toLowerCase()}</span>}</span>
         </div> : <p className="text-sm text-muted">In inventory</p>}
-        {candidates.length > 0 && <form className="flex flex-wrap items-end gap-2" onSubmit={equip}>
+        {!holderLock && candidates.length > 0 && <form className="flex flex-wrap items-end gap-2" onSubmit={equip}>
             <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">Equip on
                 <Select value={target} disabled={pending} placeholder="Choose a ship" onChange={(value) => { setTarget(value); }}
                     options={candidates.map((ship) => ({ value: String(ship.id), label: ship.name }))} />

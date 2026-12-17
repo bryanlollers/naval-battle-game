@@ -6,7 +6,7 @@ import { errorMessage, request } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { WeaponName } from '../../shared/WeaponName';
 import { targetingLabel } from '../../shared/weaponData';
-import { Button, ErrorText, FrameLayers, Panel, framedBox } from '../../shared/ui';
+import { Button, ErrorText, FrameLayers, Panel, ParchmentEdge, framedBox, parchment } from '../../shared/ui';
 import type { Battle } from './battle';
 import { activeUnit, unitById } from './battle';
 import { battleBackground, chooseBackground } from './backgrounds';
@@ -272,7 +272,6 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                 attackButton.current?.focus();
             }}>
                 <FrameLayers frame="panel" className="bg-deep" />
-                {/* The scene reaches under the wood to the backdrop's edge (3px in from the frame's outer edge) and sits beneath the frame, so the wood clips it. */}
                 <div className="relative -z-[5] -m-[calc(var(--frame-w)-3px)] overflow-hidden bg-deep">
                     <BattleScene battle={display} background={background ?? (server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-'))))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
                     <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
@@ -352,9 +351,8 @@ export function Encounter({ catalog, initial, url, practice = false, background,
             </section>
 
             <div className="relative min-w-0 lg:flex-1">
-                <section className="relative isolate flex flex-col overflow-hidden bg-[url('/textures/parchment.webp')] bg-cover bg-center p-[clamp(16px,3vw,32px)] text-ink shadow-[0_6px_18px_color-mix(in_srgb,var(--color-abyss)_70%,transparent)] lg:absolute lg:inset-0" aria-labelledby="battle-log-heading">
-                    {/* Burnt parchment edge, as on the exploration chart: corners 140px of the source, sides repeated; multiplied over the paper. */}
-                    <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-10 border-[clamp(16px,3vw,32px)] border-transparent [border-image:url('/textures/chart-frame.webp')_140_round] mix-blend-multiply" />
+                <section className={`${parchment} flex flex-col text-ink lg:absolute lg:inset-0`} aria-labelledby="battle-log-heading">
+                    <ParchmentEdge />
                     <h2 id="battle-log-heading" className="text-lg font-bold">Battle Log</h2>
                     <ol className="grid max-h-[min(60svh,32rem)] min-h-0 flex-1 content-start gap-[3px] overflow-y-auto pt-1.5 pr-1 text-[.8rem] text-ink/80 [scrollbar-color:var(--color-line)_transparent] lg:max-h-none [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb]:bg-line [&::-webkit-scrollbar-track]:bg-transparent" aria-live="polite">
                         {display.log.slice().reverse().map((entry, index) => <li key={display.log.length - index}>{entry}</li>)}

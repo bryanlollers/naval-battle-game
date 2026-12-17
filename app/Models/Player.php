@@ -8,6 +8,7 @@ use App\Data\BossDefinition;
 use App\Data\SeaDefinition;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -121,10 +122,23 @@ class Player extends Model
     /** Whether the owned ship sails in the active battle. */
     public function shipInBattle(int $shipId): bool
     {
-        return BattleCombatant::query()
-            ->where('owned_ship_id', $shipId)
-            ->whereHas('battle', fn ($battles) => $battles->where('active_player_id', $this->id))
-            ->exists();
+        return $this->battleCombatants()->where('owned_ship_id', $shipId)->exists();
+    }
+
+    /**
+     * Ids of the owned ships sailing in the active battle.
+     *
+     * @return list<int>
+     */
+    public function battleShipIds(): array
+    {
+        return $this->battleCombatants()->whereNotNull('owned_ship_id')->pluck('owned_ship_id')->all();
+    }
+
+    /** @return Builder<BattleCombatant> */
+    private function battleCombatants(): Builder
+    {
+        return BattleCombatant::query()->whereHas('battle', fn ($battles) => $battles->where('active_player_id', $this->id));
     }
 
     /**
