@@ -8,7 +8,7 @@ import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
 import { isUnderRepair, parts, stats } from '../../shared/shipData';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, Details, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 
 /** A ship's fleet trip, while the fleet is away on salvage. */
 interface AwayTrip {
@@ -20,18 +20,20 @@ interface ShipsPageProps {
     ships: Ship[];
     /** Trips of the ships whose fleet is away on salvage, by ship id. */
     away: Record<number, AwayTrip>;
+    /** Ships at sea (in battle or away on salvage), by id, with the reason: they cannot be upgraded. */
+    locked: ReadonlyMap<number, string>;
     now: number;
     onRename: (id: number, name: string) => void;
     /** Open this ship's part upgrades in the Shipyard. */
     onUpgrade: (id: number) => void;
 }
 
-export function ShipsPage({ ships, away, now, onRename, onUpgrade }: ShipsPageProps) {
+export function ShipsPage({ ships, away, locked, now, onRename, onUpgrade }: ShipsPageProps) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
 
     return <Panel>
-        {selected ? <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        {selected ? <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <ul className="grid content-start gap-2" aria-label="Owned ships">
                 {ships.map((ship) => <li key={ship.id}>
                     <button type="button" aria-pressed={selected.id === ship.id} onClick={() => setSelectedId(ship.id)}
@@ -41,13 +43,13 @@ export function ShipsPage({ ships, away, now, onRename, onUpgrade }: ShipsPagePr
                             <strong className="wrap-anywhere">{ship.name}</strong>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
-                            {away[ship.id] && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
+                            {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
                         </span>
                     </button>
                 </li>)}
             </ul>
             <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
-                <ShipDetails key={selected.id} ship={selected} trip={away[selected.id]} now={now} onRename={(name) => onRename(selected.id, name)}
+                <ShipDetails key={selected.id} ship={selected} trip={away[selected.id]} locked={locked.get(selected.id)} now={now} onRename={(name) => onRename(selected.id, name)}
                     onUpgrade={() => onUpgrade(selected.id)} />
             </div>
         </div> : <p className="text-muted">No owned ships.</p>}
@@ -59,12 +61,14 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 interface ShipDetailsProps {
     ship: Ship;
     trip: AwayTrip | undefined;
+    /** Why the ship cannot be upgraded right now, if it is at sea. */
+    locked: string | undefined;
     now: number;
     onRename: (name: string) => void;
     onUpgrade: () => void;
 }
 
-function ShipDetails({ ship, trip, now, onRename, onUpgrade }: ShipDetailsProps) {
+function ShipDetails({ ship, trip, locked, now, onRename, onUpgrade }: ShipDetailsProps) {
     const [name, setName] = useState(ship.name);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -109,7 +113,7 @@ function ShipDetails({ ship, trip, now, onRename, onUpgrade }: ShipDetailsProps)
                     onChange={(event) => { setName(event.target.value); }} />
             </div>
             <Button type="submit" disabled={pending || !name.trim() || name.trim() === ship.name}>
-                {pending ? 'Saving…' : 'Rename Ship'}
+                <SwapLabel current={pending ? 'Saving…' : 'Rename Ship'} labels={['Rename Ship', 'Saving…']} />
             </Button>
         </form>
         {error && <ErrorText>{error}</ErrorText>}
@@ -121,7 +125,7 @@ function ShipDetails({ ship, trip, now, onRename, onUpgrade }: ShipDetailsProps)
         <Details columns items={stats.map(([key, label, unit]) => [label, <>{ship.stats[key]}{unit}</>])} />
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className={sectionHeading}>Part Upgrades</h4>
-            <Button onClick={onUpgrade}>Upgrade in Shipyard</Button>
+            <Button disabled={locked !== undefined} onClick={onUpgrade}>Upgrade in Shipyard</Button>
         </div>
         <Details columns items={parts.map(([key, label]) => [label, '+' + ship.upgrades[key]])} />
     </>;

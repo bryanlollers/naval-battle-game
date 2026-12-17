@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.2.0
+
+### Upgrade notes
+
+- The rare enemy faction ID changed from `ghost` to `dreadtide-legion`, and its ship design IDs now use the `dreadtide-legion-` prefix. Existing battle data that references the old IDs may need manual migration. This release includes no migration for those IDs.
+- The `challenge_victories` table was added to the existing `create_battles` migration, so existing databases need a fresh migration to use Faction Challenges.
+- Faction entries no longer include a `badge` index. Each faction badge is now served as its own image at `/assets/factions/{id}.webp`.
+- Fleet, inventory, and skill mutations now return only the affected game data. API clients that previously replaced their full game state with these responses should merge the returned updates into their existing state.
+
+### Gameplay
+
+- Each of the six playable factions grants an exclusive captain skill. Onboarding previews each skill, and the Captain’s Quarters shows your faction’s skill. It is available automatically in battle alongside up to three researched skills from your active preset.
+- Redesigned faction selection in onboarding. Pick a faction from the list to see its badge, motto, lore, and exclusive skill in a details panel. The first faction is selected by default. Join Faction opens a confirmation dialog instead of a separate review page.
+- The Dreadtide Legion takes over the rare encounter slot from ghost fleets. It appears in 1% of regular battle missions, and defeating it awards double the usual victory gold and XP.
+- Refreshed faction badges, character artwork, and pirate ship art. The Dread Sovereign also has updated ship portraits and battle artwork. Faction skill icons are now centered and fill their frames.
+- Ships now float gently and leave a wake, with ripples along the hull and foam at the bow. A sinking ship leaves spreading rings.
+- Battle skies come alive: rain falls and splashes on the sea in rainy weather, lightning flashes in storms, and the vortex whirls overhead.
+- On the sea chart, a summary panel beside the sea list shows the level range, danger, and status of the sea you hover or have open. The panel stays hidden while no sea is hovered or open. On small screens and touch devices, a sea’s level range and danger appear in its dialog instead.
+
+### Tavern and Faction Challenge
+
+- The new Tavern, reachable from the Docks, gathers game modes beyond exploration.
+- Faction Challenge: each of the seven factions fields nine captains and a faction boss, every one with a fixed three-ship fleet of their own faction. Captains unlock in roster order, and their fleets grow stronger with each tier. Through tier 3, captains use only single-target weapons. The boss commands a strengthened flagship armed with a fully enhanced legendary weapon.
+- The first win against a captain pays 250 XP and 3,000 gold per tier, and the boss pays double that. Each replay pays 25% of the first-win reward.
+- After a challenge battle, you return to that faction’s roster.
+- Captain portraits appear on the challenge roster and in battle.
+
+### Performance and combat simulator
+
+- Game art is cached between visits by a service worker, so images download only once and again only when they are replaced.
+- Load the battle renderer only when entering battle and use smaller ship portraits in menus. Partial game updates and timer changes reduce data transfers and unnecessary redraws.
+- The standalone combat simulator now uses the same server-side combat engine as live battles. A simulated battle can be resumed after refreshing the page within the same session. The simulator supports faction skills, including the Dreadtide Legion’s Soul Harvest, which restores hull based on the damage dealt.
+
 ## 1.1.0
 
 - Choose from six cosmetic factions during onboarding, each with its own badge, colors, motto, and lore. Your faction badge also appears in the game banner.

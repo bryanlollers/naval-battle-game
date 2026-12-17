@@ -21,4 +21,6 @@ enum SkillModifier: string
     case FollowUpVolley = 'follow-up-volley';
     /** Share of a random-target weapon's hits sent to one enemy the attacker selects, in percent. */
     case FocusedFire = 'focused-fire';
+    /** Share of the hull damage the ship's hits actually deal that it restores to itself, in percent. */
+    case LifeSteal = 'life-steal';
 }

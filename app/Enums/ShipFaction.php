@@ -11,8 +11,8 @@ enum ShipFaction: string
     case SapphireMarauders = 'sapphire-marauders';
     case EmeraldReavers = 'emerald-reavers';
     case RoyalLionArmada = 'royal-lion-armada';
-    /** Not selectable; a rare enemy fleet in battle missions (RollEnemyFleet::GHOST_PERCENT). */
-    case Ghost = 'ghost';
+    /** Not selectable; a rare enemy fleet in battle missions (RollEnemyFleet::DREADTIDE_PERCENT). */
+    case DreadtideLegion = 'dreadtide-legion';
 
     public function label(): string
     {
@@ -23,7 +23,7 @@ enum ShipFaction: string
             self::SapphireMarauders => 'Sapphire Marauders',
             self::EmeraldReavers => 'Emerald Reavers',
             self::RoyalLionArmada => 'Royal Lion Armada',
-            self::Ghost => 'Ghost',
+            self::DreadtideLegion => 'Dreadtide Legion',
         };
     }
 
@@ -36,13 +36,13 @@ enum ShipFaction: string
             self::SapphireMarauders => 'Sapphire',
             self::EmeraldReavers => 'Emerald',
             self::RoyalLionArmada => 'Armada',
-            self::Ghost => 'Ghost',
+            self::DreadtideLegion => 'Dreadtide',
         };
     }
 
     public function isSelectable(): bool
     {
-        return $this !== self::Ghost;
+        return $this !== self::DreadtideLegion;
     }
 
     /** @return list<self> The factions a player may join, in catalog order. */

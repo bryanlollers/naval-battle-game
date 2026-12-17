@@ -121,9 +121,8 @@ class PlayerDocksTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->getJson('/api/onboarding/factions')->assertOk()
             ->assertJsonCount(6, 'factions')
-            ->assertJsonPath('factions.5.id', 'royal-lion-armada')
-            ->assertJsonPath('factions.5.badge', 5);
-        $this->postJson('/api/onboarding', ['name' => '-Bad Name', 'faction' => 'ghost'])
+            ->assertJsonPath('factions.5.id', 'royal-lion-armada');
+        $this->postJson('/api/onboarding', ['name' => '-Bad Name', 'faction' => 'dreadtide-legion'])
             ->assertUnprocessable()->assertJsonValidationErrors(['name', 'faction', 'confirmed']);
         $this->assertDatabaseCount('players', 0);
 
@@ -213,13 +212,20 @@ class PlayerDocksTest extends TestCase
         $foreignShip = $this->addShip($otherPlayer);
 
         // From inventory: the replaced weapon returns to the inventory.
+        // The response holds only what changed: the ship and both weapons.
         $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $spare])->assertOk()
+            ->assertJsonCount(1, 'ships')
             ->assertJsonPath('ships.0.weapon.name', 'Long Gun')
+            ->assertJsonCount(2, 'weapons')
             ->assertJsonPath('weapons.0.id', $starter)
             ->assertJsonPath('weapons.0.shipId', null);
 
-        // From another ship: the two ships swap weapons.
-        $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $secondWeapon])->assertOk();
+        // From another ship: the two ships swap weapons, and both come back.
+        $this->putJson("/api/ships/{$first->id}/weapon", ['weaponId' => $secondWeapon])->assertOk()
+            ->assertJsonPath('ships.0.id', $first->id)
+            ->assertJsonPath('ships.1.id', $second->id)
+            ->assertJsonPath('ships.1.weapon.id', $spare)
+            ->assertJsonCount(2, 'weapons');
         $this->assertSame($secondWeapon, $first->refresh()->owned_weapon_id);
         $this->assertSame($spare, $second->refresh()->owned_weapon_id);
 
@@ -261,11 +267,15 @@ class PlayerDocksTest extends TestCase
 
         $this->postJson('/api/ships', ['type' => 'galleon'])->assertCreated()
             ->assertJsonPath('player.gold', 5_000)
-            ->assertJsonCount(2, 'ships')
-            ->assertJsonPath('ships.1.type', 'galleon')
-            ->assertJsonPath('ships.1.faction', 'crimson-corsairs')
-            ->assertJsonPath('ships.1.name', 'Crimson Galleon')
-            ->assertJsonPath('ships.1.weapon.name', 'Standard Cannon')
+            // Only the new ship and its weapon: the client merges them into its lists.
+            ->assertJsonCount(1, 'ships')
+            ->assertJsonCount(1, 'weapons')
+            ->assertJsonMissingPath('fleets')
+            ->assertJsonPath('ships.0.type', 'galleon')
+            ->assertJsonPath('ships.0.faction', 'crimson-corsairs')
+            ->assertJsonPath('ships.0.name', 'Crimson Galleon')
+            ->assertJsonPath('ships.0.weapon.name', 'Standard Cannon');
+        $this->getJson('/api/game')->assertJsonCount(2, 'ships')
             ->assertJsonPath('fleets.0.shipIds', [$player->ships()->orderBy('id')->first()->id]);
 
         $this->postJson('/api/ships', ['type' => 'dinghy'])->assertUnprocessable()->assertJsonValidationErrors('type');
@@ -286,8 +296,8 @@ class PlayerDocksTest extends TestCase
         $starterWeapon = $starter->owned_weapon_id;
 
         $this->postJson('/api/ships', ['type' => 'frigate'])->assertCreated()
-            ->assertJsonPath('ships.0.completesAt', now()->toIso8601String())
-            ->assertJsonPath('ships.1.completesAt', now()->addHours(6)->toIso8601String());
+            ->assertJsonPath('ships.0.completesAt', now()->addHours(6)->toIso8601String());
+        $this->getJson('/api/game')->assertJsonPath('ships.0.completesAt', now()->toIso8601String());
         $frigate = $player->ships()->where('design_id', 'royal-lion-armada-frigate')->sole();
         $player->update(['gold' => 400_000]);
 

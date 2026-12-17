@@ -11,7 +11,7 @@ class SkillResearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_new_players_have_no_learned_skills_and_three_empty_loadouts(): void
+    public function test_new_players_learn_only_their_faction_skill_and_have_three_empty_loadouts(): void
     {
         $this->actingAs(User::factory()->create());
         $this->postJson('/api/onboarding', ['name' => 'Fresh Captain', 'faction' => 'royal-lion-armada', 'confirmed' => true])->assertSuccessful();
@@ -23,7 +23,13 @@ class SkillResearchTest extends TestCase
             ->assertJsonPath('skills.maxLoadoutSkills', 3)
             ->assertJsonCount(3, 'skills.loadouts')
             ->assertJsonPath('skills.loadouts.0.name', 'Loadout 1')
-            ->assertJsonPath('skills.loadouts.0.skillIds', []);
+            ->assertJsonPath('skills.loadouts.0.skillIds', [])
+            ->assertJsonPath('skills.factionSkill.id', 'royal-command')
+            ->assertJsonPath('skills.factionSkill.faction', 'royal-lion-armada')
+            ->assertJsonPath('player.gold', 0);
+
+        $player = Player::query()->where('name', 'Fresh Captain')->sole();
+        $this->assertSame(['royal-command'], $player->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all());
 
         $this->assertSame([
             'full-broadside', 'deadeye', 'evasive-maneuver', 'emergency-repairs',
@@ -108,6 +114,49 @@ class SkillResearchTest extends TestCase
 
         $this->putJson('/api/skill-loadouts/active', ['position' => 3])->assertOk()->assertJsonPath('skills.activeLoadout', 3);
         $this->putJson('/api/skill-loadouts/active', ['position' => 4])->assertUnprocessable();
+    }
+
+    public function test_repeated_onboarding_does_not_duplicate_the_faction_skill(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $payload = ['name' => 'Twice Captain', 'faction' => 'crimson-corsairs', 'confirmed' => true];
+        $this->postJson('/api/onboarding', $payload)->assertSuccessful();
+        $this->postJson('/api/onboarding', $payload)->assertSuccessful();
+
+        $player = Player::query()->where('name', 'Twice Captain')->sole();
+        $this->assertSame(['crimson-fury'], $player->skillResearch()->pluck('skill_id')->all());
+    }
+
+    public function test_onboarding_previews_each_faction_skill(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $skills = collect($this->getJson('/api/onboarding/factions')->assertOk()->json('factions'))->pluck('skill.id', 'id');
+        $this->assertSame([
+            'crimson-corsairs' => 'crimson-fury',
+            'blackwake-brotherhood' => 'blackwake-terror',
+            'violet-covenant' => 'deceptive-tactics',
+            'sapphire-marauders' => 'riding-the-tide',
+            'emerald-reavers' => 'reavers-resilience',
+            'royal-lion-armada' => 'royal-command',
+        ], $skills->all());
+    }
+
+    public function test_faction_skills_cannot_be_researched_or_put_in_a_loadout(): void
+    {
+        $player = $this->signInPlayer(level: 50, gold: 1_000_000);
+        $player->skillResearch()->create(['skill_id' => 'royal-command', 'completes_at' => now()->subMinute()]);
+        $player->skillResearch()->create(['skill_id' => 'deadeye', 'completes_at' => now()->subMinute()]);
+
+        foreach (['royal-command', 'crimson-fury'] as $skillId) {
+            $this->postJson('/api/skills/research', ['skillId' => $skillId])
+                ->assertUnprocessable()->assertJsonValidationErrors('skillId');
+            $this->putJson('/api/skill-loadouts/1', ['name' => 'Bad', 'skillIds' => ['deadeye', $skillId]])
+                ->assertUnprocessable()->assertJsonValidationErrors('skillIds.1');
+        }
+
+        $this->assertSame(1_000_000, $player->refresh()->gold);
+        $this->assertNotContains('royal-command', $this->getJson('/api/game')->json('skills.catalog.*.id'));
     }
 
     private function signInPlayer(int $level, int $gold): Player

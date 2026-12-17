@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, Details, ErrorText, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { rarities, targetingLabel } from '../../shared/weaponData';
 import { WeaponName, rarityText } from '../../shared/WeaponName';
@@ -14,6 +14,8 @@ interface FoundryPageProps {
     weapons: Weapon[];
     /** Ships that have finished construction; weapons on other ships cannot be upgraded here. */
     ships: Ship[];
+    /** Ships at sea (in battle or away on salvage), by id, with the reason: their weapons cannot be upgraded. */
+    locked: ReadonlyMap<number, string>;
     gold: number;
     onBuy: (designId: string) => Promise<void>;
     onEnhance: (weaponId: number) => Promise<void>;
@@ -28,7 +30,7 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 const listButton = 'flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
     + 'hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10';
 
-export function FoundryPage({ foundry, weapons, ships, gold, onBuy, onEnhance, initialUpgradeWeaponId = null }: FoundryPageProps) {
+export function FoundryPage({ foundry, weapons, ships, locked, gold, onBuy, onEnhance, initialUpgradeWeaponId = null }: FoundryPageProps) {
     const [tab, setTab] = useState<Tab>(initialUpgradeWeaponId === null ? 'buy' : 'upgrade');
 
     return <Panel>
@@ -39,7 +41,7 @@ export function FoundryPage({ foundry, weapons, ships, gold, onBuy, onEnhance, i
         <div role="tabpanel" id={`foundry-panel-${tab}`} aria-labelledby={`foundry-tab-${tab}`}>
             {tab === 'buy'
                 ? <BuyTab foundry={foundry} gold={gold} onBuy={onBuy} />
-                : <UpgradeTab foundry={foundry} weapons={weapons} ships={ships} gold={gold} onEnhance={onEnhance} initialWeaponId={initialUpgradeWeaponId} />}
+                : <UpgradeTab foundry={foundry} weapons={weapons} ships={ships} locked={locked} gold={gold} onEnhance={onEnhance} initialWeaponId={initialUpgradeWeaponId} />}
         </div>
     </Panel>;
 }
@@ -89,7 +91,7 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                         ...availableRarities.map((rarity) => ({ value: rarity, label: capitalize(rarity), labelClassName: rarityText[rarity] }))]} />
             </label>
         </div>
-        {!selected ? <p className="text-muted">No weapons match these filters.</p> : <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        {!selected ? <p className="text-muted">No weapons match these filters.</p> : <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <ul className="relative grid max-h-[36rem] content-start gap-2 overflow-y-auto pr-1" aria-label="Weapons for sale">
                 {shown.map((design) => <li key={design.designId}>
                     <button type="button" aria-pressed={selected.designId === design.designId} className={listButton}
@@ -117,8 +119,9 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                 ]} />
                 <div className="flex flex-wrap items-center gap-3">
                     <Button variant="primary" disabled={pending || gold < selected.price} onClick={() => buy(selected)}>
-                        {pending ? 'Buying…' : `Buy for ${selected.price.toLocaleString()} Gold`}
+                        <SwapLabel current={pending ? 'Buying…' : 'Buy'} labels={['Buy', 'Buying…']} />
                     </Button>
+                    <span className="text-sm font-semibold text-gold">{selected.price.toLocaleString()} gold</span>
                     {error && <ErrorText>{error}</ErrorText>}
                 </div>
             </div>
@@ -130,6 +133,7 @@ const typeName = (foundry: Foundry, design: FoundryDesign) => foundry.types.find
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 interface UpgradeTabProps {
+    locked: ReadonlyMap<number, string>;
     foundry: Foundry;
     weapons: Weapon[];
     ships: Ship[];
@@ -138,7 +142,7 @@ interface UpgradeTabProps {
     initialWeaponId: number | null;
 }
 
-function UpgradeTab({ foundry, weapons, ships, gold, onEnhance, initialWeaponId }: UpgradeTabProps) {
+function UpgradeTab({ foundry, weapons, ships, locked, gold, onEnhance, initialWeaponId }: UpgradeTabProps) {
     const [selectedId, setSelectedId] = useState<number | null>(initialWeaponId);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -148,6 +152,7 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance, initialWeaponId 
     if (!selected) return <p className="text-muted">No owned weapons to upgrade.</p>;
 
     const carrier = ships.find((ship) => ship.id === selected.shipId);
+    const carrierLock = carrier && locked.get(carrier.id);
     const cost = selected.enhancementCost;
 
     async function enhance(weapon: Weapon) {
@@ -164,7 +169,7 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance, initialWeaponId 
         }
     }
 
-    return <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <ul className="grid content-start gap-2" aria-label="Owned weapons">
             {usable.map((weapon) => <li key={weapon.id}>
                 <button type="button" aria-pressed={selected.id === weapon.id} className={listButton}
@@ -194,10 +199,12 @@ function UpgradeTab({ foundry, weapons, ships, gold, onEnhance, initialWeaponId 
                 ['Accuracy', `${selected.accuracy}%`],
                 ['Targeting', targetingLabel(selected)],
             ]} />
+            {carrierLock && <p className="text-sm text-gold" role="status">{carrierLock}: this weapon can be upgraded once its ship is back in port.</p>}
             <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" disabled={pending || cost === null || gold < cost} onClick={() => enhance(selected)}>
-                    {cost === null ? 'Max Level' : pending ? 'Upgrading…' : `Upgrade for ${cost.toLocaleString()} Gold`}
+                <Button variant="primary" disabled={pending || carrierLock !== undefined || cost === null || gold < cost} onClick={() => enhance(selected)}>
+                    <SwapLabel current={cost === null ? 'Max Level' : pending ? 'Upgrading…' : 'Upgrade'} labels={['Upgrade', 'Upgrading…', 'Max Level']} />
                 </Button>
+                {cost !== null && <span className="text-sm font-semibold text-gold">{cost.toLocaleString()} gold</span>}
                 {error && <ErrorText>{error}</ErrorText>}
             </div>
         </div>

@@ -22,6 +22,9 @@ export function SkillPopup({ skills, onChoose, onClose }: SkillPopupProps) {
     const [picked, setPicked] = useState<CaptainSkill | null>(null);
     useEffect(() => first.current?.focus(), []);
 
+    // The faction skill always comes first, in its own slot.
+    const ordered = [...skills].sort((a, b) => Number(b.skill.faction !== null) - Number(a.skill.faction !== null));
+
     return <div role="dialog" aria-labelledby="skill-popup-heading" data-scroll-lock
         className="absolute top-1/2 left-1/2 z-10 grid max-h-[calc(100%-1rem)] w-[26rem] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 gap-2 overflow-y-auto rounded border border-brass bg-deep/95 p-3">
         <div className="flex items-center justify-between gap-2">
@@ -31,13 +34,15 @@ export function SkillPopup({ skills, onChoose, onClose }: SkillPopupProps) {
             </button>
         </div>
         <ul className="grid gap-1.5">
-            {skills.map(({ skill, blocker }, index) => <li key={skill.id}>
+            {ordered.map(({ skill, blocker }, index) => <li key={skill.id}>
                 <button ref={index === 0 ? first : undefined} type="button" disabled={blocker !== null} aria-pressed={picked?.id === skill.id}
                     onClick={() => setPicked(picked?.id === skill.id ? null : skill)}
                     className="flex w-full items-start gap-3 rounded border border-line bg-raised px-3 py-2 text-left enabled:hover:border-gold disabled:opacity-50 aria-pressed:border-gold aria-pressed:bg-gold/15">
                     <SkillIcon skillId={skill.id} className="size-12 shrink-0" />
                     <span className="grid gap-0.5">
-                        <strong className="text-sm">{skill.name}</strong>
+                        <strong className="flex flex-wrap items-center gap-2 text-sm">{skill.name}
+                            {skill.faction !== null && <span className="rounded border border-gold/60 px-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-gold">Faction</span>}
+                        </strong>
                         <span className="text-xs text-muted">{skill.description}</span>
                         {blocker && <span className="text-xs font-semibold text-enemy">{blocker}</span>}
                     </span>

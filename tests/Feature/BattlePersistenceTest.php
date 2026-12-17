@@ -10,6 +10,7 @@ use App\Combat\CombatAction;
 use App\Combat\CombatEngine;
 use App\Combat\CombatEventType;
 use App\Combat\Side;
+use App\Enums\ShipFaction;
 use App\Models\Battle;
 use App\Models\BattleEvent;
 use App\Models\Player;
@@ -172,6 +173,8 @@ class BattlePersistenceTest extends TestCase
         $player->update(['experience' => 250]);
         $gold = $player->gold;
         $battle = $this->start($player);
+        // A rival fleet, not the rare double-paying Dreadtide Legion the roller can pick.
+        $this->setEnemyFaction($battle, ShipFaction::RoyalLionArmada->rivals()[0]);
         $this->leaveOneEnemyAt($battle, 1);
         $this->useEngine(hit: true);
 
@@ -191,6 +194,23 @@ class BattlePersistenceTest extends TestCase
         // The repeated submission returns the finished battle without paying again.
         app(SubmitBattleAction::class)->execute($player, $battle->id, $battle->version - 1, 'win', CombatAction::attack(['e1']));
         $this->assertSame($gold + $mission->victoryGold($battle->enemyLevels()), $player->refresh()->gold);
+    }
+
+    public function test_victory_over_the_dreadtide_legion_pays_double(): void
+    {
+        $player = $this->onboardPlayer();
+        $gold = $player->gold;
+        $battle = $this->start($player);
+        $this->setEnemyFaction($battle, ShipFaction::DreadtideLegion);
+        $this->leaveOneEnemyAt($battle, 1);
+        $this->useEngine(hit: true);
+
+        $battle = $this->submit($player, $battle, CombatAction::attack(['e1']), 'win');
+
+        $mission = (new MissionCatalog)->find(self::MISSION);
+        $this->assertSame($mission->victoryXp($battle->enemyLevels()) * 2, $battle->xp_reward);
+        $this->assertSame($mission->victoryGold($battle->enemyLevels()) * 2, $battle->gold_reward);
+        $this->assertSame($gold + $battle->gold_reward, $player->refresh()->gold);
     }
 
     public function test_destroyed_ships_go_to_repair_and_cannot_sail_until_repaired(): void
@@ -279,6 +299,14 @@ class BattlePersistenceTest extends TestCase
     private function submit(Player $player, Battle $battle, CombatAction $action, string $clientActionId): Battle
     {
         return app(SubmitBattleAction::class)->execute($player, $battle->id, $battle->refresh()->version, $clientActionId, $action);
+    }
+
+    /** Makes every enemy ship a design of the given faction, so rewards do not depend on the faction the roller picked. */
+    private function setEnemyFaction(Battle $battle, ShipFaction $faction): void
+    {
+        $battle->combatants()->where('side', Side::Enemy->value)->get()->each(function ($enemy) use ($faction): void {
+            $enemy->update(['snapshot' => [...$enemy->snapshot, 'designId' => $faction->value.'-'.$enemy->snapshot['shipType']]]);
+        });
     }
 
     /** Sinks every enemy but e1 and leaves e1 at the given hull, as if earlier rounds had played out. */

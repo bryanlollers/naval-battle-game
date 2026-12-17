@@ -14,6 +14,16 @@ export function Button({ variant = 'default', className = '', type = 'button', .
     return <button type={type} className={`${buttonBase} ${buttonVariants[variant]} ${className}`} {...props} />;
 }
 
+/**
+ * A button label that switches between texts (e.g. "Save" and "Saving…") without the button changing width:
+ * every text shares one grid cell, and only the current one is visible.
+ */
+export function SwapLabel({ current, labels }: { current: string; labels: string[] }) {
+    return <span className="inline-grid justify-items-center">
+        {labels.map((label) => <span key={label} className={`col-start-1 row-start-1 ${label === current ? '' : 'invisible'}`}>{label}</span>)}
+    </span>;
+}
+
 export const inputClass = 'w-full rounded-md border border-line bg-ink px-3 py-2 text-text outline-none focus:border-gold disabled:opacity-60';
 
 /** Themed radio button: a ring that fills with a gold dot when checked. Native input, so it keeps keyboard and form behaviour. */
@@ -75,6 +85,12 @@ export function FrameLayers({ frame, className = '', style }: { frame: FrameKind
     </>;
 }
 
+export const parchment = "relative isolate overflow-hidden bg-[url('/textures/parchment.webp')] bg-cover bg-center p-[clamp(16px,3vw,32px)] shadow-[0_6px_18px_color-mix(in_srgb,var(--color-abyss)_70%,transparent)]";
+
+export function ParchmentEdge() {
+    return <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-10 border-[clamp(16px,3vw,32px)] border-transparent [border-image:url('/textures/chart-frame.webp')_140_round] mix-blend-multiply" />;
+}
+
 /** Wood grain over a panel's background color: the grayscale texture overlays and tints to that color. Add to a bg-* surface. */
 export const woodTexture = 'bg-(image:--texture-wood) bg-size-[1344px_auto] bg-blend-overlay';
 
@@ -90,7 +106,7 @@ export function Panel({ className = '', children, ...props }: { className?: stri
 
 /** wide: room for side-by-side choices, such as the onboarding factions. */
 export function AccountPanel({ children, wide = false, ...props }: { children: ReactNode; wide?: boolean; 'aria-labelledby'?: string }) {
-    return <Panel className={`mx-auto grid w-full gap-4 ${wide ? 'max-w-3xl' : 'max-w-md'}`} {...props}>{children}</Panel>;
+    return <Panel className={`mx-auto grid w-full gap-4 ${wide ? 'max-w-6xl' : 'max-w-md'}`} {...props}>{children}</Panel>;
 }
 
 /** Thin gold progress bar on a dark track, used for experience and timers. */

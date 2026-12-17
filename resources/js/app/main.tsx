@@ -6,7 +6,8 @@ import { Onboarding } from '../features/onboarding/Onboarding';
 import { mountApp } from '../shared/mountApp';
 import { useMusic } from '../shared/music';
 import { errorMessage, onSessionChange, request } from '../shared/request';
-import { BattleRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { TavernPage } from '../features/tavern/TavernPage';
+import { BattleRoute, ChallengesRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
 import { AccountLayout } from './AccountLayout';
 import { ErrorPage } from './ErrorPage';
 import { MainLayout } from './MainLayout';
@@ -32,6 +33,8 @@ const titles: Record<string, string> = {
     '/shipyard': 'Shipyard',
     '/quarters': 'Captain’s quarters',
     '/exploration': 'Exploration',
+    '/tavern': 'Tavern',
+    '/challenges': 'Faction challenge',
     '/battle': 'Battle',
     '/settings': 'Settings',
 };
@@ -96,6 +99,8 @@ function App() {
             <Route path="/foundry" element={<FoundryRoute />} />
             <Route path="/quarters" element={<QuartersRoute />} />
             <Route path="/exploration" element={<ExplorationRoute />} />
+            <Route path="/tavern" element={<TavernPage />} />
+            <Route path="/challenges" element={<ChallengesRoute />} />
             <Route path="/battle" element={<BattleRoute />} />
             <Route path="/settings" element={<SettingsRoute />} />
         </Route>

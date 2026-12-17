@@ -5,9 +5,11 @@ namespace App\Models;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Data\BossDefinition;
+use App\Data\ChallengeDefinition;
 use App\Data\SeaDefinition;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -69,9 +71,37 @@ class Player extends Model
         return $this->hasMany(BossVictory::class);
     }
 
+    /** Uses the loaded bossVictories relation when present, so a response that checks many gates queries once. */
     public function hasDefeatedBoss(BossDefinition $boss): bool
     {
+        if ($this->relationLoaded('bossVictories')) {
+            return $this->bossVictories->contains('boss_id', $boss->id);
+        }
+
         return $this->bossVictories()->where('boss_id', $boss->id)->exists();
+    }
+
+    public function challengeVictories(): HasMany
+    {
+        return $this->hasMany(ChallengeVictory::class);
+    }
+
+    /** Uses the loaded challengeVictories relation when present, so a roster response queries once. */
+    public function hasDefeatedCaptain(string $captainId): bool
+    {
+        if ($this->relationLoaded('challengeVictories')) {
+            return $this->challengeVictories->contains('captain_id', $captainId);
+        }
+
+        return $this->challengeVictories()->where('captain_id', $captainId)->exists();
+    }
+
+    /** Captains unlock in roster order: the first is always open, each later one after the previous is beaten. */
+    public function canChallenge(ChallengeDefinition $challenge): bool
+    {
+        $previous = $challenge->previousCaptainId();
+
+        return $previous === null || $this->hasDefeatedCaptain($previous);
     }
 
     /** The unfinished battle, if any. A player has at most one. */
@@ -116,10 +146,23 @@ class Player extends Model
     /** Whether the owned ship sails in the active battle. */
     public function shipInBattle(int $shipId): bool
     {
-        return BattleCombatant::query()
-            ->where('owned_ship_id', $shipId)
-            ->whereHas('battle', fn ($battles) => $battles->where('active_player_id', $this->id))
-            ->exists();
+        return $this->battleCombatants()->where('owned_ship_id', $shipId)->exists();
+    }
+
+    /**
+     * Ids of the owned ships sailing in the active battle.
+     *
+     * @return list<int>
+     */
+    public function battleShipIds(): array
+    {
+        return $this->battleCombatants()->whereNotNull('owned_ship_id')->pluck('owned_ship_id')->all();
+    }
+
+    /** @return Builder<BattleCombatant> */
+    private function battleCombatants(): Builder
+    {
+        return BattleCombatant::query()->whereHas('battle', fn ($battles) => $battles->where('active_player_id', $this->id));
     }
 
     /**

@@ -15,4 +15,6 @@ export function mountApp(elementId: string, app: ReactNode): void {
     if (!element) return;
     element[rootKey] ??= createRoot(element);
     element[rootKey].render(app);
+    // Keeps game art in a cache between visits (public/sw.js).
+    if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
 }

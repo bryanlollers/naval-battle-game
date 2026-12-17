@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
+import { countdown } from '../../shared/countdown';
 import type { Faction } from '../../shared/FactionBadge';
 import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
-import { isUnderRepair, type Ship } from '../../shared/shipData';
+import { isBuilt, isUnderRepair, type Ship, type ShipyardDesign } from '../../shared/shipData';
 import { insetPanel, Panel, ProgressBar, woodTexture } from '../../shared/ui';
 
 export interface DockPlayer {
@@ -39,13 +40,15 @@ interface DocksProps {
     fleetCount: number;
     maxFleets: number;
     weaponCount: number;
-    /** The player's ships; those under repair get a progress bar. */
+    /** The player's ships: those under construction are listed with a countdown, those under repair get a progress bar. */
     ships: Ship[];
     /** Skills under research. */
     research: DockResearch[];
+    /** Build time of each shipyard design, to place a ship under construction on its progress bar. */
+    buildHours: Pick<ShipyardDesign, 'type' | 'faction' | 'buildHours'>[];
 }
 
-export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, weaponCount, ships, research }: DocksProps) {
+export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, weaponCount, ships, research, buildHours }: DocksProps) {
     const cards = [
         ['/ships', 'Ships', `${shipCount} owned`],
         ['/fleet', 'Fleet', `${fleetCount} of ${maxFleets} fleets`],
@@ -53,11 +56,13 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
         ['/shipyard', 'Shipyard', 'Build and upgrade ships'],
         ['/foundry', 'Foundry', 'Buy and enhance weapons'],
         ['/quarters', 'Captain’s Quarters', 'Research skills and set battle loadouts'],
+        ['/tavern', 'Tavern', 'Game modes: take on the Faction Challenge'],
     ] as const;
 
     const next = player.experienceToNextLevel;
     const atSea = fleets.filter((fleet) => fleet.salvage !== null);
     const repairing = ships.filter((ship) => isUnderRepair(ship, now));
+    const building = ships.filter((ship) => !isBuilt(ship, now));
 
     return <Panel>
         <section className={`mb-4 grid gap-2 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-experience-heading">
@@ -83,11 +88,33 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
                     </li>)}
                 </ul>}
         </section>
+        {building.length > 0 && <section className={`mb-4 grid gap-3 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-construction-heading">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="docks-construction-heading" className="text-lg font-bold">Ships Under Construction</h2>
+                <Link to="/shipyard" className="text-sm">Open the shipyard</Link>
+            </div>
+            <ul className="grid gap-3">
+                {building.map((ship) => {
+                    const end = Date.parse(ship.completesAt);
+                    // Ships carry no start time: it is the finish time less the design's build time.
+                    const total = (buildHours.find((design) => design.type === ship.type && design.faction === ship.faction)
+                        ?? buildHours.find((design) => design.type === ship.type))?.buildHours ?? 0;
+                    const start = end - total * 3_600_000;
+                    return <li key={ship.id} className="grid gap-1" role="status">
+                        <div className="flex justify-between gap-3 text-sm">
+                            <span className="text-gold">{ship.name}</span>
+                            <span className="tabular-nums text-muted">{countdown(ship.completesAt, now)}</span>
+                        </div>
+                        <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${ship.name} construction progress`} />
+                    </li>;
+                })}
+            </ul>
+        </section>}
         {repairing.length > 0 && <section className={`mb-4 grid gap-3 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-repairs-heading">
             <h2 id="docks-repairs-heading" className="text-lg font-bold">Ships Under Repair</h2>
             <p className="text-sm text-muted">Ships sunk in battle cannot sail into battle or on salvage until their repairs finish.</p>
             <ul className="grid gap-3">
-                {repairing.map((ship) => ship.repair && <li key={ship.id}><RepairProgress ship={{ ...ship, repair: ship.repair }} now={now} /></li>)}
+                {repairing.map((ship) => ship.repair && <li key={ship.id}><RepairProgress ship={{ ...ship, repair: ship.repair }} now={now} label={ship.name} /></li>)}
             </ul>
         </section>}
         {research.length > 0 && <section className={`mb-4 grid gap-3 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-research-heading">
@@ -99,11 +126,10 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
                 {research.map((skill) => {
                     const start = Date.parse(skill.startedAt);
                     const end = Date.parse(skill.completesAt);
-                    const minutes = Math.max(0, Math.ceil((end - now) / 60_000));
-                    return <li key={skill.name} className="grid gap-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                            <strong>{skill.name}</strong>
-                            <span className="text-muted">{minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m left` : `${minutes}m left`}</span>
+                    return <li key={skill.name} className="grid gap-1" role="status">
+                        <div className="flex justify-between gap-3 text-sm">
+                            <span className="text-gold">{skill.name}</span>
+                            <span className="tabular-nums text-muted">{countdown(skill.completesAt, now)}</span>
                         </div>
                         <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${skill.name} research progress`} />
                     </li>;

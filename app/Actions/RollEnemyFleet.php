@@ -8,14 +8,14 @@ use App\Enums\ShipFaction;
 use Random\Randomizer;
 
 /**
- * Rolls the enemy fleet for a battle mission: one enemy faction for the whole fleet (rarely the ghost fleet, otherwise
+ * Rolls the enemy fleet for a battle mission: one enemy faction for the whole fleet (rarely the Dreadtide Legion fleet, otherwise
  * one of the player's rivals), a fleet size from
  * the subarea's weights, then one enemy ship per slot. Ships are rolled independently, so one fleet can mix types and levels.
  */
 final readonly class RollEnemyFleet
 {
-    /** Percent chance that a battle mission's enemy fleet is the ghost fleet instead of a rival faction. */
-    public const GHOST_PERCENT = 1;
+    /** Percent chance that a battle mission's enemy fleet is the Dreadtide Legion fleet instead of a rival faction. */
+    public const DREADTIDE_PERCENT = 1;
 
     private RollEnemyShip $rollShip;
 
@@ -35,8 +35,8 @@ final readonly class RollEnemyFleet
 
     private function rollFaction(ShipFaction $playerFaction): ShipFaction
     {
-        if ($this->randomizer->getInt(1, 100) <= self::GHOST_PERCENT) {
-            return ShipFaction::Ghost;
+        if ($this->randomizer->getInt(1, 100) <= self::DREADTIDE_PERCENT) {
+            return ShipFaction::DreadtideLegion;
         }
 
         $rivals = $playerFaction->rivals();

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Enums\ShipFaction;
 use App\Models\Player;
@@ -14,7 +15,7 @@ use LogicException;
 
 final readonly class CompleteOnboarding
 {
-    public function __construct(private ShipCatalog $ships) {}
+    public function __construct(private ShipCatalog $ships, private CaptainSkillCatalog $skills) {}
 
     public function execute(User $user, string $name, ShipFaction $faction): Player
     {
@@ -52,7 +53,11 @@ final readonly class CompleteOnboarding
                 $player->fleets()->create(['name' => 'Fleet 1'])
                     ->slots()->create(['owned_ship_id' => $ship->id, 'position' => 1]);
 
-                // Players start with no learned skills and empty loadout presets.
+                // Players start with only their faction skill learned and empty loadout presets.
+                $factionSkill = $this->skills->forFaction($faction)
+                    ?? throw new LogicException('The faction skill is unavailable.');
+                $player->skillResearch()->create(['skill_id' => $factionSkill->id, 'completes_at' => now()]);
+
                 for ($position = 1; $position <= SkillLoadout::COUNT; $position++) {
                     $player->skillLoadouts()->create(['position' => $position, 'name' => "Loadout {$position}", 'skill_ids' => []]);
                 }
