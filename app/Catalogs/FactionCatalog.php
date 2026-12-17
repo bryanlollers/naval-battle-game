@@ -6,7 +6,7 @@ use App\Enums\ShipFaction;
 use LogicException;
 
 /**
- * Narrative identity of each selectable faction. Factions are cosmetic only: nothing here may affect combat or
+ * Narrative identity of every faction, selectable or not. Factions are cosmetic only: nothing here may affect combat or
  * progression.
  */
 final readonly class FactionCatalog
@@ -42,29 +42,40 @@ final readonly class FactionCatalog
             'motto' => 'Order upon the seas.',
             'description' => 'A disciplined royal military fleet dedicated to maritime sovereignty, the protection of trade routes, and the suppression of piracy. The Royal Lion Armada represents authority, duty, and naval prestige.',
         ],
+        'dreadtide-legion' => [
+            'classification' => 'undead',
+            'motto' => 'The drowned remember.',
+            'description' => 'A spectral armada of ships and crews claimed by the deep, risen beneath a pale moon. The Dreadtide Legion sails without wind or mercy, appearing without warning to drag the living down to join its ranks.',
+        ],
     ];
 
     /**
-     * badge: the faction's cell in public/assets/factions/faction-selection-icons.webp, read left to right, top to bottom.
+     * Each faction's badge is public/assets/factions/{id}.webp.
      *
-     * @return list<array{id: string, name: string, shortName: string, badge: int, classification: string, motto: string, description: string}>
+     * @return list<array{id: string, name: string, shortName: string, classification: string, motto: string, description: string, selectable: bool}>
      */
     public function all(): array
     {
-        return array_map(fn (ShipFaction $faction, int $badge) => [
+        return array_map(fn (ShipFaction $faction) => [
             'id' => $faction->value,
             'name' => $faction->label(),
             'shortName' => $faction->shortName(),
-            'badge' => $badge,
             ...self::FACTIONS[$faction->value],
-        ], ShipFaction::selectable(), array_keys(ShipFaction::selectable()));
+            'selectable' => $faction->isSelectable(),
+        ], ShipFaction::cases());
     }
 
-    /** @return array{id: string, name: string, shortName: string, badge: int, classification: string, motto: string, description: string} */
+    /** @return list<array{id: string, name: string, shortName: string, classification: string, motto: string, description: string, selectable: bool}> The factions a new player may join. */
+    public function selectable(): array
+    {
+        return array_values(array_filter($this->all(), fn (array $faction) => $faction['selectable']));
+    }
+
+    /** @return array{id: string, name: string, shortName: string, classification: string, motto: string, description: string, selectable: bool} */
     public function find(ShipFaction $faction): array
     {
         $entries = array_column($this->all(), null, 'id');
 
-        return $entries[$faction->value] ?? throw new LogicException("Faction [{$faction->value}] is not selectable.");
+        return $entries[$faction->value] ?? throw new LogicException("Faction [{$faction->value}] has no catalog entry.");
     }
 }

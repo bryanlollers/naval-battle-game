@@ -3,12 +3,17 @@
 namespace App\Catalogs;
 
 use App\Data\CaptainSkill;
+use App\Enums\ShipFaction;
 use App\Enums\SkillCategory;
 use App\Enums\SkillModifier;
 use App\Enums\SkillTarget;
 use App\Enums\WeaponTargeting;
+use LogicException;
 
-/** Authoritative player battle skill definitions, with their research requirements. Independent of captain characters. */
+/**
+ * Authoritative player battle skill definitions, with their research requirements. Independent of captain characters.
+ * Universal skills are researched; each selectable faction also has one exclusive skill granted at onboarding.
+ */
 final readonly class CaptainSkillCatalog
 {
     /** Turns most temporary skill effects last. */
@@ -179,6 +184,87 @@ final readonly class CaptainSkillCatalog
             ),
         ];
 
+        // One exclusive skill per selectable faction: free, never researched, outside the loadout presets.
+        $exclusive = fn (ShipFaction $faction, mixed ...$definition): CaptainSkill => new CaptainSkill(
+            ...['faction' => $faction, 'seaId' => null, 'researchCost' => 0, 'researchHours' => 0, 'duration' => $turns, ...$definition],
+        );
+
+        array_push(
+            $skills,
+            $exclusive(
+                ShipFaction::CrimsonCorsairs,
+                id: 'crimson-fury',
+                name: 'Crimson Fury',
+                description: 'Increases weapon damage by 35% and accuracy by 10 percentage points for 2 turns.',
+                category: SkillCategory::OffensiveBuff,
+                target: SkillTarget::Self,
+                modifiers: [SkillModifier::DamageDealt->value => 35, SkillModifier::Accuracy->value => 10],
+            ),
+            $exclusive(
+                ShipFaction::BlackwakeBrotherhood,
+                id: 'blackwake-terror',
+                name: 'Blackwake Terror',
+                description: 'Reduces a selected enemy\'s outgoing damage by 20% and accuracy by 10 percentage points for 2 turns.',
+                category: SkillCategory::OffensiveDebuff,
+                target: SkillTarget::Enemy,
+                modifiers: [SkillModifier::DamageDealt->value => -20, SkillModifier::Accuracy->value => -10],
+            ),
+            $exclusive(
+                ShipFaction::VioletCovenant,
+                id: 'deceptive-tactics',
+                name: 'Deceptive Tactics',
+                description: 'Increases evasion by 10 and accuracy by 15 percentage points for 2 turns.',
+                category: SkillCategory::DefensiveBuff,
+                target: SkillTarget::Self,
+                modifiers: [SkillModifier::Evasion->value => 10, SkillModifier::Accuracy->value => 15],
+            ),
+            $exclusive(
+                ShipFaction::SapphireMarauders,
+                id: 'riding-the-tide',
+                name: 'Riding the Tide',
+                description: 'Increases evasion of all allied ships by 10 percentage points and their weapon damage by 10% for 2 turns.',
+                category: SkillCategory::FleetOffensiveBuff,
+                target: SkillTarget::Allies,
+                modifiers: [SkillModifier::Evasion->value => 10, SkillModifier::DamageDealt->value => 10],
+            ),
+            $exclusive(
+                ShipFaction::EmeraldReavers,
+                id: 'reavers-resilience',
+                name: 'Reaver\'s Resilience',
+                description: 'Restores 15% of maximum hull HP and reduces damage taken by 15% for 2 turns.',
+                category: SkillCategory::Recovery,
+                target: SkillTarget::Self,
+                modifiers: [SkillModifier::DamageTaken->value => -15],
+                healPercent: 15,
+            ),
+            $exclusive(
+                ShipFaction::RoyalLionArmada,
+                id: 'royal-command',
+                name: 'Royal Command',
+                description: 'Increases weapon damage of all allied ships by 10% and reduces their damage taken by 10% for 2 turns.',
+                category: SkillCategory::FleetDefensiveBuff,
+                target: SkillTarget::Allies,
+                modifiers: [SkillModifier::DamageDealt->value => 10, SkillModifier::DamageTaken->value => -10],
+            ),
+            // Dreadtide Legion is not selectable yet; its skill is defined ahead and testable in the simulator.
+            $exclusive(
+                ShipFaction::DreadtideLegion,
+                id: 'soul-harvest',
+                name: 'Soul Harvest',
+                description: 'Each hit restores hull HP equal to 30% of the damage dealt for 2 turns.',
+                category: SkillCategory::OffensiveRecovery,
+                target: SkillTarget::Self,
+                modifiers: [SkillModifier::LifeSteal->value => 30],
+            ),
+        );
+
+        foreach (ShipFaction::cases() as $faction) {
+            $owned = array_filter($skills, fn (CaptainSkill $skill): bool => $skill->faction === $faction);
+            if (count($owned) !== 1) {
+                throw new LogicException("Faction [{$faction->value}] needs exactly one exclusive skill.");
+            }
+        }
+
         $byId = [];
         foreach ($skills as $skill) {
             $byId[$skill->id] = $skill;
@@ -196,5 +282,30 @@ final readonly class CaptainSkillCatalog
     public function find(string $id): ?CaptainSkill
     {
         return $this->skills[$id] ?? null;
+    }
+
+    /** @return list<CaptainSkill> Skills every player can research. */
+    public function universal(): array
+    {
+        return array_values(array_filter($this->skills, fn (CaptainSkill $skill): bool => ! $skill->isExclusive()));
+    }
+
+    public function forFaction(ShipFaction $faction): ?CaptainSkill
+    {
+        foreach ($this->skills as $skill) {
+            if ($skill->faction === $faction) {
+                return $skill;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<CaptainSkill> The universal skills plus the faction's exclusive skill. */
+    public function availableTo(ShipFaction $faction): array
+    {
+        $exclusive = $this->forFaction($faction);
+
+        return $exclusive === null ? $this->universal() : [...$this->universal(), $exclusive];
     }
 }

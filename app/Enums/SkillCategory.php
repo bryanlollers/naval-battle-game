@@ -14,4 +14,5 @@ enum SkillCategory: string
     case FleetOffensiveBuff = 'fleet-offensive-buff';
     case FleetDefensiveBuff = 'fleet-defensive-buff';
     case ConditionalHybridBuff = 'conditional-hybrid-buff';
+    case OffensiveRecovery = 'offensive-recovery';
 }

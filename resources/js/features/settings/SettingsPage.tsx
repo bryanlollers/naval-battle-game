@@ -4,7 +4,7 @@ import { showNotice } from '../../shared/notice';
 import { Volume2, VolumeX } from 'lucide-react';
 import { defaultVolumes, setChannelMuted, setMuted, setVolumes, useChannelMutes, useMuted, useVolumes } from '../../shared/sound';
 import type { Volumes } from '../../shared/sound';
-import { Button, ErrorText, Field, Panel, inputClass, rangeClass, rangeMutedClass } from '../../shared/ui';
+import { Button, ErrorText, Field, inputClass, Panel, rangeClass, rangeMutedClass, SwapLabel } from '../../shared/ui';
 
 interface SettingsPageProps {
     playerName: string;
@@ -94,7 +94,7 @@ export function SettingsPage({ playerName, onRename }: SettingsPageProps) {
             <div className="grid gap-2 border-t border-line/50 pt-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <Button disabled={pending} onClick={() => setDraftVolumes(defaultVolumes)}>Reset to Defaults</Button>
-                    <Button type="submit" variant="primary" disabled={pending}>{pending ? 'Saving…' : 'Save'}</Button>
+                    <Button type="submit" variant="primary" disabled={pending}><SwapLabel current={pending ? 'Saving…' : 'Save'} labels={['Save', 'Saving…']} /></Button>
                 </div>
                 {error && <ErrorText>{error}</ErrorText>}
             </div>

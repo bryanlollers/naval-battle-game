@@ -15,6 +15,8 @@ class ExampleTest extends TestCase
             $this->get($path)->assertOk()->assertViewIs('spa');
         }
 
+        // Set explicitly: a developer's .env may turn the simulator on.
+        config(['app.combat_simulator' => false]);
         $this->get('/combat')->assertNotFound();
         config(['app.combat_simulator' => true]);
         $this->get('/combat')->assertOk()->assertViewIs('combat');
@@ -24,10 +26,10 @@ class ExampleTest extends TestCase
             ->assertJsonPath('weapons.2.id', 'ironfang')
             ->assertJsonPath('weapons.2.typeId', 'standard-cannon')
             ->assertJsonPath('weapons.2.rarity', 'rare')
-            ->assertJsonCount(5, 'rarities')
             ->assertJsonPath('ships.0.baseStats.hullPoints', 85)
-            ->assertJsonPath('parts.1', ['id' => 'armor-plating', 'label' => 'Armor Plating', 'stat' => 'defense', 'bonusPercentPerLevel' => 5])
-            ->assertJsonPath('referenceDamage', 20);
+            ->assertJsonPath('parts.1', ['id' => 'armor-plating', 'label' => 'Armor Plating'])
+            ->assertJsonCount(5, 'bosses')
+            ->assertJsonMissingPath('referenceDamage');
         $this->get('/unknown')->assertNotFound();
         $this->get('/docks/unknown')->assertNotFound();
         $this->getJson('/api/unknown')->assertNotFound()->assertJsonStructure(['message']);

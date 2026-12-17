@@ -53,6 +53,17 @@ export interface ServerBoss {
     gameCompleted: boolean;
 }
 
+/** A Faction Challenge (BattleController::challenge). */
+export interface ServerChallenge {
+    captainId: string;
+    name: string;
+    faction: string;
+    position: number;
+    boss: boolean;
+    /** This battle beat the captain for the first time, revealing the next. */
+    firstVictory: boolean;
+}
+
 export type Outcome = 'victory' | 'defeat' | 'escaped' | 'round-limit';
 
 /** One ordered combat event (CombatEventType). Payload keys depend on the type. */
@@ -66,8 +77,8 @@ export interface BattleEvent {
 export interface ServerBattle {
     id: number;
     missionId: string;
-    /** The sea the mission sails. */
-    seaId: string;
+    /** The sea the mission sails; null for a Faction Challenge. */
+    seaId: string | null;
     fleetId: number | null;
     version: number;
     round: number;
@@ -85,6 +96,8 @@ export interface ServerBattle {
     rewards: { xp: number; gold: number; levelsGained: number };
     /** Boss encounters only. */
     boss: ServerBoss | null;
+    /** Faction Challenges only. */
+    challenge: ServerChallenge | null;
     lastSequence: number;
     /** Events after the sequence the request asked from. */
     events: BattleEvent[];
@@ -143,7 +156,6 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
         log,
         hits: [],
         outcome: server.outcome === null ? null : server.outcome === 'victory' ? 'Victory' : 'Defeat',
-        seed: 0,
     };
 }
 
@@ -177,6 +189,7 @@ export function withBossSkills(catalog: Catalog, battle: ServerBattle): Catalog 
         name: skill.name,
         description: skill.description,
         category: 'boss',
+        faction: null,
         target: 'self',
         modifiers: {},
         duration: 0,

@@ -34,12 +34,12 @@ class ShipCatalogTest extends TestCase
     public function test_it_finds_a_design_by_id_and_returns_null_for_unknown_ids(): void
     {
         $catalog = new ShipCatalog;
-        $design = $catalog->find('ghost-frigate');
+        $design = $catalog->find('dreadtide-legion-frigate');
 
         $this->assertInstanceOf(ShipDesign::class, $design);
-        $this->assertSame('Ghost Frigate', $design->name);
+        $this->assertSame('Dreadtide Frigate', $design->name);
         $this->assertSame(ShipType::Frigate, $design->type);
-        $this->assertSame(ShipFaction::Ghost, $design->faction);
+        $this->assertSame(ShipFaction::DreadtideLegion, $design->faction);
         $this->assertNull($catalog->find('unknown-ship'));
     }
 

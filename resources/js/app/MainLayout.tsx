@@ -17,11 +17,16 @@ interface MainLayoutProps {
 const navLinkClass = ({ isActive }: { isActive: boolean }) => 'rounded-md px-3 py-2 text-sm font-semibold no-underline hover:no-underline '
     + (isActive ? 'bg-gold/15 text-gold' : 'text-muted hover:bg-raised hover:text-text');
 
+/** Pages of the game modes reached from the Tavern. */
+const tavernModePaths = ['/challenges'];
+
 export function MainLayout({ showNavigation, onSignOut, children, contentRef }: MainLayoutProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const hasMenu = showNavigation || onSignOut !== undefined;
     // A battle fills the screen: no sidebar.
-    const inBattle = useLocation().pathname === '/battle';
+    const { pathname } = useLocation();
+    const inBattle = pathname === '/battle';
+    const tavernMode = tavernModePaths.includes(pathname);
 
     if (inBattle) {
         return <div>
@@ -67,6 +72,8 @@ export function MainLayout({ showNavigation, onSignOut, children, contentRef }: 
                     <NavLink to="/shipyard" end className={navLinkClass}>Shipyard</NavLink>
                     <NavLink to="/foundry" end className={navLinkClass}>Foundry</NavLink>
                     <NavLink to="/quarters" end className={navLinkClass}>Captain’s Quarters</NavLink>
+                    {/* The Tavern's game modes keep its link highlighted. */}
+                    <NavLink to="/tavern" end className={({ isActive }) => navLinkClass({ isActive: isActive || tavernMode })}>Tavern</NavLink>
                 </nav>}
                 {onSignOut && <div className="flex items-center gap-2 md:mt-auto"><SignOut onComplete={onSignOut} /><MuteButton /><SettingsButton /></div>}
             </div>}

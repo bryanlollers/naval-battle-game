@@ -9,7 +9,6 @@ use App\Combat\CombatWeapon;
 use App\Combat\Side;
 use App\Data\BossCombatant;
 use App\Data\BossDefinition;
-use App\Data\ShipStats;
 use App\Enums\BossRole;
 use App\Enums\ShipFaction;
 use LogicException;
@@ -45,12 +44,7 @@ final readonly class BuildBossFleet
 
         $stats = RollEnemyShip::upgradesFor($ship->level)->applyTo($design->baseStats);
         if ($ship->role === BossRole::Flagship) {
-            $stats = new ShipStats(...[
-                ...get_object_vars($stats),
-                'hullPoints' => self::scale($stats->hullPoints, $boss->hullPercent),
-                'attack' => self::scale($stats->attack, $boss->attackPercent),
-                'defense' => self::scale($stats->defense, $boss->defensePercent),
-            ]);
+            $stats = $stats->withFlagshipBonus($boss->hullPercent, $boss->attackPercent, $boss->defensePercent);
         }
 
         return new Combatant(
@@ -66,10 +60,5 @@ final readonly class BuildBossFleet
             role: $ship->role,
             sprite: "boss-{$boss->id}-{$design->type->value}",
         );
-    }
-
-    private static function scale(int $value, int $percent): int
-    {
-        return (int) round($value * $percent / 100, 0, PHP_ROUND_HALF_UP);
     }
 }

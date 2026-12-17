@@ -66,7 +66,7 @@ class MissionCatalogTest extends TestCase
         $catalog = new MissionCatalog;
 
         $this->assertSame([100, 500], [$catalog->find('beacon-roads-battle')->victoryXp([1]), $catalog->find('beacon-roads-battle')->victoryGold([1])]);
-        $this->assertSame([700, 3_500],[$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
+        $this->assertSame([700, 3_500], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
 
         $this->expectException(InvalidArgumentException::class);
         $catalog->find('beacon-roads-battle')->salvageGold(1);
@@ -122,9 +122,9 @@ class MissionCatalogTest extends TestCase
             $rivals = $faction->rivals();
             $this->assertCount(5, $rivals);
             $this->assertNotContains($faction, $rivals);
-            $this->assertNotContains(ShipFaction::Ghost, $rivals);
+            $this->assertNotContains(ShipFaction::DreadtideLegion, $rivals);
         }
-        $this->assertNotContains(ShipFaction::Ghost, ShipFaction::selectable());
+        $this->assertNotContains(ShipFaction::DreadtideLegion, ShipFaction::selectable());
     }
 
     public function test_enemy_ships_belong_to_the_given_enemy_faction(): void

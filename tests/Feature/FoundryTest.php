@@ -65,9 +65,10 @@ class FoundryTest extends TestCase
         $this->postJson('/api/weapons', ['designId' => 'heavens-ruin'])
             ->assertUnprocessable()->assertJsonValidationErrors('designId');
         $this->postJson('/api/weapons', ['designId' => 'thunderfall'])->assertCreated()
-            ->assertJsonPath('weapons.1.name', 'Thunderfall')
-            ->assertJsonPath('weapons.1.rarity', 'epic')
-            ->assertJsonPath('weapons.1.typeId', 'mortar');
+            ->assertJsonCount(1, 'weapons')
+            ->assertJsonPath('weapons.0.name', 'Thunderfall')
+            ->assertJsonPath('weapons.0.rarity', 'epic')
+            ->assertJsonPath('weapons.0.typeId', 'mortar');
 
         $player->update(['level' => 41, 'gold' => 1_249_999]);
         $this->postJson('/api/weapons', ['designId' => 'oceans-wrath'])
@@ -76,7 +77,7 @@ class FoundryTest extends TestCase
         $player->update(['gold' => 1_250_000]);
         $this->postJson('/api/weapons', ['designId' => 'oceans-wrath'])->assertCreated()
             ->assertJsonPath('player.gold', 0)
-            ->assertJsonPath('weapons.2.rarity', 'legendary');
+            ->assertJsonPath('weapons.0.rarity', 'legendary');
     }
 
     public function test_weapon_upgrades_cost_gold_and_are_scoped_to_the_player(): void
@@ -97,9 +98,10 @@ class FoundryTest extends TestCase
         $player->update(['gold' => 16_000]);
         $this->postJson("/api/weapons/{$rare->id}/enhancements")->assertOk()
             ->assertJsonPath('player.gold', 0)
-            ->assertJsonPath('weapons.1.name', 'Ironfang')
-            ->assertJsonPath('weapons.1.rarity', 'rare')
-            ->assertJsonPath('weapons.1.enhancement', 1);
+            ->assertJsonCount(1, 'weapons')
+            ->assertJsonPath('weapons.0.name', 'Ironfang')
+            ->assertJsonPath('weapons.0.rarity', 'rare')
+            ->assertJsonPath('weapons.0.enhancement', 1);
         $player->update(['gold' => 3_000]);
         $this->postJson("/api/weapons/{$weapon->id}/enhancements")
             ->assertUnprocessable()->assertJsonValidationErrors('weapon');

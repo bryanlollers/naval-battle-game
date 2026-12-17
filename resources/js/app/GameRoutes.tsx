@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { GameBanner } from './GameBanner';
-import { BattlePage } from '../features/combat/BattlePage';
 import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuartersPage';
 import { researchState } from '../features/captains-quarters/skillData';
 import type { Skills } from '../features/captains-quarters/skillData';
+import { ChallengesPage } from '../features/challenges/ChallengesPage';
 import { Docks } from '../features/docks/Docks';
 import type { DockPlayer } from '../features/docks/Docks';
-import { ExplorationPage, chartImages } from '../features/exploration/ExplorationPage';
-import { preloadImages } from '../shared/imageLoading';
-import { shipSheetUrl } from '../shared/shipSprites';
-import { skillIconUrl } from '../shared/SkillIcon';
-import { weaponIconUrl } from '../shared/WeaponIcon';
+import { ExplorationPage } from '../features/exploration/ExplorationPage';
 import { FleetPage } from '../features/fleet-management/FleetPage';
 import type { Fleet } from '../features/fleet-management/FleetPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -20,8 +16,9 @@ import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
 import { WeaponsPage } from '../features/weapon-management/WeaponsPage';
 import type { Foundry, Weapon } from '../shared/weaponData';
+import { ImageGate, LoadingPanel } from '../shared/imageLoading';
 import { errorMessage, request } from '../shared/request';
-import { serverNow } from '../shared/serverClock';
+import { serverNow, useNow } from '../shared/serverClock';
 import { showTimerNotice } from '../shared/notice';
 import { isBuilt } from '../shared/shipData';
 import type { Ship, Shipyard } from '../shared/shipData';
@@ -32,10 +29,37 @@ interface GameData {
     ships: Ship[];
     weapons: Weapon[];
     fleets: Fleet[];
+    /** Ships in the active battle. */
+    battleShipIds: number[];
     maxFleets: number;
     shipyard: Shipyard;
     foundry: Foundry;
     skills: Skills;
+}
+
+/**
+ * What a change sends back: only the sections it touched. Ships and weapons hold just the changed entries, merged by id;
+ * the other sections are whole.
+ */
+type GameUpdate = Partial<Pick<GameData, 'player' | 'ships' | 'weapons' | 'fleets' | 'skills'>>;
+
+/** Replace entries by id and add new ones, keeping the list in id order like the server sends it. */
+function mergeById<T extends { id: number }>(list: T[], changed: T[] | undefined) {
+    if (!changed?.length) return list;
+    const byId = new Map(list.map((entry) => [entry.id, entry]));
+    for (const entry of changed) byId.set(entry.id, entry);
+    return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+function applyUpdate(data: GameData, update: GameUpdate): GameData {
+    return {
+        ...data,
+        player: update.player ?? data.player,
+        ships: mergeById(data.ships, update.ships),
+        weapons: mergeById(data.weapons, update.weapons),
+        fleets: update.fleets ?? data.fleets,
+        skills: update.skills ?? data.skills,
+    };
 }
 
 /** Banner title of each game page, by path. */
@@ -48,6 +72,8 @@ const pageTitles: Record<string, string> = {
     '/foundry': 'Foundry',
     '/quarters': 'Captain’s Quarters',
     '/exploration': 'Exploration',
+    '/tavern': 'Tavern',
+    '/challenges': 'Faction Challenge',
     '/battle': 'Battle',
     '/settings': 'Settings',
 };
@@ -62,7 +88,6 @@ interface GameContext {
     /** Ships that have finished construction, and the weapons not held by an unfinished ship. */
     builtShips: Ship[];
     usableWeapons: Weapon[];
-    now: number;
     renameShip: (id: number, name: string) => void;
     renamePlayer: (name: string) => void;
     equipWeapon: (shipId: number, weaponId: number) => Promise<void>;
@@ -81,11 +106,16 @@ interface GameContext {
     reload: () => void;
 }
 
+/** Longest wait between clock updates in the layout, in milliseconds. */
+const MAX_CLOCK_WAIT = 60_000;
+
 /** Layout route for the signed-in game pages: loads the player's data once and shares it with every page. */
 export function GameLayout() {
     const [data, setData] = useState<GameData | null>(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
+    // Advances when a timer ends, not every second: the layout and pages without countdowns rerender only then.
+    // Pages that show countdowns tick on their own with useNow.
     const [now, setNow] = useState(serverNow);
     const pathname = useLocation().pathname;
     const title = pageTitles[pathname] ?? 'Naval Battle';
@@ -96,34 +126,27 @@ export function GameLayout() {
         setData((current) => current && current.player.gold !== gold ? { ...current, player: { ...current.player, gold } } : current);
     }, []);
 
-    // Fetch the sea chart in the background once the game opens, so pages show it at once.
+    // Wake at the next timer end so ships leave construction and finished timers are announced without a reload.
+    // The wait is capped, so a corrected server clock is picked up within a minute.
     useEffect(() => {
-        preloadImages(Object.values(chartImages));
-    }, []);
-
-    // Then the player's faction ship sheet and the icons of their weapons, the foundry's designs and the skills, once
-    // the data names them. Rival sheets load with the battle that needs them.
-    const iconUrls = data ? [
-        shipSheetUrl(`${data.player.faction.id}-sloop`),
-        ...data.weapons.map((weapon) => weaponIconUrl(weapon.icon)),
-        ...data.foundry.designs.map((design) => weaponIconUrl(design.icon)),
-        ...data.skills.catalog.map((skill) => skillIconUrl(skill.id)),
-    ].join('|') : '';
-    useEffect(() => {
-        if (iconUrls) preloadImages(new Set(iconUrls.split('|')));
-    }, [iconUrls]);
-
-    // Tick so ships leave construction and countdowns update without a reload.
-    useEffect(() => {
-        const timer = setInterval(() => setNow(serverNow()), 1000);
-        return () => clearInterval(timer);
-    }, []);
+        if (!data) return;
+        const ends = [
+            ...data.ships.flatMap((ship) => ship.repair ? [ship.completesAt, ship.repair.completesAt] : [ship.completesAt]),
+            ...data.fleets.flatMap((fleet) => fleet.salvage ? [fleet.salvage.completesAt] : []),
+            ...data.skills.catalog.flatMap((skill) => skill.completesAt ? [skill.completesAt] : []),
+        ].map(Date.parse).filter((end) => end > now);
+        const next = Math.min(...ends, now + MAX_CLOCK_WAIT);
+        const timer = setTimeout(() => setNow(serverNow()), Math.min(next - serverNow(), MAX_CLOCK_WAIT));
+        return () => clearTimeout(timer);
+    }, [data, now]);
 
     useEffect(() => {
         const controller = new AbortController();
         request<GameData>('/api/game', { signal: controller.signal })
             .then((result) => {
-                if (!controller.signal.aborted) setData(result);
+                if (controller.signal.aborted) return;
+                setData(result);
+                setError('');
             })
             .catch((failure: unknown) => {
                 if (!controller.signal.aborted) setError(errorMessage(failure));
@@ -169,146 +192,201 @@ export function GameLayout() {
         if (returned > 0) setAttempt((current) => current + 1);
     }, [returned]);
 
-    if (error || !data) {
+    const retry = () => { setError(''); setAttempt((current) => current + 1); };
+
+    // Memoized so pages rerender only when the data changes or a timer ends.
+    const context = useMemo((): GameContext | null => {
+        if (!data) return null;
+        const builtShips = data.ships.filter((ship) => isBuilt(ship, now));
+        const builtIds = new Set(builtShips.map((ship) => ship.id));
+        const update = (changes: GameUpdate) => setData((current) => current && applyUpdate(current, changes));
+        return {
+            data,
+            builtShips,
+            usableWeapons: data.weapons.filter((weapon) => weapon.shipId === null || builtIds.has(weapon.shipId)),
+            renameShip(id, name) {
+                setData((current) => current && ({
+                    ...current, ships: current.ships.map((ship) => ship.id === id ? { ...ship, name } : ship),
+                }));
+            },
+            renamePlayer(name) {
+                setData((current) => current && ({ ...current, player: { ...current.player, name } }));
+            },
+            async equipWeapon(shipId, weaponId) {
+                update(await request<GameUpdate>(`/api/ships/${shipId}/weapon`, { method: 'PUT', data: { weaponId } }));
+            },
+            async buildShip(type) {
+                update(await request<GameUpdate>('/api/ships', { method: 'POST', data: { type } }));
+            },
+            async upgradeShip(shipId, part) {
+                update(await request<GameUpdate>(`/api/ships/${shipId}/upgrades`, { method: 'POST', data: { part } }));
+            },
+            async buyWeapon(designId) {
+                update(await request<GameUpdate>('/api/weapons', { method: 'POST', data: { designId } }));
+            },
+            async enhanceWeapon(weaponId) {
+                update(await request<GameUpdate>(`/api/weapons/${weaponId}/enhancements`, { method: 'POST' }));
+            },
+            async createFleet() {
+                update(await request<GameUpdate>('/api/fleets', { method: 'POST' }));
+            },
+            async saveFleet(fleetId, name, shipIds) {
+                update(await request<GameUpdate>(`/api/fleets/${fleetId}`, { method: 'PUT', data: { name, shipIds } }));
+            },
+            async deleteFleet(fleetId) {
+                update(await request<GameUpdate>(`/api/fleets/${fleetId}`, { method: 'DELETE' }));
+            },
+            async researchSkill(skillId) {
+                update(await request<GameUpdate>('/api/skills/research', { method: 'POST', data: { skillId } }));
+            },
+            async saveLoadout(position, name, skillIds) {
+                update(await request<GameUpdate>(`/api/skill-loadouts/${position}`, { method: 'PUT', data: { name, skillIds } }));
+            },
+            setGold,
+            reload: () => setAttempt((current) => current + 1),
+            async activateLoadout(position) {
+                update(await request<GameUpdate>('/api/skill-loadouts/active', { method: 'PUT', data: { position } }));
+            },
+        };
+    }, [data, now, setGold]);
+
+    // Only the first load replaces the page. A failed refresh keeps the page on the data it has and offers a retry.
+    if (!data || !context) {
         return <>
             {showBanner && <GameBanner title={title} />}
             {error ? <Panel className="grid justify-items-start gap-4">
                 <ErrorText>{error}</ErrorText>
-                <Button onClick={() => { setError(''); setAttempt(attempt + 1); }}>Try Again</Button>
-            </Panel> : <p className="text-muted" role="status">{loadingTexts[pathname] ?? `Loading ${title}…`}</p>}
+                <Button onClick={retry}>Try Again</Button>
+            </Panel> : pathname === '/battle' ? <p className="text-muted" role="status">Loading {title}…</p>
+            : <LoadingPanel>{loadingTexts[pathname] ?? `Loading ${title}…`}</LoadingPanel>}
         </>;
     }
 
-    const builtShips = data.ships.filter((ship) => isBuilt(ship, now));
-    const context: GameContext = {
-        data,
-        builtShips,
-        usableWeapons: data.weapons.filter((weapon) => weapon.shipId === null || builtShips.some((ship) => ship.id === weapon.shipId)),
-        now,
-        renameShip(id, name) {
-            setData((current) => current && ({
-                ...current, ships: current.ships.map((ship) => ship.id === id ? { ...ship, name } : ship),
-            }));
-        },
-        renamePlayer(name) {
-            setData((current) => current && ({ ...current, player: { ...current.player, name } }));
-        },
-        async equipWeapon(shipId, weaponId) {
-            setData(await request<GameData>(`/api/ships/${shipId}/weapon`, { method: 'PUT', data: { weaponId } }));
-        },
-        async buildShip(type) {
-            setData(await request<GameData>('/api/ships', { method: 'POST', data: { type } }));
-        },
-        async upgradeShip(shipId, part) {
-            setData(await request<GameData>(`/api/ships/${shipId}/upgrades`, { method: 'POST', data: { part } }));
-        },
-        async buyWeapon(designId) {
-            setData(await request<GameData>('/api/weapons', { method: 'POST', data: { designId } }));
-        },
-        async enhanceWeapon(weaponId) {
-            setData(await request<GameData>(`/api/weapons/${weaponId}/enhancements`, { method: 'POST' }));
-        },
-        async createFleet() {
-            setData(await request<GameData>('/api/fleets', { method: 'POST' }));
-        },
-        async saveFleet(fleetId, name, shipIds) {
-            setData(await request<GameData>(`/api/fleets/${fleetId}`, { method: 'PUT', data: { name, shipIds } }));
-        },
-        async deleteFleet(fleetId) {
-            setData(await request<GameData>(`/api/fleets/${fleetId}`, { method: 'DELETE' }));
-        },
-        async researchSkill(skillId) {
-            setData(await request<GameData>('/api/skills/research', { method: 'POST', data: { skillId } }));
-        },
-        async saveLoadout(position, name, skillIds) {
-            setData(await request<GameData>(`/api/skill-loadouts/${position}`, { method: 'PUT', data: { name, skillIds } }));
-        },
-        setGold,
-        reload: () => setAttempt((current) => current + 1),
-        async activateLoadout(position) {
-            setData(await request<GameData>('/api/skill-loadouts/active', { method: 'PUT', data: { position } }));
-        },
-    };
-
     return <>
         {showBanner && <GameBanner title={title} player={data.player} />}
-        <Outlet context={context} />
+        {error && <Panel className="mb-4 flex flex-wrap items-center gap-4">
+            <ErrorText>Could not refresh your game: {error}</ErrorText>
+            <Button onClick={retry}>Try Again</Button>
+        </Panel>}
+        {/* Each page waits behind a spinner until its pictures are in. The battle has its own loading screen. */}
+        {pathname === '/battle' ? <Outlet context={context} />
+            : <ImageGate key={pathname} label={loadingTexts[pathname] ?? `Loading ${title}…`}><Outlet context={context} /></ImageGate>}
     </>;
 }
 
 const useGame = () => useOutletContext<GameContext>();
 
 export function DocksRoute() {
-    const { data, now } = useGame();
+    const { data, builtShips, usableWeapons } = useGame();
+    const now = useNow();
     const research = data.skills.catalog.flatMap((skill) => researchState(skill, now) === 'researching' && skill.startedAt && skill.completesAt
         ? [{ name: skill.name, startedAt: skill.startedAt, completesAt: skill.completesAt }]
         : []);
-    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={data.ships.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} ships={data.ships} />;
+    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={builtShips.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={usableWeapons.length} ships={data.ships} buildHours={data.shipyard.designs} />;
+}
+
+/**
+ * Ships at sea, by id, with the reason: in the active battle or in a fleet away on salvage. The server refuses to
+ * upgrade them or change their weapons until they are back in port.
+ */
+function lockedShips(data: GameData, now: number): ReadonlyMap<number, string> {
+    const locked = new Map<number, string>();
+    for (const { salvage, shipIds } of data.fleets) {
+        if (salvage && Date.parse(salvage.completesAt) > now) shipIds.forEach((id) => locked.set(id, 'Away on salvage'));
+    }
+    data.battleShipIds.forEach((id) => locked.set(id, 'In battle'));
+    return locked;
 }
 
 export function ShipsRoute() {
-    const { data, builtShips, now, renameShip } = useGame();
+    const { data, builtShips, renameShip } = useGame();
+    const now = useNow();
     // Ships whose fleet is away on salvage, with that trip.
     const away = Object.fromEntries(data.fleets.flatMap(({ name, salvage, shipIds }) => salvage && Date.parse(salvage.completesAt) > now
         ? shipIds.map((id) => [id, { fleetName: name, salvage }])
         : []));
     const navigate = useNavigate();
-    return <ShipsPage ships={builtShips} away={away} now={now} onRename={renameShip}
+    return <ShipsPage ships={builtShips} away={away} locked={lockedShips(data, now)} now={now} onRename={renameShip}
         onUpgrade={(shipId) => navigate('/shipyard', { state: { upgradeShipId: shipId } })} />;
 }
 
 export function FleetRoute() {
-    const { data, builtShips, now, createFleet, saveFleet, deleteFleet } = useGame();
+    const { data, builtShips, createFleet, saveFleet, deleteFleet } = useGame();
+    const now = useNow();
     return <FleetPage ships={builtShips} fleets={data.fleets} maxFleets={data.maxFleets} now={now}
         onCreate={createFleet} onSave={saveFleet} onDelete={deleteFleet} />;
 }
 
 export function WeaponsRoute() {
-    const { builtShips, usableWeapons, equipWeapon } = useGame();
+    const { data, builtShips, usableWeapons, equipWeapon } = useGame();
+    const now = useNow();
     const navigate = useNavigate();
-    return <WeaponsPage ships={builtShips} weapons={usableWeapons} onEquip={equipWeapon}
+    return <WeaponsPage ships={builtShips} weapons={usableWeapons} locked={lockedShips(data, now)} onEquip={equipWeapon}
         onUpgrade={(weaponId) => navigate('/foundry', { state: { upgradeWeaponId: weaponId } })} />;
 }
 
 export function ShipyardRoute() {
-    const { data, builtShips, now, buildShip, upgradeShip } = useGame();
+    const { data, builtShips, buildShip, upgradeShip } = useGame();
+    const now = useNow();
     // Sent from Ship Management: open the Upgrade tab on that ship.
     const shipId = (useLocation().state as { upgradeShipId?: number } | null)?.upgradeShipId ?? null;
     return <ShipyardPage ships={builtShips} underConstruction={data.ships.filter((ship) => !builtShips.includes(ship))} now={now}
-        shipyard={data.shipyard} gold={data.player.gold} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
+        shipyard={data.shipyard} gold={data.player.gold} locked={lockedShips(data, now)} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
 }
 
 export function FoundryRoute() {
     const { data, builtShips, buyWeapon, enhanceWeapon } = useGame();
+    const now = useNow();
     // Sent from Weapons Management: open the Upgrade tab on that weapon.
     const weaponId = (useLocation().state as { upgradeWeaponId?: number } | null)?.upgradeWeaponId ?? null;
-    return <FoundryPage foundry={data.foundry} weapons={data.weapons} ships={builtShips} gold={data.player.gold}
+    return <FoundryPage foundry={data.foundry} weapons={data.weapons} ships={builtShips} gold={data.player.gold} locked={lockedShips(data, now)}
         onBuy={buyWeapon} onEnhance={enhanceWeapon} initialUpgradeWeaponId={weaponId} />;
 }
 
 export function QuartersRoute() {
-    const { data, now, researchSkill, saveLoadout, activateLoadout } = useGame();
-    return <CaptainsQuartersPage skills={data.skills} gold={data.player.gold} now={now}
+    const { data, researchSkill, saveLoadout, activateLoadout } = useGame();
+    const now = useNow();
+    return <CaptainsQuartersPage skills={data.skills} faction={data.player.faction} gold={data.player.gold} now={now}
         onResearch={researchSkill} onSaveLoadout={saveLoadout} onActivateLoadout={activateLoadout} />;
 }
 
 export function ExplorationRoute() {
-    const { now, setGold } = useGame();
+    const { setGold, reload } = useGame();
+    const now = useNow();
     const navigate = useNavigate();
     // After a won battle, the chart reopens the sea it was fought in.
     const seaId = (useLocation().state as { seaId?: string } | null)?.seaId ?? null;
-    return <ExplorationPage now={now} onGold={setGold} onBattle={() => navigate('/battle')} initialSeaId={seaId} />;
+    return <ExplorationPage now={now} onGold={setGold} onSalvage={reload} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} initialSeaId={seaId} />;
 }
+
+export function ChallengesRoute() {
+    const { data, setGold } = useGame();
+    const now = useNow();
+    const navigate = useNavigate();
+    // After a challenge battle the page reopens on the faction just fought.
+    const initialFactionId = new URLSearchParams(useLocation().search).get('faction');
+    return <ChallengesPage initialFactionId={initialFactionId} playerFactionId={data.player.faction.id} now={now}
+        onGold={setGold} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
+}
+
+// The battle pulls in PixiJS: load it only when a battle opens, so the other pages start without it.
+const BattlePage = lazy(() => import('../features/combat/BattlePage').then((module) => ({ default: module.BattlePage })));
 
 export function BattleRoute() {
     const { reload } = useGame();
     const navigate = useNavigate();
-    return <BattlePage onExit={(exit) => {
-        reload();
-        if (exit === null) navigate('/exploration');
-        else if (exit.victory) navigate('/exploration', { state: { seaId: exit.seaId } });
-        else navigate('/docks');
-    }} />;
+    // The battle just started, when a mission page sent the player here; otherwise the one in progress.
+    const battleId = (useLocation().state as { battleId?: number } | null)?.battleId ?? null;
+    return <Suspense fallback={<p className="text-muted" role="status">Loading Battle…</p>}>
+        {/* Keyed by the requested battle, so moving between two battles in history starts a fresh view. */}
+        <BattlePage key={battleId ?? 'active'} battleId={battleId} onExit={(exit) => {
+            reload();
+            if (exit?.challengeFaction) navigate(`/challenges?faction=${encodeURIComponent(exit.challengeFaction)}`);
+            else if (exit === null) navigate('/exploration');
+            else if (exit.victory) navigate('/exploration', { state: { seaId: exit.seaId } });
+            else navigate('/docks');
+        }} />
+    </Suspense>;
 }
 
 export function SettingsRoute() {

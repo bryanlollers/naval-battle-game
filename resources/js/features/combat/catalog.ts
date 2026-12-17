@@ -1,4 +1,5 @@
 import { request } from '../../shared/request';
+import type { BackgroundId } from './backgrounds';
 import type { ShipSpriteId } from '../../shared/shipSprites';
 import type { Rarity as RarityId } from '../../shared/weaponData';
 
@@ -14,7 +15,6 @@ export interface ShipStats {
     criticalResistance: number;
 }
 
-export type StatKey = keyof ShipStats;
 export type ShipType = 'sloop' | 'brig' | 'frigate' | 'galleon';
 export type Targeting = 'single-target' | 'distinct-targets' | 'random-targets' | 'all-enemies';
 
@@ -34,14 +34,12 @@ export interface WeaponDesign {
     rarity: RarityId;
     /** Icon file name under public/assets/weapons, inherited from the type unless the design has its own. */
     icon: string;
-    /** The type's damage percent per hit, before the design's rarity multiplier. */
-    damagePercent: number;
     accuracy: number;
     targeting: Targeting;
     count: number | null;
 }
 
-export type SkillModifier = 'damage-dealt' | 'damage-taken' | 'accuracy' | 'evasion' | 'armor-ignored' | 'follow-up-volley' | 'focused-fire';
+export type SkillModifier = 'damage-dealt' | 'damage-taken' | 'accuracy' | 'evasion' | 'speed' | 'armor-ignored' | 'follow-up-volley' | 'focused-fire' | 'life-steal';
 export type SkillTarget = 'self' | 'enemy' | 'allies';
 
 /** A battle skill, usable once per battle by one ship of the side whose loadout holds it (CaptainSkillCatalog). */
@@ -58,31 +56,33 @@ export interface CaptainSkill {
     healPercent: number;
     maxHullPercent: number | null;
     requiredTargeting: Targeting | null;
-}
-
-export interface Rarity {
-    id: RarityId;
-    damageMultiplier: number;
+    /** The faction this skill is exclusive to; null for universal skills. */
+    faction: string | null;
 }
 
 export interface Part {
     id: string;
     label: string;
-    stat: StatKey;
-    bonusPercentPerLevel: number;
+}
+
+/** A boss fleet the simulator can face (BossCatalog). */
+export interface Boss {
+    id: string;
+    name: string;
+    background: BackgroundId;
 }
 
 /** Static game definitions served by the backend (GET /combat/catalog). */
 export interface Catalog {
     ships: ShipDesign[];
     weapons: WeaponDesign[];
-    rarities: Rarity[];
     parts: Part[];
     skills: CaptainSkill[];
-    referenceDamage: number;
+    bosses: Boss[];
+    /** Highest captain level. */
+    maxLevel: number;
     maxPartLevel: number;
     maxEnhancement: number;
-    enhancementDamagePercentPerLevel: number;
 }
 
 export function loadCatalog(signal: AbortSignal): Promise<Catalog> {

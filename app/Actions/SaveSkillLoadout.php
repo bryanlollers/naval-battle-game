@@ -2,14 +2,17 @@
 
 namespace App\Actions;
 
+use App\Catalogs\CaptainSkillCatalog;
 use App\Models\Player;
 use App\Models\SkillLoadout;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** Renames a skill loadout preset and replaces its skills, which must be learned. */
+/** Renames a skill loadout preset and replaces its skills, which must be learned universal skills. Faction skills are never in a preset. */
 final readonly class SaveSkillLoadout
 {
+    public function __construct(private CaptainSkillCatalog $skills) {}
+
     /** @param  list<string>  $skillIds  Distinct skill ids, at most SkillLoadout::MAX_SKILLS. */
     public function execute(Player $player, int $position, string $name, array $skillIds): void
     {
@@ -20,6 +23,10 @@ final readonly class SaveSkillLoadout
             $learned = $lockedPlayer->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all();
 
             foreach ($skillIds as $index => $skillId) {
+                if ($this->skills->find($skillId)?->isExclusive() === true) {
+                    throw ValidationException::withMessages(["skillIds.{$index}" => 'Faction skills are always equipped and cannot be added to a loadout.']);
+                }
+
                 if (! in_array($skillId, $learned, true)) {
                     throw ValidationException::withMessages(["skillIds.{$index}" => 'Only learned skills can be equipped.']);
                 }

@@ -12,7 +12,6 @@ use App\Data\SeaDefinition;
 use App\Data\SubareaDefinition;
 use App\Enums\MissionType;
 use App\Models\Fleet;
-use App\Models\FleetSlot;
 use App\Models\Player;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,17 +59,8 @@ class ExplorationController extends Controller
             'gold' => $player->gold,
             // The unfinished battle to return to; a player has at most one.
             'activeBattleId' => $player->activeBattle()->value('id'),
-            'fleets' => $player->fleets()->with(['slots.ship', 'salvageDispatch'])->get()->map(fn (Fleet $fleet): array => [
-                'id' => $fleet->id,
-                'name' => $fleet->name,
-                'ships' => $fleet->slots->map(fn (FleetSlot $slot): array => [
-                    'id' => $slot->ship->id,
-                    'name' => $slot->ship->name,
-                    // Destroyed in battle: the ship cannot sail until this time.
-                    'repairCompletesAt' => $slot->ship->isUnderRepair() ? $slot->ship->repair_completes_at->toIso8601String() : null,
-                ])->values(),
-                'salvage' => $fleet->salvageDispatch?->summary($this->missions, $this->world),
-            ]),
+            'fleets' => $player->fleets()->with(['slots.ship', 'salvageDispatch'])->get()
+                ->map(fn (Fleet $fleet): array => $fleet->sailingSummary($this->missions, $this->world)),
             'seas' => array_map(function (SeaDefinition $sea) use ($player, $defeated): array {
                 $unlocked = $player->hasOpenedSea($sea);
                 $boss = $this->bosses->forSea($sea->id);

@@ -23,8 +23,20 @@ export interface SkillLoadout {
     skillIds: string[];
 }
 
+/** The player's faction-exclusive skill: always learned and always in battle, outside the loadout presets. */
+export interface FactionSkill {
+    id: string;
+    name: string;
+    description: string;
+    target: 'self' | 'enemy' | 'allies';
+    requiredTargeting: string | null;
+    faction: string;
+}
+
 export interface Skills {
+    /** Universal skills only; the faction skill is separate. */
     catalog: SkillEntry[];
+    factionSkill: FactionSkill | null;
     loadouts: SkillLoadout[];
     activeLoadout: number;
     maxLoadoutSkills: number;

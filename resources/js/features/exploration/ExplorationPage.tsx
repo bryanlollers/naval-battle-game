@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { errorMessage, request } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
-import { Button, Details, ErrorText, FrameLayers, Panel, framedBox, insetPanel } from '../../shared/ui';
-import { Spinner } from '../../shared/imageLoading';
+import { Button, ErrorText, FrameLayers, Panel, ParchmentEdge, framedBox, insetPanel, parchment, woodTexture } from '../../shared/ui';
+import { LoadingPanel, Spinner } from '../../shared/imageLoading';
 import { Modal } from '../../shared/Modal';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { BattleDialog } from './BattleDialog';
-import type { BattleChoice } from './BattleDialog';
+import { BattleDialog } from '../../shared/BattleDialog';
+import type { BattleChoice } from '../../shared/BattleDialog';
+import { canSail } from '../../shared/sailing';
+import type { SailingFleet } from '../../shared/sailing';
 import { SalvageDialog } from './SalvageDialog';
-import { canSail } from './explorationData';
-import type { Exploration, Fleet, Mission, MissionType, Sea, SeaBoss, SeaDanger } from './explorationData';
+import type { Exploration, Mission, MissionType, Sea, SeaBoss, SeaDanger } from './explorationData';
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
 
@@ -50,21 +51,25 @@ interface ExplorationPageProps {
     now: number;
     /** Called with the player's gold whenever the server reports it, e.g. after salvage pays out. */
     onGold: (gold: number) => void;
+    /** Called once a salvage has started, so the shared game data (e.g. the docks) picks up the fleet at sea. */
+    onSalvage: () => void;
     /** Called once a battle has started, or to return to the one in progress. */
-    onBattle: () => void;
+    /** With the id of the battle just started; without one, returns to the battle in progress. */
+    onBattle: (battleId?: number) => void;
     /** The sea whose details open first, e.g. the one just fought in. */
     initialSeaId?: string | null;
 }
 
-/** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
-/** The chart's images, so the game can fetch them before the page opens. The parchment is also written out in the frame's class, which Tailwind needs literally. */
-export const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp' };
+const seaChartUrl = '/maps/sea-map.webp';
 
-export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: ExplorationPageProps) {
+/** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
+export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
     const [selectedId, setSelectedId] = useState<string | null>(initialSeaId);
+    /** The sea whose entry in the list is hovered or focused, tinted on the map too. */
+    const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [salvageMission, setSalvageMission] = useState<Mission | null>(null);
     const [battle, setBattle] = useState<BattleChoice | null>(null);
     // The chart stays hidden until its own map image has loaded and can be drawn, so the panel never shows empty.
@@ -76,6 +81,7 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
     const seas = exploration?.seas;
     const selected = seas?.find((sea) => sea.id === selectedId);
     const selectedChartSea = chartSeas.find((sea) => sea.id === selectedId);
+    const previewed = seas?.find((sea) => sea.id === (hoveredId ?? selectedId));
     const fleets = exploration?.fleets ?? [];
     // How many fleets have returned; when it rises the server pays out their salvage.
     const returned = fleets.filter((fleet) => fleet.salvage && Date.parse(fleet.salvage.completesAt) <= now).length;
@@ -104,11 +110,12 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
         setExploration(result);
         onGold(result.gold);
         setSalvageMission(null);
+        onSalvage();
     }
 
     async function startBattle(fleetId: number, missionId: string) {
-        await request('/api/battles', { method: 'POST', data: { fleetId, missionId } });
-        onBattle();
+        const started = await request<{ id: number }>('/api/battles', { method: 'POST', data: { fleetId, missionId } });
+        onBattle(started.id);
     }
 
     function onKey(event: KeyboardEvent, id: string) {
@@ -134,53 +141,105 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
         </Panel>}
         {inBattle && <Panel className="flex flex-wrap items-center justify-between gap-3">
             <p role="status">Your fleet is in battle. Its ships and your skill loadouts are locked until it ends.</p>
-            <Button variant="primary" onClick={onBattle}>Return to Battle</Button>
+            <Button variant="primary" onClick={() => onBattle()}>Return to Battle</Button>
         </Panel>}
-        {!mapLoaded && <p className="text-muted" role="status">Loading the charts…</p>}
+        {!mapLoaded && <LoadingPanel>Loading the charts…</LoadingPanel>}
         <section aria-label="Sea chart" hidden={!mapLoaded} className={framedBox.panel}>
-            <FrameLayers frame="panel" className="bg-[url('/textures/parchment.webp')] bg-cover bg-center" />
-            <div className="relative">
-                <img
-                    ref={mapRef}
-                    src={chartImages.map}
-                    onLoad={() => setMapLoaded(true)}
-                    onError={() => setMapLoaded(true)}
-                    alt="Chart of the five seas: the Trade Wind Sea, the Far Horizon Sea, the Ironwater Sea, the Lantern Sea and the Stormglass Sea"
-                    className="block w-full mix-blend-multiply sepia saturate-150 contrast-110"
-                />
-                <svg className="absolute inset-0 size-full" viewBox="0 0 644 483" preserveAspectRatio="none" aria-label="Sea areas">
-                    {chartSeas.map(({ id, name, points }) => {
-                        // Until the data arrives every sea looks open; a locked one turns maroon once it is known.
-                        const locked = seas?.find((sea) => sea.id === id)?.unlocked === false;
-                        return <polygon
-                            key={id}
-                            points={points}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={locked ? `${name} (locked)` : name}
-                            aria-pressed={id === selectedId}
-                            // Hover, keyboard focus and selection tint the sea without outlining it.
-                            className={'cursor-pointer fill-transparent outline-none transition-colors '
-                                + (locked
-                                    ? 'hover:fill-maroon/35 focus-visible:fill-maroon/35 aria-pressed:fill-maroon/50'
-                                    : 'hover:fill-gold/30 focus-visible:fill-gold/30 aria-pressed:fill-gold/30')}
-                            onClick={() => setSelectedId(id)}
-                            onKeyDown={(event) => onKey(event, id)}
-                        />;
+            <FrameLayers frame="panel" className={`bg-surface ${woodTexture}`} />
+            <div className="relative grid gap-4 md:grid-cols-3">
+                {/* Stretches to the chart's height; the summary panel fills what the list leaves, so both columns end together. */}
+                <div className="flex flex-col gap-4">
+                <nav aria-label="Seas">
+                    <ul className="grid gap-2">
+                        {/* Lowest level first; until the data arrives, the chart's order. */}
+                        {[...chartSeas].sort((a, b) => (seas?.find((sea) => sea.id === a.id)?.minLevel ?? 0) - (seas?.find((sea) => sea.id === b.id)?.minLevel ?? 0)).map(({ id, name }) => {
+                            const sea = seas?.find((entry) => entry.id === id);
+                            const status = sea && seaStatus(sea);
+                            const locked = status === 'Locked';
+                            return <li key={id}>
+                                {/* A locked sea's entry still highlights on hover, but clicking it opens nothing. aria-disabled keeps it hoverable and focusable. */}
+                                <button type="button" aria-pressed={id === selectedId} aria-disabled={locked || undefined}
+                                    onClick={() => { if (!locked) setSelectedId(id); }}
+                                    onMouseEnter={() => setHoveredId(id)} onMouseLeave={() => setHoveredId(null)}
+                                    onFocus={() => setHoveredId(id)} onBlur={() => setHoveredId(null)}
+                                    className={'grid min-h-[3.625rem] w-full content-center rounded-md border bg-deep/85 px-3 py-2 text-left transition-colors '
+                                        + (locked
+                                            ? 'cursor-not-allowed border-line opacity-60 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-muted'
+                                            : 'cursor-pointer border-line hover:border-gold focus-visible:outline-2 focus-visible:outline-gold aria-pressed:border-gold aria-pressed:bg-deep')}>
+                                    <span className="font-semibold text-text">{name}</span>
+                                </button>
+                            </li>;
+                        })}
+                    </ul>
+                </nav>
+                {/* The hovered sea's summary, else the open one's; left out while there is neither. Hidden on small screens and touch devices, where nothing can be hovered. */}
+                {previewed && <section aria-label="Sea summary" aria-live="polite" className={`hidden min-w-0 flex-1 grid-rows-[auto_1fr] md:grid [@media(hover:none)]:hidden gap-2 overflow-hidden rounded-md bg-deep p-3 ${insetPanel}`}>
+                    <>
+                            <h3 className="min-w-0 font-semibold leading-tight wrap-anywhere">{chartSeas.find((sea) => sea.id === previewed.id)?.name}</h3>
+                            {/* The rows spread over the panel's height, each split by a faint rule. */}
+                            <dl className="grid min-w-0 content-evenly divide-y divide-line/50 text-sm">
+                                {([
+                                    ['Levels', `${previewed.minLevel}–${previewed.maxLevel}`],
+                                    ['Danger', dangerLabels[previewed.danger]],
+                                    ['Status', seaStatus(previewed)],
+                                ] as const).map(([label, value]) => <div key={label} className="flex min-w-0 flex-wrap justify-between gap-x-3 py-2">
+                                    <dt className="text-muted">{label}</dt>
+                                    {/* Status takes the map badge's color: gold while open, muted while locked. */}
+                                    <dd className={'min-w-0 text-right font-semibold wrap-anywhere '
+                                        + (label === 'Status' ? (value === 'Locked' ? 'text-muted' : 'text-gold') : '')}>{value}</dd>
+                                </div>)}
+                            </dl>
+                        </>
+                </section>}
+                </div>
+                <div className={`${parchment} self-start md:col-span-2`}>
+                <ParchmentEdge />
+                <div className="relative">
+                    <img
+                        ref={mapRef}
+                        src={seaChartUrl}
+                        onLoad={() => setMapLoaded(true)}
+                        onError={() => setMapLoaded(true)}
+                        alt="Chart of the five seas: the Trade Wind Sea, the Far Horizon Sea, the Ironwater Sea, the Lantern Sea and the Stormglass Sea"
+                        className="block w-full mix-blend-multiply sepia saturate-150 contrast-110"
+                    />
+                    <svg className="absolute inset-0 size-full" viewBox="0 0 644 483" preserveAspectRatio="none" aria-label="Sea areas">
+                        {chartSeas.map(({ id, name, points }) => {
+                            // Until the data arrives every sea looks open; a locked one turns maroon once it is known.
+                            const locked = seas?.find((sea) => sea.id === id)?.unlocked === false;
+                            // A locked sea still tints maroon on hover (or when its list entry is hovered), but cannot be opened.
+                            if (locked) return <polygon key={id} points={points} aria-hidden="true" data-hovered={id === hoveredId || undefined}
+                                className="fill-transparent transition-colors hover:fill-maroon/35 data-hovered:fill-maroon/35" />;
+                            return <polygon
+                                key={id}
+                                points={points}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={name}
+                                aria-pressed={id === selectedId}
+                                // Hover, keyboard focus and selection tint the sea without outlining it; so does hovering its entry in the list.
+                                data-hovered={id === hoveredId || undefined}
+                                className="cursor-pointer fill-transparent outline-none transition-colors hover:fill-gold/30 focus-visible:fill-gold/30 data-hovered:fill-gold/30 aria-pressed:fill-gold/30"
+                                onClick={() => setSelectedId(id)}
+                                onKeyDown={(event) => onKey(event, id)}
+                            />;
+                        })}
+                    </svg>
+                    {seas?.map((sea) => {
+                        const position = badgePositions[sea.id];
+                        if (!position) return null;
+                        const status = seaStatus(sea);
+                        return <span key={sea.id} aria-hidden="true"
+                            className={'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-full border bg-deep/85 px-2 py-0.5 text-[clamp(.6rem,1.2vw,.75rem)] font-semibold tracking-wider uppercase '
+                                + (status === 'Locked' ? 'border-maroon text-muted' : 'border-gold/70 text-gold')}
+                            style={{ left: `${position[0] / 644 * 100}%`, top: `${position[1] / 483 * 100}%` }}>{status}</span>;
                     })}
-                </svg>
-                {seas?.map((sea) => {
-                    const position = badgePositions[sea.id];
-                    if (!position) return null;
-                    const status = seaStatus(sea);
-                    return <span key={sea.id} aria-hidden="true"
-                        className={'pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-full border bg-deep/85 px-2 py-0.5 text-[clamp(.6rem,1.2vw,.75rem)] font-semibold tracking-wider uppercase '
-                            + (status === 'Locked' ? 'border-maroon text-muted' : 'border-gold/70 text-gold')}
-                        style={{ left: `${position[0] / 644 * 100}%`, top: `${position[1] / 483 * 100}%` }}>{status}</span>;
-                })}
+                </div>
+                </div>
             </div>
         </section>
-        {selectedChartSea && <SeaDialog name={selectedChartSea.name} onClose={() => setSelectedId(null)}>
+        {/* A locked sea never opens, even one picked before the data showed it was locked. */}
+        {selectedChartSea && selected?.unlocked !== false && <SeaDialog name={selectedChartSea.name} onClose={() => setSelectedId(null)}>
             {selected
                 ? <SeaDetails sea={selected} fleets={fleets} now={now} inBattle={inBattle} onSalvage={setSalvageMission} onBattle={setBattle} />
                 : <div className="grid min-h-48 place-items-center content-center gap-3 text-sm text-muted">
@@ -206,7 +265,7 @@ export function ExplorationPage({ now, onGold, onBattle, initialSeaId = null }: 
 }
 
 interface MissionActions {
-    fleets: Fleet[];
+    fleets: SailingFleet[];
     now: number;
     /** A battle is in progress, so no other can start. */
     inBattle: boolean;
@@ -231,15 +290,18 @@ function SeaDialog({ name, onClose, children }: { name: string; onClose: () => v
 
 /** The selected sea's details and missions. */
 function SeaDetails({ sea, ...actions }: MissionActions & { sea: Sea }) {
-    const status = seaStatus(sea);
-
     return <>
         <p className="text-muted">{sea.description}</p>
-        <Details columns items={[
-            ['Levels', `${sea.minLevel}–${sea.maxLevel}`],
-            ['Danger', dangerLabels[sea.danger]],
-            ['Status', status],
-        ]} />
+        {/* The sea summary beside the chart is hidden on small screens and touch devices; show its details here instead. */}
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm md:hidden [@media(hover:none)]:flex">
+            {([
+                ['Levels', `${sea.minLevel}–${sea.maxLevel}`],
+                ['Danger', dangerLabels[sea.danger]],
+            ] as const).map(([label, value]) => <div key={label} className="flex gap-2">
+                <dt className="text-muted">{label}</dt>
+                <dd className="font-semibold">{value}</dd>
+            </div>)}
+        </dl>
         {sea.unlocked
             ? <section aria-labelledby="missions-heading" className="grid gap-3">
                 <h3 id="missions-heading" className="text-sm font-semibold uppercase tracking-wider text-gold">Available Missions</h3>
@@ -267,7 +329,8 @@ function MissionList({ missions, fleets, now, inBattle, onSalvage, onBattle }: M
                     <span className="block text-sm text-muted">{missionReward(mission)}</span>
                 </div>
                 {away.map((fleet) => fleet.salvage && <SalvageProgress key={fleet.id} fleetName={fleet.name} salvage={fleet.salvage} now={now} />)}
-                {mission.type === 'salvage' && <Button className="self-end justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
+                {/* While a fleet is on this salvage, its progress bar takes the button's place. */}
+                {mission.type === 'salvage' && away.length === 0 && <Button className="self-end justify-self-start" disabled={!ready || !mission.levelReached} onClick={() => onSalvage(mission)}>
                     {!mission.levelReached ? `Requires Level ${mission.minLevel}` : ready ? 'Start Salvage' : 'No Fleet Available'}
                 </Button>}
                 {mission.type === 'battle' && <Button className="self-end justify-self-start" disabled={inBattle || !ready || !mission.levelReached}
