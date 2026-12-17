@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.0 (Unreleased)
+
+### Upgrade notes
+
+- The rare enemy faction ID changed from `ghost` to `dreadtide-legion`, and its ship design IDs now use the `dreadtide-legion-` prefix. Existing battle data that references the old IDs may need manual migration. This release includes no migration for those IDs.
+- Fleet, inventory, and skill mutations now return only the affected game data. API clients that previously replaced their full game state with these responses should merge the returned updates into their existing state.
+
+### Gameplay
+
+- Each of the six playable factions grants an exclusive captain skill. Onboarding previews each skill, and the Captain’s Quarters shows your faction’s skill. It is available automatically in battle alongside up to three researched skills from your active preset.
+- The Dreadtide Legion takes over the rare encounter slot from ghost fleets. It appears in 1% of regular battle missions, and defeating it awards double the usual victory gold and XP.
+- Refreshed faction badges, character artwork, and pirate ship art. The Dread Sovereign also has updated ship portraits and battle artwork.
+- Ships now float gently and leave a wake, with ripples along the hull and foam at the bow. A sinking ship leaves spreading rings.
+- Battle skies come alive: rain falls and splashes on the sea in rainy weather, lightning flashes in storms, and the vortex whirls overhead.
+
+### Performance and combat simulator
+
+- Load the battle renderer only when entering battle and use smaller ship portraits in menus. Partial game updates and timer changes reduce data transfers and unnecessary redraws.
+- The standalone combat simulator now uses the same server-side combat engine as live battles. A simulated battle can be resumed after refreshing the page within the same session. The simulator supports faction skills, including the Dreadtide Legion’s Soul Harvest, which restores hull based on the damage dealt.
+
 ## 1.1.0
 
 - Choose from six cosmetic factions during onboarding, each with its own badge, colors, motto, and lore. Your faction badge also appears in the game banner.

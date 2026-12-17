@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { errorMessage, request } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
-import { Button, Details, ErrorText, FrameLayers, Panel, framedBox, insetPanel } from '../../shared/ui';
+import { Button, Details, ErrorText, Panel, insetPanel } from '../../shared/ui';
 import { Spinner } from '../../shared/imageLoading';
 import { Modal } from '../../shared/Modal';
 import { ShipPortrait } from '../../shared/ShipPortrait';
@@ -59,8 +59,8 @@ interface ExplorationPageProps {
 }
 
 /** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
-/** The chart's images, so the game can fetch them before the page opens. The parchment is also written out in the frame's class, which Tailwind needs literally. */
-const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp' };
+/** The chart's images, so the game can fetch them before the page opens. The parchment and burnt edge are also written out in their classes, which Tailwind needs literally. */
+const chartImages = { map: '/maps/sea-map.webp', parchment: '/textures/parchment.webp', frame: '/textures/chart-frame.webp' };
 
 export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
     const [exploration, setExploration] = useState<Exploration | null>(null);
@@ -140,8 +140,9 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
             <Button variant="primary" onClick={onBattle}>Return to Battle</Button>
         </Panel>}
         {!mapLoaded && <p className="text-muted" role="status">Loading the charts…</p>}
-        <section aria-label="Sea chart" hidden={!mapLoaded} className={framedBox.panel}>
-            <FrameLayers frame="panel" className="bg-[url('/textures/parchment.webp')] bg-cover bg-center" />
+        <section aria-label="Sea chart" hidden={!mapLoaded} className="relative isolate overflow-hidden bg-[url('/textures/parchment.webp')] bg-cover bg-center p-[clamp(16px,3vw,32px)] shadow-[0_6px_18px_color-mix(in_srgb,var(--color-abyss)_70%,transparent)]">
+            {/* Burnt parchment edge: corners 140px of the source, sides repeated so they never stretch; multiplied over the paper and map. */}
+            <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-10 border-[clamp(16px,3vw,32px)] border-transparent [border-image:url('/textures/chart-frame.webp')_140_round] mix-blend-multiply" />
             <div className="relative">
                 <img
                     ref={mapRef}

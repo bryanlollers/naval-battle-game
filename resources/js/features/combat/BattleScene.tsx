@@ -1,17 +1,22 @@
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, LocateFixed, TriangleAlert } from 'lucide-react';
 import { Spinner } from '../../shared/imageLoading';
 import { backgroundUrl } from './backgrounds';
+import { OceanBackground } from './OceanBackground';
+import { RainLayer } from './RainLayer';
+import type { RainDraw } from './RainLayer';
 import type { BackgroundId } from './backgrounds';
 import { gridColumns, gridPoint, gridRows, levelGapSummary, penaltyText, plannedTargets, untilAttack } from './battle';
 import type { Battle, Unit } from './battle';
 import { shipSheetUrl, shipSprites } from '../../shared/shipSprites';
+import { waterShip } from './water';
 
 // Square battlefield. gridOffsetY centers the formation (grid plus the tallest sprites) vertically.
 const width = 1440;
 const height = 1440;
 const gridOffsetY = 410;
+const scene = { width, height };
 // Keep at or below the sheet frame height (about 250 px); larger values blur the sprites.
 const spriteHeight = { sloop: 175, brig: 200, frigate: 220, galleon: 250 };
 
@@ -89,6 +94,12 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
     const latest = useRef({ battle, selected, selecting, flashing, aimed });
     const [fleetLayout] = useState(() => battle.units.map(layout));
     const oceanUrl = backgroundUrl(background);
+    // Sunk ships stay listed (not afloat) so their water can settle instead of vanishing.
+    const waterShips = useMemo(() => fleetLayout.map(({ unit, x, y }) =>
+        waterShip(unit.id, unit.type, x, y, spriteHeight[unit.type], battle.hp[unit.id] > 0)), [fleetLayout, battle.hp]);
+    // Set once the ships are on the canvas: floats them by the ocean's bob offsets.
+    const float = useRef<((bobs: ReadonlyMap<string, number>) => void) | null>(null);
+    const rain = useRef<RainDraw | null>(null);
     // Damage numbers are removed once their fade ends, so they never linger even if the CSS animation does not run.
     const [fadedHits, setFadedHits] = useState<Battle['hits'] | null>(null);
 
@@ -124,10 +135,10 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
         let initialized = false;
         const app = new Application();
         const frameTextures: Texture[] = [];
-        const assetUrls = [...new Set([oceanUrl, ...fleetLayout.map(({ unit }) => shipSheetUrl(unit.sprite))])];
+        const assetUrls = [...new Set(fleetLayout.map(({ unit }) => shipSheetUrl(unit.sprite)))];
 
         async function load() {
-            await app.init({ width, height, preference: 'webgl', backgroundColor: 0x0b1825, autoStart: false });
+            await app.init({ width, height, preference: 'webgl', backgroundAlpha: 0, autoStart: false });
             initialized = true;
             if (disposed) {
                 app.destroy();
@@ -136,12 +147,7 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
             // Left loaded when the scene closes, so the next battle draws these sheets at once.
             const textures = await Assets.load<Texture>(assetUrls);
             if (disposed) return;
-            const ocean = new Sprite(textures[oceanUrl]);
-            const scale = Math.max(width / ocean.texture.width, height / ocean.texture.height);
-            ocean.scale.set(scale);
-            ocean.anchor.set(0.5);
-            ocean.position.set(width / 2, height / 2);
-            app.stage.addChild(ocean);
+            // The sea is drawn underneath by OceanBackground; this canvas only holds the fleets.
             if (showGrid) app.stage.addChild(gridLayer());
 
             const highlights = new Container();
@@ -166,6 +172,19 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                 fleet.addChild(vessel);
                 return { unit, vessel, sprite, active, target };
             });
+
+            // Only the sprite bobs: the vessel keeps its logical position, so highlights and targeting never move.
+            float.current = (bobs) => {
+                let moved = false;
+                for (const { unit, sprite } of vessels) {
+                    const bob = bobs.get(unit.id) ?? 0;
+                    if (sprite.y !== bob) {
+                        sprite.y = bob;
+                        moved = true;
+                    }
+                }
+                if (moved) app.render();
+            };
 
             render.current = (state, chosen, choosing, flash, aim) => {
                 const actor = state.queue[0];
@@ -194,10 +213,11 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
         return () => {
             disposed = true;
             render.current = null;
+            float.current = null;
             if (initialized) app.destroy({ removeView: true }, { children: true });
             frameTextures.forEach((texture) => texture.destroy());
         };
-    }, [fleetLayout, oceanUrl]);
+    }, [fleetLayout]);
 
     const visibleFleet = fleetLayout.filter(({ unit }) => battle.hp[unit.id] > 0);
     const actor = battle.units.find((unit) => unit.id === battle.queue[0]);
@@ -205,7 +225,12 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
 
     return (
         <div className="relative bg-deep bg-cover bg-center" data-renderer={status} style={{ aspectRatio: `${width} / ${height}`, backgroundImage: `url(${oceanUrl})` }}>
+            <OceanBackground background={background} ships={status === 'loading' ? undefined : waterShips} scene={scene} onFrame={(bobs, seconds) => {
+                float.current?.(bobs);
+                rain.current?.(seconds);
+            }} />
             <div className="absolute inset-0 [&>canvas]:block [&>canvas]:size-full" ref={mount} aria-hidden="true" />
+            <RainLayer background={background} drawRef={rain} />
             {status === 'loading' && (
                 <div className="absolute inset-0 grid place-items-center bg-abyss/40">
                     <Spinner className="size-12 border-4" />
