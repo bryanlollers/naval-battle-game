@@ -3,12 +3,14 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, LocateFixed, TriangleAlert } from 'lucide-react';
 import { Spinner } from '../../shared/imageLoading';
 import { backgroundUrl } from './backgrounds';
-import { OceanBackground } from './OceanBackground';
+import { OceanBackground, useReducedMotion } from './OceanBackground';
 import { RainLayer } from './RainLayer';
 import type { RainDraw } from './RainLayer';
 import type { BackgroundId } from './backgrounds';
 import { gridColumns, gridPoint, gridRows, levelGapSummary, penaltyText, plannedTargets, untilAttack } from './battle';
-import type { Battle, Unit } from './battle';
+import type { Battle, Hit, Unit } from './battle';
+import type { Volley } from './serverBattle';
+import { VolleyLayer } from './VolleyLayer';
 import { shipSheetUrl, shipSprites } from '../../shared/shipSprites';
 import { waterShip } from './water';
 
@@ -17,6 +19,7 @@ const width = 1440;
 const height = 1440;
 const gridOffsetY = 410;
 const scene = { width, height };
+const hullNudge = 0.15;
 // Keep at or below the sheet frame height (about 250 px); larger values blur the sprites.
 const spriteHeight = { sloop: 175, brig: 200, frigate: 220, galleon: 250 };
 
@@ -56,11 +59,13 @@ function gridLayer() {
     return layer;
 }
 
+export type ShipLayout = ReturnType<typeof layout>;
+
 function layout(unit: Unit) {
     const sheet = shipSprites[unit.sprite];
     const frame = sheet.se;
     const scale = spriteHeight[unit.type] / (frame.scaleHeight ?? frame.height);
-    const { x, y } = gridPoint(unit.row, unit.column);
+    const { x, y } = gridPoint(unit.row - hullNudge, unit.column);
     return { unit, sheet, frame, scale, x, y: y + gridOffsetY };
 }
 
@@ -73,24 +78,25 @@ interface Props {
     onSelect: (id: string) => void;
     /** Ships to mark as targeted; when omitted, the targets planned for the active ship. */
     aimed?: string[];
+    volleys?: Volley[];
     /** Called once the battlefield is on screen (or its fallback is). */
     onReady?: () => void;
 }
 
 /** Matches the hit animation duration in app.css. */
 const hitDisplayMs = 1600;
-const hitStaggerMs = 120;
 /** How long a damaged ship stays tinted red. */
 const hitFlashMs = 450;
 
 /** Mount with a new key whenever the fleets change: the scene is built once from battle.units. */
-export function BattleScene({ battle, background, selecting, selected, onSelect, aimed, onReady }: Props) {
+export function BattleScene({ battle, background, selecting, selected, onSelect, aimed, volleys = [], onReady }: Props) {
     const mount = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-    const render = useRef<(battle: Battle, selected: string[], selecting: boolean, flashing: boolean, aimed: string[] | undefined) => void>(null);
-    // Ships damaged by the latest attack flash red until this matches battle.hits.
-    const [flashedHits, setFlashedHits] = useState<Battle['hits'] | null>(null);
-    const flashing = flashedHits !== battle.hits && battle.hits.length > 0;
+    const render = useRef<(battle: Battle, selected: string[], selecting: boolean, flashing: string[], aimed: string[] | undefined) => void>(null);
+    const lastHit = battle.hits.at(-1);
+    const [flashes, setFlashes] = useState<readonly Hit[]>([]);
+    const flashing = useMemo(() => flashes.map((hit) => hit.target), [flashes]);
+    const reducedMotion = useReducedMotion();
     const latest = useRef({ battle, selected, selecting, flashing, aimed });
     const [fleetLayout] = useState(() => battle.units.map(layout));
     const oceanUrl = backgroundUrl(background);
@@ -99,14 +105,14 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
     const float = useRef<((bobs: ReadonlyMap<string, number>) => void) | null>(null);
     const rain = useRef<RainDraw | null>(null);
     // Damage numbers are removed once their fade ends, so they never linger even if the CSS animation does not run.
-    const [fadedHits, setFadedHits] = useState<Battle['hits'] | null>(null);
+    const [fadedHit, setFadedHit] = useState<number | null>(null);
+    const lastSequence = lastHit?.sequence;
 
     useEffect(() => {
-        if (battle.hits.length === 0) return;
-        const hits = battle.hits;
-        const timer = window.setTimeout(() => setFadedHits(hits), hitDisplayMs + (hits.length - 1) * hitStaggerMs);
+        if (lastSequence === undefined) return;
+        const timer = window.setTimeout(() => setFadedHit(lastSequence), hitDisplayMs);
         return () => window.clearTimeout(timer);
-    }, [battle.hits]);
+    }, [lastSequence]);
 
     const readyCallback = useRef(onReady);
     readyCallback.current = onReady;
@@ -121,12 +127,23 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
         render.current?.(battle, selected, selecting, flashing, aimed);
     }, [battle, selected, selecting, flashing, aimed]);
 
+    const lastFlashedSequence = useRef(-Infinity);
+    const flashTimers = useRef(new Set<number>());
     useEffect(() => {
-        if (battle.hits.length === 0) return;
-        const hits = battle.hits;
-        const timer = window.setTimeout(() => setFlashedHits(hits), hitFlashMs);
-        return () => window.clearTimeout(timer);
+        const damaging = battle.hits.filter((hit) => hit.sequence > lastFlashedSequence.current && !hit.missed && !hit.status);
+        lastFlashedSequence.current = Math.max(lastFlashedSequence.current, ...battle.hits.map((hit) => hit.sequence));
+        if (damaging.length === 0) return;
+        setFlashes((current) => [...current, ...damaging]);
+        const timer = window.setTimeout(() => {
+            flashTimers.current.delete(timer);
+            setFlashes((current) => current.filter((hit) => !damaging.includes(hit)));
+        }, hitFlashMs);
+        flashTimers.current.add(timer);
     }, [battle.hits]);
+    useEffect(() => {
+        const timers = flashTimers.current;
+        return () => timers.forEach((timer) => window.clearTimeout(timer));
+    }, []);
 
     useEffect(() => {
         const host = mount.current;
@@ -188,9 +205,8 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                 const actor = state.queue[0];
                 const actorSide = state.units.find((unit) => unit.id === actor)?.side;
                 const targets = aim ?? plannedTargets(state, chosen);
-                const damaged = flash ? state.hits.filter((hit) => !hit.missed).map((hit) => hit.target) : [];
                 for (const { unit, vessel, sprite, active, target } of vessels) {
-                    sprite.tint = damaged.includes(unit.id) ? hitTint : 0xffffff;
+                    sprite.tint = flash.includes(unit.id) ? hitTint : 0xffffff;
                     const afloat = state.hp[unit.id] > 0;
                     vessel.visible = afloat;
                     active.visible = afloat && actor === unit.id;
@@ -245,6 +261,7 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                     ))}
                 </div>
             )}
+            <VolleyLayer volleys={volleys} fleet={fleetLayout} scene={scene} reducedMotion={reducedMotion} />
             {visibleFleet.map(({ unit, frame, scale, x, y }) => {
                 const spriteTop = y - frame.height * scale * frame.anchor.y;
                 const spriteBottom = y + frame.height * scale * (1 - frame.anchor.y);
@@ -287,15 +304,15 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                     </span>}
                 </Fragment>;
             })}
-            {fadedHits !== battle.hits && battle.hits.map((hit, index) => {
+            {fadedHit !== lastSequence && battle.hits.map((hit, index) => {
                 const impact = fleetLayout.find(({ unit }) => unit.id === hit.target);
                 if (!impact) return null;
                 // Stack repeated hits on the same ship.
                 const stack = battle.hits.slice(0, index).filter((earlier) => earlier.target === hit.target).length;
-                return <span key={`${battle.log.length}-${index}`} aria-hidden="true"
-                    className={`pointer-events-none absolute animate-hit font-numeric font-black [text-shadow:0_1px_5px_var(--color-abyss),0_0_12px_var(--color-fire)] motion-reduce:-translate-x-1/2 motion-reduce:animate-hit-fade ${hit.missed ? 'text-[clamp(.65rem,1.4vw,1.1rem)] text-text' : hit.critical ? 'text-[clamp(.9rem,2.5vw,2rem)] text-gold' : 'text-[clamp(.75rem,2vw,1.6rem)] text-hit'}`}
-                    style={{ left: `${impact.x / width * 100}%`, top: `${(impact.y - 65 - stack * 55) / height * 100}%`, animationDelay: `${index * hitStaggerMs}ms` }}>
-                    {hit.missed ? 'Miss' : `−${hit.damage}${hit.critical ? '!' : ''}`}
+                return <span key={hit.sequence} aria-hidden="true"
+                    className={`pointer-events-none absolute animate-hit font-numeric font-black [text-shadow:0_1px_5px_var(--color-abyss),0_0_12px_var(--color-fire)] motion-reduce:-translate-x-1/2 motion-reduce:animate-hit-fade ${hit.missed || hit.status ? 'text-[clamp(.65rem,1.4vw,1.1rem)] text-text' : hit.critical ? 'text-[clamp(.9rem,2.5vw,2rem)] text-gold' : 'text-[clamp(.75rem,2vw,1.6rem)] text-hit'}`}
+                    style={{ left: `${impact.x / width * 100}%`, top: `${(impact.y - 65 - stack * 55) / height * 100}%` }}>
+                    {hit.status === 'defend' ? 'Defend' : hit.status === 'wait' ? 'Wait' : hit.missed ? 'Miss' : `−${hit.damage}${hit.critical ? '!' : ''}`}
                 </span>;
             })}
             {!loaded && (
@@ -312,9 +329,11 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
 function HullBar({ hp, max, enemy, label }: { hp: number; max: number; enemy: boolean; label: string }) {
     const percent = max > 0 ? Math.min(100, Math.max(0, hp / max * 100)) : 0;
 
-    return <div className="h-[clamp(6px,.6vw,9px)] w-full overflow-hidden bg-abyss" role="meter" aria-label={label}
+    return <div className="h-[clamp(6px,.6vw,9px)] w-full overflow-hidden bg-abyss/80" role="meter" aria-label={label}
         aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
-        <div className={`h-full transition-[width] duration-300 ${enemy ? 'bg-hull-enemy' : 'bg-hull-ally'}`} style={{ width: `${percent}%` }} />
+        <div className={`h-full transition-[width] duration-300 bg-linear-to-b ${enemy
+            ? 'from-hull-enemy to-[color-mix(in_srgb,var(--color-hull-enemy),black_45%)]'
+            : 'from-hull-ally to-[color-mix(in_srgb,var(--color-hull-ally),black_45%)]'}`} style={{ width: `${percent}%` }} />
     </div>;
 }
 

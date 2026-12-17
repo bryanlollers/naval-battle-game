@@ -77,7 +77,7 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
                             <legend className="mb-1 text-sm font-medium">Faction</legend>
                             <p id="faction-note" className="text-xs text-muted">Your faction sets your colors and banner, and grants one exclusive captain skill that is always ready in battle. Every faction sails the same ships with the same strength.</p>
                             {/* Once the factions arrive, the cards wait together until their badges and skill icons have loaded. */}
-                            {factions === null ? !error && <Spinner className="size-6 justify-self-center" /> : <ImageGate label="Loading the factions…">
+                            {factions === null ? !error && <Spinner className="size-6 justify-self-center" /> : <ImageGate inline label="Loading the factions…">
                                 <div className="grid gap-3 md:grid-cols-3">
                                     <div className="grid content-start gap-2">{factions.map((entry) => (
                                         <label key={entry.id} className={factionClass}>

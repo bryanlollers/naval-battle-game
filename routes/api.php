@@ -18,6 +18,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/settings', [SettingsController::class, 'show']);
         Route::patch('/player', [SettingsController::class, 'renamePlayer']);
         Route::get('/challenges', [ChallengeController::class, 'index']);
+        Route::get('/challenges/roster', [ChallengeController::class, 'roster']);
+        Route::get('/world', [ExplorationController::class, 'world']);
         Route::get('/exploration', [ExplorationController::class, 'show']);
         Route::post('/salvage', [ExplorationController::class, 'startSalvage']);
         Route::post('/battles', [BattleController::class, 'store']);

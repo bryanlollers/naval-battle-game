@@ -4,10 +4,11 @@ import type { BattleChoice } from '../../shared/BattleDialog';
 import { CaptainPortrait } from '../../shared/CaptainPortrait';
 import { FactionBadge } from '../../shared/FactionBadge';
 import { ImageGate, LoadingPanel } from '../../shared/imageLoading';
-import { errorMessage, request } from '../../shared/request';
+import { errorMessage, request, requestPrefetched } from '../../shared/request';
 import { canSail } from '../../shared/sailing';
 import { Button, ErrorText, insetPanel, Panel } from '../../shared/ui';
-import type { ChallengeCaptain, ChallengeFaction, Challenges } from './challengeData';
+import { composeChallenges } from './challengeData';
+import type { ChallengeCaptain, ChallengeFaction, Challenges, ChallengeState, Roster } from './challengeData';
 
 interface ChallengesPageProps {
     /** The tab to open on: a faction id, e.g. the one just fought; null opens the player's own faction. */
@@ -21,11 +22,32 @@ interface ChallengesPageProps {
     onBattle: (battleId?: number) => void;
 }
 
+let cachedChallenges: Challenges | null = null;
+
+export function clearChallengesCache() {
+    cachedChallenges = null;
+}
+
+let rosterRequest: Promise<Roster> | null = null;
+
+function loadRoster(): Promise<Roster> {
+    rosterRequest ??= requestPrefetched<Roster>('/api/challenges/roster').catch((failure: unknown) => {
+        rosterRequest = null;
+        throw failure;
+    });
+    return rosterRequest;
+}
+
 /** Faction Challenge: every faction's captains and their preset fleets. Captains unlock in order; any can be replayed. */
 export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold, onBattle }: ChallengesPageProps) {
-    const [challenges, setChallenges] = useState<Challenges | null>(null);
+    const [challenges, setChallengesState] = useState<Challenges | null>(() => cachedChallenges);
+    const setChallenges = (result: Challenges) => {
+        cachedChallenges = result;
+        setChallengesState(result);
+    };
     const [error, setError] = useState('');
-    const [selectedId, setSelectedId] = useState(initialFactionId ?? playerFactionId);
+    const [pickedId, setPickedId] = useState<string | null>(null);
+    const selectedId = pickedId ?? initialFactionId ?? playerFactionId;
     const [battle, setBattle] = useState<BattleChoice | null>(null);
     const [attempt, setAttempt] = useState(0);
     const tabs = useRef(new Map<string, HTMLButtonElement>());
@@ -34,12 +56,12 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
 
     useEffect(() => {
         const controller = new AbortController();
-        request<Challenges>('/api/challenges', { signal: controller.signal })
-            .then((result) => {
+        Promise.all([loadRoster(), requestPrefetched<ChallengeState>('/api/challenges', { signal: controller.signal })])
+            .then(([roster, state]) => {
                 if (controller.signal.aborted) return;
-                setChallenges(result);
+                setChallenges(composeChallenges(roster, state));
                 setError('');
-                onGold(result.gold);
+                onGold(state.gold);
             })
             .catch((failure: unknown) => {
                 if (!controller.signal.aborted) setError(errorMessage(failure));
@@ -72,7 +94,7 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
         event.preventDefault();
         const index = factions.findIndex((faction) => faction.id === id);
         const next = factions[(index + step + factions.length) % factions.length];
-        setSelectedId(next.id);
+        setPickedId(next.id);
         tabs.current.get(next.id)?.focus();
     }
 
@@ -93,7 +115,7 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
                 return <button key={faction.id} type="button" role="tab" id={`challenge-tab-${faction.id}`}
                     aria-selected={active} aria-controls="challenge-roster" tabIndex={active ? 0 : -1}
                     ref={(element) => { if (element) tabs.current.set(faction.id, element); else tabs.current.delete(faction.id); }}
-                    onClick={() => setSelectedId(faction.id)} onKeyDown={(event) => onTabKey(event, faction.id)}
+                    onClick={() => setPickedId(faction.id)} onKeyDown={(event) => onTabKey(event, faction.id)}
                     className={`flex items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors ${active ? 'border-gold bg-deep text-gold' : 'border-line bg-ink/60 text-muted hover:text-text'}`}>
                     <FactionBadge faction={faction} className="size-6" />
                     {faction.shortName}

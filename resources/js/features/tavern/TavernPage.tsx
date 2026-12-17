@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { insetPanel, Panel, woodTexture } from '../../shared/ui';
 
@@ -25,20 +26,24 @@ const modes: GameMode[] = [
 
 /** The Tavern: a hub for the game modes beyond exploration. */
 export function TavernPage() {
-    return <Panel className="grid gap-4">
+    const [settled, setSettled] = useState(() => new Set<string>());
+    const settle = useCallback((src: string) => setSettled((current) => current.has(src) ? current : new Set(current).add(src)), []);
+    const ready = modes.every((mode) => mode.emblems.every((src) => settled.has(src)));
+
+    return <Panel className="grid gap-4" loading={ready ? null : 'Loading the tavern…'}>
         <p className="text-muted">Captains gather here to trade rumors and find a fight. Pick your table and hear what the sea has in store.</p>
         <section aria-labelledby="tavern-modes-heading">
             <h2 id="tavern-modes-heading" className="sr-only">Game Modes</h2>
             <ul className="grid gap-4">
                 {modes.map((mode) => <li key={mode.to}>
-                    <ModeCard mode={mode} />
+                    <ModeCard mode={mode} onEmblem={settle} />
                 </li>)}
             </ul>
         </section>
     </Panel>;
 }
 
-function ModeCard({ mode }: { mode: GameMode }) {
+function ModeCard({ mode, onEmblem }: { mode: GameMode; onEmblem: (src: string) => void }) {
     return <Link to={mode.to}
         className={`relative grid overflow-hidden rounded-xl bg-deep p-6 no-underline hover:no-underline hover:ring-2 hover:ring-gold focus-visible:ring-2 focus-visible:ring-gold sm:p-8 ${woodTexture} ${insetPanel}`}>
         {/* A warm glow from the left, like lantern light. */}
@@ -49,7 +54,8 @@ function ModeCard({ mode }: { mode: GameMode }) {
             <span className="max-w-prose text-sm text-muted sm:text-base">{mode.summary}</span>
             <ul className="mt-2 flex flex-wrap gap-2" aria-hidden="true">
                 {mode.emblems.map((src) => <li key={src}>
-                    <img src={src} alt="" loading="lazy"
+                    <img src={src} alt="" ref={(image) => { if (image?.complete) onEmblem(src); }}
+                        onLoad={() => onEmblem(src)} onError={() => onEmblem(src)}
                         className="size-10 rounded-full bg-ink/60 object-contain p-1 ring-1 ring-gold/30 sm:size-12" />
                 </li>)}
             </ul>

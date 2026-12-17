@@ -16,14 +16,13 @@ import { BattleScene } from './BattleScene';
 import { loadCatalog } from './catalog';
 import type { CaptainSkill, Catalog } from './catalog';
 import { SkillPopup } from './SkillPopup';
-import { playAttack, playSkill } from './sounds';
-import { beats, describeAll, openingBattle, outcomeLabels, playBeat, toBattle, volleysOf, withBossSkills } from './serverBattle';
-import type { ActionType, ServerBattle } from './serverBattle';
+import { playFire, playShot, playSkill } from './sounds';
+import { beats, describeAll, openingBattle, outcomeLabels, playBeat, timeline, toBattle, withBossSkills } from './serverBattle';
+import type { ActionType, ServerBattle, Volley } from './serverBattle';
 
 const actionButton = 'size-[72px] shrink-0 flex-col gap-1 px-1 py-1 text-[.78rem] max-[510px]:size-14 max-[510px]:gap-0.5 max-[510px]:text-[.7rem]';
 const label = 'text-[.72rem] font-bold uppercase tracking-[.12em]';
-/** How long a beat with hits stays on screen before the next one, matching the hit animation; quieter beats pass faster. */
-const hitBeatMs = 1500;
+const hitHoldMs = 1000;
 const quietBeatMs = 400;
 
 type Choosing = { kind: 'attack' } | { kind: 'skill'; skill: CaptainSkill };
@@ -117,6 +116,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
         return { ...battle, log: describeAll(initial.events, battle, catalog) };
     });
     const [aimed, setAimed] = useState<string[] | undefined>(undefined);
+    const [volleys, setVolleys] = useState<Volley[]>([]);
     const [animating, setAnimating] = useState(opening !== null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -130,10 +130,24 @@ export function Encounter({ catalog, initial, url, practice = false, background,
     const current = useRef({ server, display });
     current.current = { server, display };
     const disposed = useRef(false);
+    const timers = useRef(new Set<number>());
     useEffect(() => {
         disposed.current = false;
-        return () => { disposed.current = true; };
+        const pending = timers.current;
+        return () => {
+            disposed.current = true;
+            pending.forEach((timer) => window.clearTimeout(timer));
+            pending.clear();
+        };
     }, []);
+
+    function wait(ms: number) {
+        return new Promise<void>((resolve) => {
+            if (disposed.current) return;
+            const timer = window.setTimeout(() => { timers.current.delete(timer); resolve(); }, ms);
+            timers.current.add(timer);
+        });
+    }
 
     const active = activeUnit(display);
     // The queue can be empty between beats of playback (a round turning over); keep the last turn's name until the battle has ended.
@@ -151,23 +165,38 @@ export function Encounter({ catalog, initial, url, practice = false, background,
     const enemies = display.units.filter((unit) => unit.side === 'enemy');
     const outcome = animating ? null : server.outcome;
 
-    /** Show each beat of new events in turn, then settle on the server's state. */
     async function play(next: ServerBattle) {
         setAnimating(true);
         let shown = current.current.display;
         for (const beat of beats(next.events)) {
-            if (beat.some((event) => event.type === 'skill_activated')) playSkill();
-            playAttack(volleysOf(beat));
-            const played = playBeat(shown, beat, catalog);
-            shown = played.battle;
-            setDisplay(shown);
-            setAimed(played.aimed);
-            await new Promise((resolve) => window.setTimeout(resolve, shown.hits.length > 0 ? hitBeatMs : quietBeatMs));
-            if (disposed.current) return;
+            const cues = timeline(beat);
+            const aimedAt = new Set<string>();
+            let clock = 0;
+            let first = true;
+            setVolleys([]);
+            for (const cue of cues) {
+                if (cue.at > clock) await wait(cue.at - clock);
+                clock = cue.at;
+                if (cue.events.some((event) => event.type === 'skill_activated')) playSkill();
+                if (cue.launch) {
+                    const launch = cue.launch;
+                    playFire();
+                    setVolleys((fired) => [...fired, launch]);
+                }
+                if (cue.landing) playShot(cue.landing.result);
+                const played = playBeat(shown, cue.events, catalog, !first);
+                first = false;
+                shown = played.battle;
+                played.aimed.forEach((id) => aimedAt.add(id));
+                setDisplay(shown);
+                setAimed([...aimedAt]);
+            }
+            await wait(shown.hits.length > 0 ? hitHoldMs : quietBeatMs);
         }
         setServer(next);
         setDisplay(toBattle(next, catalog, shown.log));
         setAimed(undefined);
+        setVolleys([]);
         setAnimating(false);
         if (next.controls) attackButton.current?.focus();
     }
@@ -283,7 +312,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
             }}>
                 <FrameLayers frame="panel" className="bg-deep" />
                 <div className="relative -z-[5] -m-[calc(var(--frame-w)-3px)] overflow-hidden bg-deep">
-                    <BattleScene battle={display} background={background ?? (server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-'))))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} onReady={sceneReady} />
+                    <BattleScene battle={display} background={background ?? (server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-'))))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} volleys={volleys} onReady={sceneReady} />
                     <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
                         max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
                         <span className={`${label} whitespace-nowrap text-gold max-[510px]:text-[.62rem]`}>Round {display.round} / {server.maxRounds}</span>

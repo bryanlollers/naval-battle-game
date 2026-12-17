@@ -17,17 +17,17 @@ interface ShipSheet {
 }
 
 const factionFrames: Record<string, Frame> = {
-    sloop: { x: 217, y: 167, width: 638, height: 738, anchor: { x: 0.47, y: 0.74 } },
-    brig: { x: 1168, y: 73, width: 791, height: 877, anchor: { x: 0.48, y: 0.73 } },
-    frigate: { x: 2160, y: 64, width: 850, height: 890, anchor: { x: 0.49, y: 0.73 } },
-    galleon: { x: 3120, y: 26, width: 935, height: 949, anchor: { x: 0.49, y: 0.73 } },
+    sloop: { x: 217, y: 167, width: 638, height: 738, anchor: { x: 0.443, y: 0.788 } },
+    brig: { x: 1168, y: 73, width: 791, height: 877, anchor: { x: 0.45, y: 0.788 } },
+    frigate: { x: 2160, y: 64, width: 850, height: 890, anchor: { x: 0.469, y: 0.788 } },
+    galleon: { x: 3120, y: 26, width: 935, height: 949, anchor: { x: 0.472, y: 0.788 } },
 };
 
 const bossFrames: Record<string, Frame> = {
-    sloop: { x: 173, y: 133, width: 685, height: 793, anchor: { x: 0.502, y: 0.732 }, scaleHeight: 738 },
-    brig: { x: 1110, y: 3, width: 852, height: 1020, anchor: { x: 0.514, y: 0.696 }, scaleHeight: 877 },
-    frigate: { x: 2114, y: 31, width: 900, height: 935, anchor: { x: 0.514, y: 0.73 }, scaleHeight: 890 },
-    galleon: { x: 3097, y: 1, width: 962, height: 1022, anchor: { x: 0.5, y: 0.702 }, scaleHeight: 949 },
+    sloop: { x: 173, y: 133, width: 685, height: 793, anchor: { x: 0.468, y: 0.785 }, scaleHeight: 738 },
+    brig: { x: 1110, y: 3, width: 852, height: 1020, anchor: { x: 0.481, y: 0.73 }, scaleHeight: 877 },
+    frigate: { x: 2114, y: 31, width: 900, height: 935, anchor: { x: 0.491, y: 0.786 }, scaleHeight: 890 },
+    galleon: { x: 3097, y: 1, width: 962, height: 1022, anchor: { x: 0.482, y: 0.753 }, scaleHeight: 949 },
 };
 
 /** Boss ids with their own sheet; the whole boss fleet, escorts included, sails it. */

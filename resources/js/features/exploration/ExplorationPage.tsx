@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { errorMessage, request } from '../../shared/request';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { errorMessage, request, requestPrefetched } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
 import { Button, ErrorText, FrameLayers, Panel, ParchmentEdge, framedBox, insetPanel, parchment, woodTexture } from '../../shared/ui';
-import { LoadingPanel, Spinner } from '../../shared/imageLoading';
+import { Spinner } from '../../shared/imageLoading';
 import { Modal } from '../../shared/Modal';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { BattleDialog } from '../../shared/BattleDialog';
@@ -10,7 +10,8 @@ import type { BattleChoice } from '../../shared/BattleDialog';
 import { canSail } from '../../shared/sailing';
 import type { SailingFleet } from '../../shared/sailing';
 import { SalvageDialog } from './SalvageDialog';
-import type { Exploration, Mission, MissionType, Sea, SeaBoss, SeaDanger } from './explorationData';
+import { composeExploration } from './explorationData';
+import type { Exploration, ExplorationState, Mission, MissionType, Sea, SeaBoss, SeaDanger, World } from './explorationData';
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
 
@@ -62,9 +63,29 @@ interface ExplorationPageProps {
 
 const seaChartUrl = '/maps/sea-map.webp';
 
+let cachedExploration: Exploration | null = null;
+
+export function clearExplorationCache() {
+    cachedExploration = null;
+}
+
+let worldRequest: Promise<World> | null = null;
+
+function loadWorld(): Promise<World> {
+    worldRequest ??= requestPrefetched<World>('/api/world').catch((failure: unknown) => {
+        worldRequest = null;
+        throw failure;
+    });
+    return worldRequest;
+}
+
 /** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
 export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
-    const [exploration, setExploration] = useState<Exploration | null>(null);
+    const [exploration, setExplorationState] = useState<Exploration | null>(() => cachedExploration);
+    const setExploration = (result: Exploration) => {
+        cachedExploration = result;
+        setExplorationState(result);
+    };
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
     const [selectedId, setSelectedId] = useState<string | null>(initialSeaId);
@@ -85,14 +106,17 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
     const fleets = exploration?.fleets ?? [];
     // How many fleets have returned; when it rises the server pays out their salvage.
     const returned = fleets.filter((fleet) => fleet.salvage && Date.parse(fleet.salvage.completesAt) <= now).length;
+    const refresh = useRef<AbortController | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();
-        request<Exploration>('/api/exploration', { signal: controller.signal })
-            .then((result) => {
+        refresh.current = controller;
+        Promise.all([loadWorld(), requestPrefetched<ExplorationState>('/api/exploration', { signal: controller.signal })])
+            .then(([world, state]) => {
                 if (controller.signal.aborted) return;
-                setExploration(result);
-                onGold(result.gold);
+                setError('');
+                setExploration(composeExploration(world, state));
+                onGold(state.gold);
             })
             .catch((failure: unknown) => {
                 if (!controller.signal.aborted) setError(errorMessage(failure));
@@ -106,9 +130,11 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
     }, [returned]);
 
     async function startSalvage(fleetId: number, missionId: string, hours: number) {
-        const result = await request<Exploration>('/api/salvage', { method: 'POST', data: { fleetId, missionId, hours } });
-        setExploration(result);
-        onGold(result.gold);
+        const state = await request<ExplorationState>('/api/salvage', { method: 'POST', data: { fleetId, missionId, hours } });
+        refresh.current?.abort();
+        setError('');
+        setExploration(composeExploration(await loadWorld(), state));
+        onGold(state.gold);
         setSalvageMission(null);
         onSalvage();
     }
@@ -125,7 +151,7 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
         }
     }
 
-    if (error) {
+    if (error && !exploration) {
         return <Panel className="grid justify-items-start gap-4">
             <ErrorText>{error}</ErrorText>
             <Button onClick={() => { setError(''); setAttempt(attempt + 1); }}>Try Again</Button>
@@ -134,8 +160,13 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
 
     // The chart and its seas are drawn before the data arrives; a sea opened early shows its details once they load.
     const inBattle = exploration?.activeBattleId != null;
+    const chartReady = mapLoaded && exploration !== null;
 
     return <div className="grid gap-6">
+        {error && <Panel className="flex flex-wrap items-center gap-4">
+            <ErrorText>Could not refresh the charts: {error}</ErrorText>
+            <Button onClick={() => { setError(''); setAttempt(attempt + 1); }}>Try Again</Button>
+        </Panel>}
         {exploration?.gameCompleted && <Panel>
             <p role="status" className="font-semibold text-gold">Every sea boss has fallen. You have conquered the known world.</p>
         </Panel>}
@@ -143,10 +174,13 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
             <p role="status">Your fleet is in battle. Its ships and your skill loadouts are locked until it ends.</p>
             <Button variant="primary" onClick={() => onBattle()}>Return to Battle</Button>
         </Panel>}
-        {!mapLoaded && <LoadingPanel>Loading the charts…</LoadingPanel>}
-        <section aria-label="Sea chart" hidden={!mapLoaded} className={framedBox.panel}>
+        <section aria-label="Sea chart" aria-busy={!chartReady || undefined} className={framedBox.panel}>
             <FrameLayers frame="panel" className={`bg-surface ${woodTexture}`} />
-            <div className="relative grid gap-4 md:grid-cols-3">
+            {!chartReady && <div className="absolute inset-0 z-10 grid place-items-center content-center gap-3 text-sm text-muted">
+                <Spinner className="size-10 border-4" />
+                <p role="status">Loading the charts…</p>
+            </div>}
+            <div className={`relative grid gap-4 md:grid-cols-3 ${chartReady ? '' : 'invisible'}`}>
                 {/* Stretches to the chart's height; the summary panel fills what the list leaves, so both columns end together. */}
                 <div className="flex flex-col gap-4">
                 <nav aria-label="Seas">

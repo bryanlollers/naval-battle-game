@@ -72,3 +72,45 @@ export interface Exploration {
     fleets: SailingFleet[];
     seas: Sea[];
 }
+
+export type WorldMission = Omit<Mission, 'levelReached'>;
+
+export type WorldBoss = Omit<SeaBoss, 'levelReached' | 'defeated'> & { id: string };
+
+export interface WorldSea extends Omit<Sea, 'unlocked' | 'missions' | 'boss'> {
+    missions: WorldMission[];
+    boss: WorldBoss | null;
+}
+
+export interface World {
+    seas: WorldSea[];
+}
+
+export interface ExplorationState {
+    gold: number;
+    level: number;
+    gameCompleted: boolean;
+    activeBattleId: number | null;
+    fleets: SailingFleet[];
+    unlockedSeaIds: string[];
+    defeatedBossIds: string[];
+}
+
+export function composeExploration(world: World, state: ExplorationState): Exploration {
+    const unlocked = new Set(state.unlockedSeaIds);
+    const defeated = new Set(state.defeatedBossIds);
+    return {
+        gold: state.gold,
+        gameCompleted: state.gameCompleted,
+        activeBattleId: state.activeBattleId,
+        fleets: state.fleets,
+        seas: world.seas.map(({ missions, boss, ...sea }) => ({
+            ...sea,
+            unlocked: unlocked.has(sea.id),
+            missions: unlocked.has(sea.id)
+                ? missions.map((mission) => ({ ...mission, levelReached: state.level >= mission.minLevel }))
+                : [],
+            boss: boss && { ...boss, levelReached: state.level >= boss.minLevel, defeated: defeated.has(boss.id) },
+        })),
+    };
+}

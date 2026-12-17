@@ -16,13 +16,13 @@ import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
 import { WeaponsPage } from '../features/weapon-management/WeaponsPage';
 import type { Foundry, Weapon } from '../shared/weaponData';
-import { ImageGate, LoadingPanel } from '../shared/imageLoading';
-import { errorMessage, request } from '../shared/request';
+import { ImageGate } from '../shared/imageLoading';
+import { errorMessage, request, requestPrefetched } from '../shared/request';
 import { serverNow, useNow } from '../shared/serverClock';
 import { showTimerNotice } from '../shared/notice';
 import { isBuilt } from '../shared/shipData';
 import type { Ship, Shipyard } from '../shared/shipData';
-import { Button, ErrorText, Panel } from '../shared/ui';
+import { Button, ErrorText, Panel, PanelLoading } from '../shared/ui';
 
 interface GameData {
     player: DockPlayer;
@@ -62,6 +62,18 @@ function applyUpdate(data: GameData, update: GameUpdate): GameData {
     };
 }
 
+const placeholderData: GameData = {
+    player: {
+        name: '',
+        faction: { id: '', name: '', shortName: '', classification: 'naval', motto: '', description: '', selectable: false },
+        level: 1, experience: 0, experienceToNextLevel: null, gold: 0,
+    },
+    ships: [], weapons: [], fleets: [], battleShipIds: [], maxFleets: 0,
+    shipyard: { designs: [], maxUpgradeLevel: 0, upgradeBonusPercent: {} as Shipyard['upgradeBonusPercent'] },
+    foundry: { types: [], designs: [], maxEnhancement: 0 },
+    skills: { catalog: [], factionSkill: null, loadouts: [], activeLoadout: 1, maxLoadoutSkills: 0 },
+};
+
 /** Banner title of each game page, by path. */
 const pageTitles: Record<string, string> = {
     '/docks': 'Docks',
@@ -78,10 +90,6 @@ const pageTitles: Record<string, string> = {
     '/settings': 'Settings',
 };
 
-/** Loading text for pages that say more than "Loading <title>…", matching the page's own loading text. */
-const loadingTexts: Record<string, string> = {
-    '/exploration': 'Loading the charts…',
-};
 
 interface GameContext {
     data: GameData;
@@ -142,7 +150,7 @@ export function GameLayout() {
 
     useEffect(() => {
         const controller = new AbortController();
-        request<GameData>('/api/game', { signal: controller.signal })
+        requestPrefetched<GameData>('/api/game', { signal: controller.signal })
             .then((result) => {
                 if (controller.signal.aborted) return;
                 setData(result);
@@ -249,28 +257,38 @@ export function GameLayout() {
             },
         };
     }, [data, now, setGold]);
+    const placeholderContext = useMemo((): GameContext => {
+        const wait = async () => {};
+        return {
+            data: placeholderData, builtShips: [], usableWeapons: [],
+            renameShip() {}, renamePlayer() {},
+            equipWeapon: wait, buildShip: wait, upgradeShip: wait, buyWeapon: wait, enhanceWeapon: wait,
+            createFleet: wait, saveFleet: wait, deleteFleet: wait, researchSkill: wait, saveLoadout: wait, activateLoadout: wait,
+            setGold, reload: () => setAttempt((current) => current + 1),
+        };
+    }, [setGold]);
 
-    // Only the first load replaces the page. A failed refresh keeps the page on the data it has and offers a retry.
-    if (!data || !context) {
+    if (error && !context) {
         return <>
             {showBanner && <GameBanner title={title} />}
-            {error ? <Panel className="grid justify-items-start gap-4">
+            <Panel className="grid justify-items-start gap-4">
                 <ErrorText>{error}</ErrorText>
                 <Button onClick={retry}>Try Again</Button>
-            </Panel> : pathname === '/battle' ? <p className="text-muted" role="status">Loading {title}…</p>
-            : <LoadingPanel>{loadingTexts[pathname] ?? `Loading ${title}…`}</LoadingPanel>}
+            </Panel>
         </>;
     }
 
     return <>
-        {showBanner && <GameBanner title={title} player={data.player} />}
+        {showBanner && <GameBanner title={title} player={data?.player} />}
         {error && <Panel className="mb-4 flex flex-wrap items-center gap-4">
             <ErrorText>Could not refresh your game: {error}</ErrorText>
             <Button onClick={retry}>Try Again</Button>
         </Panel>}
-        {/* Each page waits behind a spinner until its pictures are in. The battle has its own loading screen. */}
-        {pathname === '/battle' ? <Outlet context={context} />
-            : <ImageGate key={pathname} label={loadingTexts[pathname] ?? `Loading ${title}…`}><Outlet context={context} /></ImageGate>}
+        {pathname === '/exploration' || pathname === '/challenges' || pathname === '/tavern' ? <Outlet context={context ?? placeholderContext} />
+            : pathname === '/battle' ? (context ? <Outlet context={context} /> : <p className="text-muted" role="status">Loading {title}…</p>)
+            : pathname === '/settings' && !context ? <Panel loading={`Loading ${title}…`}>{null}</Panel>
+            : !context ? <PanelLoading.Provider value={`Loading ${title}…`}><Outlet context={placeholderContext} /></PanelLoading.Provider>
+            : <ImageGate key={pathname} label={`Loading ${title}…`}><Outlet context={context} /></ImageGate>}
     </>;
 }
 

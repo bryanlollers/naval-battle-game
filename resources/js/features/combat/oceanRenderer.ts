@@ -1,4 +1,4 @@
-import type { Lightning, OceanMotion, Vortex } from './ocean';
+import type { CloudDrift, Lightning, OceanMotion, Vortex } from './ocean';
 import { linkProgram, WakeLayer } from './wakeLayer';
 import type { WakeFrame } from './wakeLayer';
 import type { WaterWeather } from './water';
@@ -41,6 +41,8 @@ uniform float uVortexSpin;
 uniform float uVortexPull;
 uniform float uVortexCycle;
 uniform float uSeconds;
+uniform float uCloudReach;
+uniform float uCloudPeriod;
 uniform vec2 uDir1;
 uniform vec2 uDir2;
 uniform vec2 uDir3;
@@ -65,8 +67,15 @@ vec2 whirled(vec2 uv, float phase) {
     return sampled;
 }
 
+vec3 driftedSky(vec2 uv) {
+    if (uCloudPeriod <= 0.0) return texture2D(uImage, uv).rgb;
+    float still = 1.0 - smoothstep(uHorizon * 0.55, uHorizon, uv.y);
+    float slide = uCloudReach * sin(uSeconds * 6.2831853 / uCloudPeriod) * still;
+    return texture2D(uImage, uv - vec2(slide, 0.0)).rgb;
+}
+
 vec3 skyImage(vec2 uv) {
-    if (uVortex <= 0.0) return texture2D(uImage, uv).rgb;
+    if (uVortex <= 0.0) return driftedSky(uv);
     float first = fract(uSeconds / uVortexCycle);
     float second = fract(uSeconds / uVortexCycle + 0.5);
     vec3 a = texture2D(uImage, whirled(uv, first * uVortexCycle)).rgb;
@@ -145,7 +154,7 @@ void main() {
 
 const uniformNames = ['uImage', 'uCoverScale', 'uCoverOffset', 'uTexel', 'uHorizon', 'uTime', 'uAmplitude', 'uFrequency', 'uHighlight', 'uDir1', 'uDir2', 'uDir3', 'uSplash',
     'uLightning', 'uBolt', 'uBoltThreshold', 'uGlow', 'uStrike', 'uRest', 'uFlash',
-    'uVortex', 'uVortexCenter', 'uVortexRadius', 'uVortexSpin', 'uVortexPull', 'uVortexCycle', 'uSeconds'] as const;
+    'uVortex', 'uVortexCenter', 'uVortexRadius', 'uVortexSpin', 'uVortexPull', 'uVortexCycle', 'uSeconds', 'uCloudReach', 'uCloudPeriod'] as const;
 type Uniforms = Record<(typeof uniformNames)[number], WebGLUniformLocation | null>;
 
 interface Resources {
@@ -182,7 +191,7 @@ export class OceanRenderer {
     private lost = false;
 
     constructor(private readonly canvas: HTMLCanvasElement, private readonly image: HTMLImageElement,
-        private readonly motion: OceanMotion, private readonly horizon: number, private readonly splash: number, private readonly lightning: Lightning | null, private readonly vortex: Vortex | null, private readonly water: WaterSettings | null, private readonly onLostChange: (lost: boolean) => void) {
+        private readonly motion: OceanMotion, private readonly horizon: number, private readonly splash: number, private readonly lightning: Lightning | null, private readonly vortex: Vortex | null, private readonly clouds: CloudDrift | null, private readonly water: WaterSettings | null, private readonly onLostChange: (lost: boolean) => void) {
         const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
         if (!gl) throw new Error('WebGL is unavailable.');
         this.gl = gl;
@@ -292,6 +301,8 @@ export class OceanRenderer {
             gl.uniform1f(uniforms.uVortexPull, vortex.pull);
             gl.uniform1f(uniforms.uVortexCycle, vortex.cycle);
         }
+        gl.uniform1f(uniforms.uCloudReach, this.clouds?.reach ?? 0);
+        gl.uniform1f(uniforms.uCloudPeriod, this.clouds?.period ?? 0);
         gl.uniform1f(uniforms.uLightning, lightning ? 1 : 0);
         if (lightning) {
             gl.uniform4f(uniforms.uBolt, ...lightning.bolt);

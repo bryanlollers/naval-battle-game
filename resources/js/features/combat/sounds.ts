@@ -1,4 +1,5 @@
 import { channelGain, isMuted } from '../../shared/sound';
+import type { ShotResult } from './serverBattle';
 
 // Battle sound effects: audio files in public/assets/battle/sounds/.
 const urls = {
@@ -11,18 +12,8 @@ const urls = {
 
 type SoundId = keyof typeof urls;
 
-/** How one shot landed: a destroying hit sounds the ship sinking instead of a plain hit. */
-export type Shot = 'hit' | 'miss' | 'destroyed';
-
 /** Half of full volume, at full effects and master volume. */
 const baseVolume = 0.5;
-
-/** Gap between the volleys of one attack, e.g. a Rapid Reload follow-up. */
-const volleyGapMs = 350;
-/** Time from a volley's firing sound to its first shot landing. */
-const impactDelayMs = 300;
-/** Gap between the shots of one volley, matching the stagger of the damage numbers (BattleScene hitStaggerMs). */
-const shotStaggerMs = 120;
 
 const loaded: Partial<Record<SoundId, HTMLAudioElement>> = {};
 
@@ -37,19 +28,12 @@ function play(id: SoundId): void {
     void copy.play().catch(() => undefined);
 }
 
-/**
- * Play an attack: each volley's firing sound, then a hit or miss sound per shot as it lands.
- *
- * @param volleys Each volley's shots, in order.
- */
-export function playAttack(volleys: Shot[][]): void {
-    volleys.forEach((shots, volley) => {
-        const fired = volley * volleyGapMs;
-        window.setTimeout(() => play('fire'), fired);
-        shots.forEach((landed, shot) => {
-            window.setTimeout(() => play(landed), fired + impactDelayMs + shot * shotStaggerMs);
-        });
-    });
+export function playFire(): void {
+    play('fire');
+}
+
+export function playShot(result: ShotResult): void {
+    play(result);
 }
 
 /** Play the skill activation sound. */

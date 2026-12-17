@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Panel } from './ui';
+import { Panel, PanelLoading, Spinner } from './ui';
+
+export { Spinner };
 
 const loadedUrls = new Set<string>();
 
@@ -53,25 +55,17 @@ export function useImageLoaded(url: string) {
     return loaded;
 }
 
-/** A small spinning ring, shown in place of an image or scene that is still loading. */
-export function Spinner({ className = 'size-6' }: { className?: string }) {
-    return <span role="status" aria-label="Loading"
-        className={`inline-block aspect-square shrink-0 animate-spin rounded-full border-2 border-gold/25 border-t-gold ${className}`} />;
-}
-
-/** A page-sized loading state: a large spinner with a line saying what is on its way. */
 export function LoadingPanel({ children }: { children: ReactNode }) {
-    return <Panel className="grid min-h-48 place-items-center content-center gap-3 text-sm text-muted">
-        <Spinner className="size-10 border-4" />
-        <p role="status">{children}</p>
-    </Panel>;
+    return <Panel loading={children}>{null}</Panel>;
 }
 
 /**
- * Shows a LoadingPanel until every image inside (those using useImageLoaded) has loaded, then the whole page at once.
- * The page is rendered hidden meanwhile so its images start loading. Images that appear later show their own spinner.
+ * Holds its contents back until every image inside (those using useImageLoaded) has loaded, then shows them at once.
+ * The page's own Panel shows the spinner inside its frame meanwhile, its contents laid out but hidden so their images
+ * start loading. `inline`, for a gate inside a panel: a spinner and the label stand in for the hidden contents.
+ * Images that appear later show their own spinner.
  */
-export function ImageGate({ label, children }: { label: string; children: ReactNode }) {
+export function ImageGate({ label, inline = false, children }: { label: string; inline?: boolean; children: ReactNode }) {
     const pending = useRef(0);
     const [ready, setReady] = useState(false);
     const [, setChecks] = useState(0);
@@ -94,8 +88,15 @@ export function ImageGate({ label, children }: { label: string; children: ReactN
         return () => clearTimeout(timer);
     }, []);
 
+    if (!inline) return <GateContext.Provider value={ready ? null : track}>
+        <PanelLoading.Provider value={ready ? null : label}>{children}</PanelLoading.Provider>
+    </GateContext.Provider>;
+
     return <GateContext.Provider value={ready ? null : track}>
-        {!ready && <LoadingPanel>{label}</LoadingPanel>}
+        {!ready && <div className="grid place-items-center content-center gap-3 py-6 text-sm text-muted">
+            <Spinner className="size-8 border-4" />
+            <p role="status">{label}</p>
+        </div>}
         <div className={ready ? 'contents' : 'hidden'}>{children}</div>
     </GateContext.Provider>;
 }

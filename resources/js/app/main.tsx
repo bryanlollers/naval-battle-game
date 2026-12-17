@@ -5,7 +5,9 @@ import { SignUpPage } from '../features/auth/sign-up/SignUpPage';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { mountApp } from '../shared/mountApp';
 import { useMusic } from '../shared/music';
-import { errorMessage, onSessionChange, request } from '../shared/request';
+import { errorMessage, onSessionChange, prefetch, request } from '../shared/request';
+import { clearChallengesCache } from '../features/challenges/ChallengesPage';
+import { clearExplorationCache } from '../features/exploration/ExplorationPage';
 import { TavernPage } from '../features/tavern/TavernPage';
 import { BattleRoute, ChallengesRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
 import { AccountLayout } from './AccountLayout';
@@ -15,6 +17,18 @@ import { AccountPanel, Button, ErrorText } from '../shared/ui';
 import '../../css/app.css';
 
 type SessionState = 'guest' | 'onboarding' | 'ready';
+
+if (!['/sign-in', '/sign-up', '/onboarding'].includes(window.location.pathname)) {
+    prefetch('/api/game');
+    if (window.location.pathname === '/exploration') {
+        prefetch('/api/world');
+        prefetch('/api/exploration');
+    }
+    if (window.location.pathname === '/challenges') {
+        prefetch('/api/challenges/roster');
+        prefetch('/api/challenges');
+    }
+}
 
 const destination: Record<SessionState, string> = {
     guest: '/sign-in',
@@ -57,7 +71,12 @@ function App() {
 
         try {
             const result = await request<{ state: SessionState }>('/session', { signal: controller.signal });
-            if (!controller.signal.aborted) setSession(result.state);
+            if (controller.signal.aborted) return;
+            if (result.state !== 'ready') {
+                clearExplorationCache();
+                clearChallengesCache();
+            }
+            setSession(result.state);
         } catch (failure) {
             if (!controller.signal.aborted) setError(errorMessage(failure));
         }

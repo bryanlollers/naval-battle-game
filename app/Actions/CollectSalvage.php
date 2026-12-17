@@ -10,6 +10,10 @@ final class CollectSalvage
 {
     public function execute(Player $player): void
     {
+        if (! $player->salvageDispatches()->where('completes_at', '<=', now())->exists()) {
+            return;
+        }
+
         DB::transaction(function () use ($player): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
             $returned = $lockedPlayer->salvageDispatches()->where('completes_at', '<=', now())->get();

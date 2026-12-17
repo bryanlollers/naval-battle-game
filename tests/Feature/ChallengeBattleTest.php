@@ -97,9 +97,11 @@ class ChallengeBattleTest extends TestCase
             ->assertJsonPath('gold', $player->gold)
             ->assertJsonPath('fleets.0.id', $player->fleets()->sole()->id)
             ->assertJsonPath('fleets.0.salvage', null)
-            ->assertJsonPath('factions.0.captains.0.defeated', true)
-            ->assertJsonPath('factions.0.captains.1.unlocked', true)
-            ->assertJsonPath('factions.0.captains.2.unlocked', false);
+            ->assertJsonPath('defeatedCaptainIds', ['crimson-corsairs-1'])
+            ->assertJsonFragment(['unlockedCaptainIds' => [
+                'crimson-corsairs-1', 'crimson-corsairs-2', 'royal-lion-armada-1', 'sapphire-marauders-1',
+                'emerald-reavers-1', 'violet-covenant-1', 'blackwake-brotherhood-1', 'dreadtide-legion-1',
+            ]]);
 
         $this->winChallenge($player, 'crimson-corsairs-1', 'replay')
             ->assertJsonPath('rewards.xp', $challenge->replayXp())
@@ -122,7 +124,7 @@ class ChallengeBattleTest extends TestCase
         $this->postJson("/api/battles/{$battle->id}/actions", [...$this->action($battle, [], 'flee'), 'type' => 'escape'])->assertOk();
 
         $this->assertSame(0, ChallengeVictory::query()->count());
-        $this->getJson('/api/challenges')->assertOk()->assertJsonPath('factions.0.captains.1.unlocked', false);
+        $this->getJson('/api/challenges')->assertOk()->assertJsonPath('defeatedCaptainIds', [])->assertJsonCount(7, 'unlockedCaptainIds');
     }
 
     private function winChallenge(Player $player, string $captainId, string $clientActionId): TestResponse
