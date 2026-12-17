@@ -14,6 +14,16 @@ export function Button({ variant = 'default', className = '', type = 'button', .
     return <button type={type} className={`${buttonBase} ${buttonVariants[variant]} ${className}`} {...props} />;
 }
 
+/**
+ * A button label that switches between texts (e.g. "Save" and "Saving…") without the button changing width:
+ * every text shares one grid cell, and only the current one is visible.
+ */
+export function SwapLabel({ current, labels }: { current: string; labels: string[] }) {
+    return <span className="inline-grid justify-items-center">
+        {labels.map((label) => <span key={label} className={`col-start-1 row-start-1 ${label === current ? '' : 'invisible'}`}>{label}</span>)}
+    </span>;
+}
+
 export const inputClass = 'w-full rounded-md border border-line bg-ink px-3 py-2 text-text outline-none focus:border-gold disabled:opacity-60';
 
 /** Themed radio button: a ring that fills with a gold dot when checked. Native input, so it keeps keyboard and form behaviour. */

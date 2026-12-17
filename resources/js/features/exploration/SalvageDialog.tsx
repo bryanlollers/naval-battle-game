@@ -3,24 +3,26 @@ import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { Modal } from '../../shared/Modal';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, radioClass } from '../../shared/ui';
-import { canSail, repairedAt } from './explorationData';
-import type { Fleet, Mission } from './explorationData';
+import { Button, ErrorText } from '../../shared/ui';
+import { canSail, repairedAt } from '../../shared/sailing';
+import type { SailingFleet } from '../../shared/sailing';
+import type { Mission } from './explorationData';
 
 interface SalvageDialogProps {
     mission: Mission;
-    fleets: Fleet[];
+    fleets: SailingFleet[];
     now: number;
     onConfirm: (fleetId: number, missionId: string, hours: number) => Promise<void>;
     onClose: () => void;
 }
 
-const optionClass = 'flex cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 '
-    + 'has-checked:border-gold has-checked:bg-gold/10 has-disabled:cursor-not-allowed has-disabled:opacity-50';
+const optionClass = 'relative flex cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 '
+    + 'has-checked:border-gold has-checked:bg-gold/10 has-focus-visible:outline-2 has-focus-visible:outline-gold '
+    + 'has-disabled:cursor-not-allowed has-disabled:opacity-50';
 
 /** Modal for choosing how long to salvage and which fleet to send. */
 export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: SalvageDialogProps) {
-    const isAvailable = (fleet: Fleet) => canSail(fleet, now);
+    const isAvailable = (fleet: SailingFleet) => canSail(fleet, now);
     const [hours, setHours] = useState(mission.durations[0]?.hours ?? 1);
     const [fleetId, setFleetId] = useState(fleets.find(isAvailable)?.id ?? null);
     // The chosen fleet, only while it can still sail: a repair, a return or another trip can change that while the dialog is open.
@@ -29,7 +31,7 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
 
-    function availability(fleet: Fleet): string {
+    function availability(fleet: SailingFleet): string {
         if (fleet.ships.length === 0) return 'No ships assigned';
         const ships = fleet.ships.map((ship) => ship.name).join(', ');
         if (fleet.salvage) return `${ships} · away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
@@ -59,7 +61,7 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
             <legend className="mb-2 text-sm font-semibold uppercase tracking-wider text-gold">Duration</legend>
             <div className="grid grid-cols-2 gap-2">
                 {mission.durations.map((duration) => <label key={duration.hours} className={optionClass}>
-                    <input type="radio" name="salvage-hours" className={radioClass} checked={hours === duration.hours}
+                    <input type="radio" name="salvage-hours" className="sr-only" checked={hours === duration.hours}
                         onChange={() => setHours(duration.hours)} />
                     <span>
                         <span className="block font-semibold">{duration.hours} {duration.hours === 1 ? 'hour' : 'hours'}</span>

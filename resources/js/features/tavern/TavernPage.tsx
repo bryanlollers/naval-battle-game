@@ -1,0 +1,58 @@
+import { Link } from 'react-router';
+import { insetPanel, Panel, woodTexture } from '../../shared/ui';
+
+interface GameMode {
+    to: string;
+    title: string;
+    tagline: string;
+    summary: string;
+    /** Emblems shown along the card, as served under public/. */
+    emblems: string[];
+}
+
+const factionIds = ['crimson-corsairs', 'royal-lion-armada', 'sapphire-marauders', 'emerald-reavers', 'violet-covenant', 'blackwake-brotherhood', 'dreadtide-legion'];
+
+/** The game modes the Tavern offers. New modes are added here as they are built. */
+const modes: GameMode[] = [
+    {
+        to: '/challenges',
+        title: 'Faction Challenge',
+        tagline: 'Seven factions · Nine captains and a boss each',
+        summary: 'Word travels fast across the tavern tables: every faction’s finest captains await a challenger. Best them one by one, earn your name in each harbor, and the flagship of their fleet will finally sail out to meet you.',
+        emblems: factionIds.map((id) => `/assets/factions/${id}.webp`),
+    },
+];
+
+/** The Tavern: a hub for the game modes beyond exploration. */
+export function TavernPage() {
+    return <Panel className="grid gap-4">
+        <p className="text-muted">Captains gather here to trade rumors and find a fight. Pick your table and hear what the sea has in store.</p>
+        <section aria-labelledby="tavern-modes-heading">
+            <h2 id="tavern-modes-heading" className="sr-only">Game Modes</h2>
+            <ul className="grid gap-4">
+                {modes.map((mode) => <li key={mode.to}>
+                    <ModeCard mode={mode} />
+                </li>)}
+            </ul>
+        </section>
+    </Panel>;
+}
+
+function ModeCard({ mode }: { mode: GameMode }) {
+    return <Link to={mode.to}
+        className={`relative grid overflow-hidden rounded-xl bg-deep p-6 no-underline hover:no-underline hover:ring-2 hover:ring-gold focus-visible:ring-2 focus-visible:ring-gold sm:p-8 ${woodTexture} ${insetPanel}`}>
+        {/* A warm glow from the left, like lantern light. */}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left,var(--color-gold)_0%,transparent_60%)] opacity-10" />
+        <div className="relative grid gap-2">
+            <span className="text-xs font-semibold tracking-widest text-gold/80 uppercase">{mode.tagline}</span>
+            <strong className="font-display text-2xl text-gold sm:text-3xl">{mode.title}</strong>
+            <span className="max-w-prose text-sm text-muted sm:text-base">{mode.summary}</span>
+            <ul className="mt-2 flex flex-wrap gap-2" aria-hidden="true">
+                {mode.emblems.map((src) => <li key={src}>
+                    <img src={src} alt="" loading="lazy"
+                        className="size-10 rounded-full bg-ink/60 object-contain p-1 ring-1 ring-gold/30 sm:size-12" />
+                </li>)}
+            </ul>
+        </div>
+    </Link>;
+}

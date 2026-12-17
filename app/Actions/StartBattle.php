@@ -4,26 +4,28 @@ namespace App\Actions;
 
 use App\Catalogs\BossCatalog;
 use App\Catalogs\CaptainSkillCatalog;
+use App\Catalogs\ChallengeCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
 use App\Catalogs\WorldCatalog;
 use App\Combat\Combatant;
-use App\Combat\CombatEngine;
 use App\Combat\Side;
+use App\Data\ChallengeDefinition;
 use App\Data\EnemyShip;
 use App\Enums\MissionType;
 use App\Models\Battle;
 use App\Models\FleetSlot;
 use App\Models\Player;
 use App\Models\SkillLoadout;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
 /**
  * Starts a battle or boss mission with one of the player's fleets: snapshots the fleet, the active skill loadout plus the faction skill,
- * rolls the enemy fleet (or builds the boss's fixed fleet), and persists the initial state. Enemy ships faster than the
+ * rolls the enemy fleet (or builds a boss's or challenge captain's fixed fleet), and persists the initial state. Enemy ships faster than the
  * whole player fleet act at once.
  */
 final readonly class StartBattle
@@ -33,16 +35,22 @@ final readonly class StartBattle
         private WorldCatalog $world,
         private ShipCatalog $ships,
         private WeaponCatalog $weapons,
-        private CombatEngine $engine,
         private RollEnemyFleet $rollEnemies,
         private CaptainSkillCatalog $skills,
-        private RecordBattleProgress $record,
         private BossCatalog $bosses,
         private BuildBossFleet $buildBossFleet,
+        private ChallengeCatalog $challenges,
+        private BuildChallengeFleet $buildChallengeFleet,
+        private BeginBattle $beginBattle,
     ) {}
 
     public function execute(Player $player, int $fleetId, string $missionId): Battle
     {
+        $challenge = $this->challenges->forMission($missionId);
+        if ($challenge !== null) {
+            return $this->startChallenge($player, $fleetId, $challenge);
+        }
+
         $mission = $this->missions->find($missionId);
 
         if ($mission === null || $mission->type === MissionType::Salvage) {
@@ -71,61 +79,81 @@ final readonly class StartBattle
                 throw ValidationException::withMessages(['missionId' => "{$boss->name} has already been defeated."]);
             }
 
-            if ($lockedPlayer->activeBattle()->exists()) {
-                throw ValidationException::withMessages(['missionId' => 'Finish the current battle first.']);
-            }
+            $slots = $this->readySlots($lockedPlayer, $fleetId);
 
-            $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
-
-            if ($fleet->isAway()) {
-                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is away on salvage."]);
-            }
-
-            $slots = $fleet->slots()->with('ship.weapon')->get();
-
-            if ($slots->isEmpty()) {
-                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} has no ships."]);
-            }
-
-            $combatants = $slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer->level))->all();
             $bossSkills = [];
             if ($boss !== null) {
                 $enemies = $this->buildBossFleet->execute($boss, $lockedPlayer->faction);
                 $bossSkills = [end($enemies)->id => $boss->skills];
-                array_push($combatants, ...$enemies);
             } else {
-                foreach ($this->rollEnemies->execute($mission, $lockedPlayer->faction) as $index => $enemy) {
-                    $combatants[] = $this->enemyCombatant($enemy, $index + 1);
-                }
+                $enemies = array_map(
+                    fn (EnemyShip $enemy, int $index) => $this->enemyCombatant($enemy, $index + 1),
+                    $rolled = $this->rollEnemies->execute($mission, $lockedPlayer->faction),
+                    array_keys($rolled),
+                );
             }
 
-            [$state, $events] = $this->engine->start($combatants, ['player' => $this->battleSkills($lockedPlayer)], $bossSkills);
-            $resolved = $this->engine->resolveEnemyTurns($state);
-
-            $battle = $lockedPlayer->battles()->create([
-                'active_player_id' => $lockedPlayer->id,
-                'fleet_id' => $fleet->id,
-                'mission_id' => $mission->id,
-                'rules_version' => CombatEngine::RULES_VERSION,
-                'version' => 0,
-                'state' => $state->toArray(),
-            ]);
-
-            foreach ($state->combatants as $combatant) {
-                $battle->combatants()->create([
-                    'combatant_key' => $combatant->id,
-                    'side' => $combatant->side,
-                    'position' => $combatant->position,
-                    'owned_ship_id' => $combatant->shipId,
-                    'snapshot' => $combatant->toArray(),
-                    'hull' => $combatant->stats->hullPoints,
-                ]);
-            }
-
-            $this->record->execute($battle, $state, $events, $resolved);
-
-            return $battle->refresh();
+            return $this->begin($lockedPlayer, $fleetId, $slots, $enemies, $bossSkills, $mission->id);
         }, 3);
+    }
+
+    /** A Faction Challenge: no sea or level gate, but captains unlock in roster order. Replays are allowed. */
+    private function startChallenge(Player $player, int $fleetId, ChallengeDefinition $challenge): Battle
+    {
+        return DB::transaction(function () use ($player, $fleetId, $challenge): Battle {
+            $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
+
+            if (! $lockedPlayer->canChallenge($challenge)) {
+                throw ValidationException::withMessages(['missionId' => "Defeat the previous captain before challenging {$challenge->name}."]);
+            }
+
+            $slots = $this->readySlots($lockedPlayer, $fleetId);
+
+            return $this->begin($lockedPlayer, $fleetId, $slots, $this->buildChallengeFleet->execute($challenge), [], $challenge->missionId());
+        }, 3);
+    }
+
+    /**
+     * The fleet's slots, checked ready to sail: no battle in progress, the fleet home and crewed.
+     *
+     * @return Collection<int, FleetSlot>
+     */
+    private function readySlots(Player $lockedPlayer, int $fleetId): Collection
+    {
+        if ($lockedPlayer->activeBattle()->exists()) {
+            throw ValidationException::withMessages(['missionId' => 'Finish the current battle first.']);
+        }
+
+        $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
+
+        if ($fleet->isAway()) {
+            throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is away on salvage."]);
+        }
+
+        $slots = $fleet->slots()->with('ship.weapon')->get();
+
+        if ($slots->isEmpty()) {
+            throw ValidationException::withMessages(['fleetId' => "{$fleet->name} has no ships."]);
+        }
+
+        return $slots;
+    }
+
+    /**
+     * Snapshots the fleet's ships and the player's battle skills, then starts the battle against the given enemies.
+     *
+     * @param  Collection<int, FleetSlot>  $slots
+     * @param  list<Combatant>  $enemies
+     * @param  array<string, mixed>  $bossSkills
+     */
+    private function begin(Player $lockedPlayer, int $fleetId, Collection $slots, array $enemies, array $bossSkills, string $missionId): Battle
+    {
+        $combatants = [
+            ...$slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer->level))->all(),
+            ...$enemies,
+        ];
+
+        return $this->beginBattle->execute($lockedPlayer, $fleetId, $combatants, $this->battleSkills($lockedPlayer), $bossSkills, $missionId);
     }
 
     private function playerCombatant(FleetSlot $slot, int $level): Combatant

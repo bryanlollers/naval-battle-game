@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\StartBattle;
 use App\Actions\SubmitBattleAction;
 use App\Catalogs\BossCatalog;
+use App\Catalogs\ChallengeCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\WorldCatalog;
 use App\Combat\ActionType;
@@ -16,6 +17,7 @@ use App\Models\Battle;
 use App\Models\BattleCombatant;
 use App\Models\BattleEvent;
 use App\Models\BossVictory;
+use App\Models\ChallengeVictory;
 use App\Models\OwnedShip;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +34,7 @@ class BattleController extends Controller
         private BossCatalog $bosses,
         private WorldCatalog $world,
         private MissionCatalog $missions,
+        private ChallengeCatalog $challenges,
     ) {}
 
     public function store(Request $request, StartBattle $start): JsonResponse
@@ -105,6 +108,8 @@ class BattleController extends Controller
             'rewards' => ['xp' => $battle->xp_reward, 'gold' => $battle->gold_reward, 'levelsGained' => $battle->levels_gained],
             // Boss encounters only: the boss's skills, and what its defeat in this battle opened.
             'boss' => $this->boss($battle, $state),
+            // Faction Challenge only: the captain fought, so the client can show them and return to their faction.
+            'challenge' => $this->challenge($battle),
             'repairs' => $battle->isActive() ? [] : $this->repairs($battle),
             'lastSequence' => (int) $battle->events()->max('sequence'),
             'events' => $battle->events()->where('sequence', '>', $afterSequence)->get()
@@ -132,6 +137,26 @@ class BattleController extends Controller
             'defeated' => $defeated,
             'unlockedSea' => $defeated && $next !== null ? ['id' => $next->id, 'name' => $next->name] : null,
             'gameCompleted' => $defeated && $next === null,
+        ];
+    }
+
+    /** @return ?array<string, mixed> */
+    private function challenge(Battle $battle): ?array
+    {
+        $challenge = $this->challenges->forMission($battle->mission_id);
+
+        if ($challenge === null) {
+            return null;
+        }
+
+        return [
+            'captainId' => $challenge->captainId,
+            'name' => $challenge->name,
+            'faction' => $challenge->faction->value,
+            'position' => $challenge->position,
+            'boss' => $challenge->boss,
+            // This battle beat the captain for the first time.
+            'firstVictory' => ! $battle->isActive() && ChallengeVictory::query()->where('battle_id', $battle->id)->exists(),
         ];
     }
 

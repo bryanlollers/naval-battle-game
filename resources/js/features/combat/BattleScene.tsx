@@ -110,9 +110,11 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
 
     const readyCallback = useRef(onReady);
     readyCallback.current = onReady;
+    const [oceanReady, setOceanReady] = useState(false);
+    const loaded = status !== 'loading' && oceanReady;
     useEffect(() => {
-        if (status !== 'loading') readyCallback.current?.();
-    }, [status]);
+        if (loaded) readyCallback.current?.();
+    }, [loaded]);
 
     useEffect(() => {
         latest.current = { battle, selected, selecting, flashing, aimed };
@@ -220,18 +222,13 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
     const selectable = selecting && actor ? visibleFleet.filter(({ unit }) => unit.side !== actor.side) : [];
 
     return (
-        <div className="relative bg-deep bg-cover bg-center" data-renderer={status} style={{ aspectRatio: `${width} / ${height}`, backgroundImage: `url(${oceanUrl})` }}>
-            <OceanBackground background={background} ships={status === 'loading' ? undefined : waterShips} scene={scene} onFrame={(bobs, seconds) => {
+        <div className="relative overflow-hidden bg-deep bg-cover bg-center" data-renderer={status} aria-busy={!loaded} style={{ aspectRatio: `${width} / ${height}`, backgroundImage: `url(${oceanUrl})` }}>
+            <OceanBackground background={background} ships={status === 'loading' ? undefined : waterShips} scene={scene} onReady={() => setOceanReady(true)} onFrame={(bobs, seconds) => {
                 float.current?.(bobs);
                 rain.current?.(seconds);
             }} />
             <div className="absolute inset-0 [&>canvas]:block [&>canvas]:size-full" ref={mount} aria-hidden="true" />
             <RainLayer background={background} drawRef={rain} />
-            {status === 'loading' && (
-                <div className="absolute inset-0 grid place-items-center bg-abyss/40">
-                    <Spinner className="size-12 border-4" />
-                </div>
-            )}
             {status === 'failed' && (
                 <div className="absolute inset-0" aria-hidden="true">
                     {visibleFleet.map(({ unit, sheet, frame, scale, x, y }) => (
@@ -301,6 +298,12 @@ export function BattleScene({ battle, background, selecting, selected, onSelect,
                     {hit.missed ? 'Miss' : `−${hit.damage}${hit.critical ? '!' : ''}`}
                 </span>;
             })}
+            {!loaded && (
+                <div className="absolute inset-0 z-50 grid place-items-center bg-deep" role="status">
+                    <Spinner className="size-12 border-4" />
+                    <span className="sr-only">Loading battlefield</span>
+                </div>
+            )}
         </div>
     );
 }

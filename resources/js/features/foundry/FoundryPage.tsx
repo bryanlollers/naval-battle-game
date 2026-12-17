@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, Details, ErrorText, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { rarities, targetingLabel } from '../../shared/weaponData';
 import { WeaponName, rarityText } from '../../shared/WeaponName';
@@ -91,7 +91,7 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                         ...availableRarities.map((rarity) => ({ value: rarity, label: capitalize(rarity), labelClassName: rarityText[rarity] }))]} />
             </label>
         </div>
-        {!selected ? <p className="text-muted">No weapons match these filters.</p> : <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        {!selected ? <p className="text-muted">No weapons match these filters.</p> : <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <ul className="relative grid max-h-[36rem] content-start gap-2 overflow-y-auto pr-1" aria-label="Weapons for sale">
                 {shown.map((design) => <li key={design.designId}>
                     <button type="button" aria-pressed={selected.designId === design.designId} className={listButton}
@@ -119,8 +119,9 @@ function BuyTab({ foundry, gold, onBuy }: { foundry: Foundry; gold: number; onBu
                 ]} />
                 <div className="flex flex-wrap items-center gap-3">
                     <Button variant="primary" disabled={pending || gold < selected.price} onClick={() => buy(selected)}>
-                        {pending ? 'Buying…' : `Buy for ${selected.price.toLocaleString()} Gold`}
+                        <SwapLabel current={pending ? 'Buying…' : 'Buy'} labels={['Buy', 'Buying…']} />
                     </Button>
+                    <span className="text-sm font-semibold text-gold">{selected.price.toLocaleString()} gold</span>
                     {error && <ErrorText>{error}</ErrorText>}
                 </div>
             </div>
@@ -168,7 +169,7 @@ function UpgradeTab({ foundry, weapons, ships, locked, gold, onEnhance, initialW
         }
     }
 
-    return <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <ul className="grid content-start gap-2" aria-label="Owned weapons">
             {usable.map((weapon) => <li key={weapon.id}>
                 <button type="button" aria-pressed={selected.id === weapon.id} className={listButton}
@@ -201,8 +202,9 @@ function UpgradeTab({ foundry, weapons, ships, locked, gold, onEnhance, initialW
             {carrierLock && <p className="text-sm text-gold" role="status">{carrierLock}: this weapon can be upgraded once its ship is back in port.</p>}
             <div className="flex flex-wrap items-center gap-3">
                 <Button variant="primary" disabled={pending || carrierLock !== undefined || cost === null || gold < cost} onClick={() => enhance(selected)}>
-                    {cost === null ? 'Max Level' : pending ? 'Upgrading…' : `Upgrade for ${cost.toLocaleString()} Gold`}
+                    <SwapLabel current={cost === null ? 'Max Level' : pending ? 'Upgrading…' : 'Upgrade'} labels={['Upgrade', 'Upgrading…', 'Max Level']} />
                 </Button>
+                {cost !== null && <span className="text-sm font-semibold text-gold">{cost.toLocaleString()} gold</span>}
                 {error && <ErrorText>{error}</ErrorText>}
             </div>
         </div>

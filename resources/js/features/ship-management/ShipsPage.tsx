@@ -8,7 +8,7 @@ import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
 import { isUnderRepair, parts, stats } from '../../shared/shipData';
 import type { Ship } from '../../shared/shipData';
-import { Button, Details, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, Details, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 
 /** A ship's fleet trip, while the fleet is away on salvage. */
 interface AwayTrip {
@@ -33,7 +33,7 @@ export function ShipsPage({ ships, away, locked, now, onRename, onUpgrade }: Shi
     const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
 
     return <Panel>
-        {selected ? <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        {selected ? <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <ul className="grid content-start gap-2" aria-label="Owned ships">
                 {ships.map((ship) => <li key={ship.id}>
                     <button type="button" aria-pressed={selected.id === ship.id} onClick={() => setSelectedId(ship.id)}
@@ -113,7 +113,7 @@ function ShipDetails({ ship, trip, locked, now, onRename, onUpgrade }: ShipDetai
                     onChange={(event) => { setName(event.target.value); }} />
             </div>
             <Button type="submit" disabled={pending || !name.trim() || name.trim() === ship.name}>
-                {pending ? 'Saving…' : 'Rename Ship'}
+                <SwapLabel current={pending ? 'Saving…' : 'Rename Ship'} labels={['Rename Ship', 'Saving…']} />
             </Button>
         </form>
         {error && <ErrorText>{error}</ErrorText>}

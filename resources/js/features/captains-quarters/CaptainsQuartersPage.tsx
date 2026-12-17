@@ -6,7 +6,7 @@ import { showNotice } from '../../shared/notice';
 import type { Faction } from '../../shared/FactionBadge';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, Field, Panel, ProgressBar, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, ErrorText, Field, insetPanel, Panel, ProgressBar, SwapLabel, woodTexture } from '../../shared/ui';
 import { researchState } from './skillData';
 import type { FactionSkill, ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
 
@@ -118,9 +118,9 @@ function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProp
                     {state === 'researching' && skill.completesAt && <p className="text-xs text-gold">Ready in {countdown(skill.completesAt, now)}</p>}
                     {state === 'available' && <div className="flex flex-wrap items-center gap-3">
                         <Button variant="primary" disabled={pending !== null || active !== undefined || short} onClick={() => research(skill)}>
-                            {pending === skill.id ? 'Researching…' : `Research for ${skill.researchCost.toLocaleString()} Gold`}
+                            <SwapLabel current={pending === skill.id ? 'Researching…' : 'Research'} labels={['Research', 'Researching…']} />
                         </Button>
-                        <span className="text-xs text-muted">{skill.researchHours} h</span>
+                        <span className="text-xs text-muted"><span className="font-semibold text-gold">{skill.researchCost.toLocaleString()} gold</span> · {skill.researchHours} h</span>
                     </div>}
                 </li>;
             })}
@@ -140,7 +140,7 @@ function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
     const loadout = skills.loadouts.find((entry) => entry.position === position) ?? skills.loadouts[0];
     const learned = skills.catalog.filter((skill) => researchState(skill, now) === 'learned');
 
-    return <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <ul className="grid content-start gap-2" aria-label="Loadout presets">
             {skills.loadouts.map((entry) => <li key={entry.position}>
                 <button type="button" aria-pressed={entry.position === loadout.position} onClick={() => setPosition(entry.position)}
@@ -224,7 +224,7 @@ function LoadoutEditor({ loadout, factionSkill, learned, catalog, maxSkills, act
             ))}
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" variant="primary" disabled={pending || !dirty || name.trim() === ''}>{pending ? 'Saving…' : 'Save Loadout'}</Button>
+            <Button type="submit" variant="primary" disabled={pending || !dirty || name.trim() === ''}><SwapLabel current={pending ? 'Saving…' : 'Save Loadout'} labels={['Save Loadout', 'Saving…']} /></Button>
             <Button disabled={pending || active} onClick={() => void run(() => onActivate(loadout.position), `${loadout.name} is now active in battle.`)}>
                 {active ? 'Active in Battle' : 'Use in Battle'}
             </Button>

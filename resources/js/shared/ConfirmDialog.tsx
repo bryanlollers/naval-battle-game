@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Modal } from './Modal';
 import { errorMessage } from './request';
-import { Button, ErrorText } from './ui';
+import { Button, ErrorText, SwapLabel } from './ui';
 
 interface ConfirmDialogProps {
     title: string;
@@ -42,7 +42,7 @@ export function ConfirmDialog({ title, confirmLabel, pendingLabel, destructive =
         <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={onClose}>Cancel</Button>
             <Button variant={destructive ? 'confirm' : 'primary'} disabled={pending} onClick={() => void confirm()}>
-                {pending ? pendingLabel : confirmLabel}
+                <SwapLabel current={pending ? pendingLabel : confirmLabel} labels={[confirmLabel, pendingLabel]} />
             </Button>
         </div>
     </Modal>;

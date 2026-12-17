@@ -42,9 +42,13 @@ interface Props {
     ships?: readonly WaterShip[];
     scene?: { width: number; height: number };
     onFrame?: (bobs: ReadonlyMap<string, number>, seconds: number | null) => void;
+    /** Called once the background is drawn, or once it is known that only the static image will show. */
+    onReady?: () => void;
 }
 
-export function OceanBackground({ background, ships, scene, onFrame }: Props) {
+export function OceanBackground({ background, ships, scene, onFrame, onReady }: Props) {
+    const readyCallback = useRef(onReady);
+    readyCallback.current = onReady;
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const shipsRef = useRef(ships);
     shipsRef.current = ships;
@@ -56,7 +60,17 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
 
     useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas || reducedMotion || !webglAvailable()) return;
+        if (!canvas || reducedMotion || !webglAvailable()) {
+            // The static background image shows instead; report ready once it has loaded (or failed).
+            let cancelled = false;
+            const done = () => {
+                if (!cancelled) readyCallback.current?.();
+            };
+            void loadImage(backgroundUrl(background)).then(done, done);
+            return () => {
+                cancelled = true;
+            };
+        }
         const { horizon, preset } = oceanBackgrounds[background];
         const motion = oceanPresets[preset];
         const weather = waterWeather[preset];
@@ -161,9 +175,11 @@ export function OceanBackground({ background, ships, scene, onFrame }: Props) {
             intersectionObserver.observe(canvas);
             document.addEventListener('visibilitychange', updateVisibility);
             start();
+            readyCallback.current?.();
         }).catch(() => {
             renderer?.destroy();
             renderer = null;
+            if (!disposed) readyCallback.current?.();
         });
 
         return () => {

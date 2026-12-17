@@ -78,10 +78,21 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable();
             $table->unique(['player_id', 'boss_id']);
         });
+
+        // Each Faction Challenge captain a player has beaten, recorded on the first win. Unlocks the next captain.
+        Schema::create('challenge_victories', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->string('captain_id', 60);
+            $table->foreignId('battle_id')->nullable()->unique()->constrained()->nullOnDelete();
+            $table->timestamps();
+            $table->unique(['player_id', 'captain_id']);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('challenge_victories');
         Schema::dropIfExists('boss_victories');
         Schema::dropIfExists('battle_events');
         Schema::dropIfExists('battle_actions');

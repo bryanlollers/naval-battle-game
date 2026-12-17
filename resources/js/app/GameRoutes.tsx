@@ -4,6 +4,7 @@ import { GameBanner } from './GameBanner';
 import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuartersPage';
 import { researchState } from '../features/captains-quarters/skillData';
 import type { Skills } from '../features/captains-quarters/skillData';
+import { ChallengesPage } from '../features/challenges/ChallengesPage';
 import { Docks } from '../features/docks/Docks';
 import type { DockPlayer } from '../features/docks/Docks';
 import { ExplorationPage } from '../features/exploration/ExplorationPage';
@@ -15,7 +16,7 @@ import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
 import { WeaponsPage } from '../features/weapon-management/WeaponsPage';
 import type { Foundry, Weapon } from '../shared/weaponData';
-import { Spinner } from '../shared/imageLoading';
+import { ImageGate, LoadingPanel } from '../shared/imageLoading';
 import { errorMessage, request } from '../shared/request';
 import { serverNow, useNow } from '../shared/serverClock';
 import { showTimerNotice } from '../shared/notice';
@@ -71,6 +72,8 @@ const pageTitles: Record<string, string> = {
     '/foundry': 'Foundry',
     '/quarters': 'Captain’s Quarters',
     '/exploration': 'Exploration',
+    '/tavern': 'Tavern',
+    '/challenges': 'Faction Challenge',
     '/battle': 'Battle',
     '/settings': 'Settings',
 };
@@ -254,7 +257,8 @@ export function GameLayout() {
             {error ? <Panel className="grid justify-items-start gap-4">
                 <ErrorText>{error}</ErrorText>
                 <Button onClick={retry}>Try Again</Button>
-            </Panel> : <p className="text-muted" role="status">{loadingTexts[pathname] ?? `Loading ${title}…`}</p>}
+            </Panel> : pathname === '/battle' ? <p className="text-muted" role="status">Loading {title}…</p>
+            : <LoadingPanel>{loadingTexts[pathname] ?? `Loading ${title}…`}</LoadingPanel>}
         </>;
     }
 
@@ -264,19 +268,21 @@ export function GameLayout() {
             <ErrorText>Could not refresh your game: {error}</ErrorText>
             <Button onClick={retry}>Try Again</Button>
         </Panel>}
-        <Outlet context={context} />
+        {/* Each page waits behind a spinner until its pictures are in. The battle has its own loading screen. */}
+        {pathname === '/battle' ? <Outlet context={context} />
+            : <ImageGate key={pathname} label={loadingTexts[pathname] ?? `Loading ${title}…`}><Outlet context={context} /></ImageGate>}
     </>;
 }
 
 const useGame = () => useOutletContext<GameContext>();
 
 export function DocksRoute() {
-    const { data } = useGame();
+    const { data, builtShips } = useGame();
     const now = useNow();
     const research = data.skills.catalog.flatMap((skill) => researchState(skill, now) === 'researching' && skill.startedAt && skill.completesAt
         ? [{ name: skill.name, startedAt: skill.startedAt, completesAt: skill.completesAt }]
         : []);
-    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={data.ships.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} ships={data.ships} />;
+    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={builtShips.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} ships={data.ships} buildHours={data.shipyard.designs} />;
 }
 
 /**
@@ -350,7 +356,17 @@ export function ExplorationRoute() {
     const navigate = useNavigate();
     // After a won battle, the chart reopens the sea it was fought in.
     const seaId = (useLocation().state as { seaId?: string } | null)?.seaId ?? null;
-    return <ExplorationPage now={now} onGold={setGold} onSalvage={reload} onBattle={() => navigate('/battle')} initialSeaId={seaId} />;
+    return <ExplorationPage now={now} onGold={setGold} onSalvage={reload} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} initialSeaId={seaId} />;
+}
+
+export function ChallengesRoute() {
+    const { data, setGold } = useGame();
+    const now = useNow();
+    const navigate = useNavigate();
+    // After a challenge battle the page reopens on the faction just fought.
+    const initialFactionId = new URLSearchParams(useLocation().search).get('faction');
+    return <ChallengesPage initialFactionId={initialFactionId} playerFactionId={data.player.faction.id} now={now}
+        onGold={setGold} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
 }
 
 // The battle pulls in PixiJS: load it only when a battle opens, so the other pages start without it.
@@ -359,10 +375,14 @@ const BattlePage = lazy(() => import('../features/combat/BattlePage').then((modu
 export function BattleRoute() {
     const { reload } = useGame();
     const navigate = useNavigate();
-    return <Suspense fallback={<div className="grid min-h-dvh place-items-center" role="status" aria-label="Loading battle"><Spinner className="size-8" /></div>}>
-        <BattlePage onExit={(exit) => {
+    // The battle just started, when a mission page sent the player here; otherwise the one in progress.
+    const battleId = (useLocation().state as { battleId?: number } | null)?.battleId ?? null;
+    return <Suspense fallback={<p className="text-muted" role="status">Loading Battle…</p>}>
+        {/* Keyed by the requested battle, so moving between two battles in history starts a fresh view. */}
+        <BattlePage key={battleId ?? 'active'} battleId={battleId} onExit={(exit) => {
             reload();
-            if (exit === null) navigate('/exploration');
+            if (exit?.challengeFaction) navigate(`/challenges?faction=${encodeURIComponent(exit.challengeFaction)}`);
+            else if (exit === null) navigate('/exploration');
             else if (exit.victory) navigate('/exploration', { state: { seaId: exit.seaId } });
             else navigate('/docks');
         }} />

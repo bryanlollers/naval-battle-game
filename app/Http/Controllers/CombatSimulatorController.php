@@ -195,6 +195,7 @@ class CombatSimulatorController extends Controller implements HasMiddleware
                 'unlockedSea' => null,
                 'gameCompleted' => false,
             ],
+            'challenge' => null,
             'repairs' => [],
             'lastSequence' => count($battle['events']),
             'events' => array_values(array_filter($battle['events'], fn (array $event) => $event['sequence'] > $afterSequence)),

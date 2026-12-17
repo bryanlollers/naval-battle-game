@@ -8,7 +8,7 @@ import type { Salvage } from '../../shared/salvage';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { isUnderRepair, type Ship } from '../../shared/shipData';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, Field, Panel, insetPanel, woodTexture } from '../../shared/ui';
+import { Button, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 
 interface FleetShip {
     id: number;
@@ -61,7 +61,7 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
                 Fleets <span className="font-normal normal-case tracking-normal text-muted">· {fleets.length} of {maxFleets}</span>
             </h2>
             <Button variant="primary" disabled={pending || fleets.length >= maxFleets} onClick={() => void create()}>
-                {pending ? 'Creating…' : 'Create Fleet'}
+                <SwapLabel current={pending ? 'Creating…' : 'Create Fleet'} labels={['Create Fleet', 'Creating…']} />
             </Button>
         </div>
         {error && <ErrorText>{error}</ErrorText>}
@@ -179,7 +179,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
         </div>}
         {error && <ErrorText>{error}</ErrorText>}
         <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" disabled={locked || !changed || name.trim() === ''}>{pending ? 'Saving…' : 'Save Fleet'}</Button>
+            <Button type="submit" variant="primary" disabled={locked || !changed || name.trim() === ''}><SwapLabel current={pending ? 'Saving…' : 'Save Fleet'} labels={['Save Fleet', 'Saving…']} /></Button>
             {changed && <Button disabled={pending} onClick={() => { setName(fleet.name); setOrder(fleet.shipIds); setAddition(''); setError(''); }}>Discard Changes</Button>}
             <Button variant="confirm" className="ml-auto" disabled={locked}
                 onClick={() => setDisbanding(true)}>

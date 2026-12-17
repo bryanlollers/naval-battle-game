@@ -3,7 +3,7 @@ import { Anchor } from 'lucide-react';
 import { mountApp } from '../../shared/mountApp';
 import { useMusic } from '../../shared/music';
 import { errorMessage, request } from '../../shared/request';
-import { Button, ErrorText } from '../../shared/ui';
+import { Button, ErrorText, SwapLabel } from '../../shared/ui';
 import { chooseBackground } from './backgrounds';
 import { BattleSetup } from './BattleSetup';
 import { Encounter } from './BattlePage';
@@ -84,7 +84,7 @@ function Simulator({ catalog }: { catalog: Catalog }) {
 
     const controls = <>
         <Button className="whitespace-nowrap text-[.82rem]" aria-expanded={configuring} onClick={() => setConfiguring((value) => !value)}>Configure Battle</Button>
-        <Button className="whitespace-nowrap text-[.82rem]" disabled={pending} onClick={() => void start()}>{pending ? 'Restarting…' : 'Restart Battle'}</Button>
+        <Button className="whitespace-nowrap text-[.82rem]" disabled={pending} onClick={() => void start()}><SwapLabel current={pending ? 'Restarting…' : 'Restart Battle'} labels={['Restart Battle', 'Restarting…']} /></Button>
     </>;
 
     return <>

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Data\BossDefinition;
+use App\Data\ChallengeDefinition;
 use App\Data\SeaDefinition;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -78,6 +79,29 @@ class Player extends Model
         }
 
         return $this->bossVictories()->where('boss_id', $boss->id)->exists();
+    }
+
+    public function challengeVictories(): HasMany
+    {
+        return $this->hasMany(ChallengeVictory::class);
+    }
+
+    /** Uses the loaded challengeVictories relation when present, so a roster response queries once. */
+    public function hasDefeatedCaptain(string $captainId): bool
+    {
+        if ($this->relationLoaded('challengeVictories')) {
+            return $this->challengeVictories->contains('captain_id', $captainId);
+        }
+
+        return $this->challengeVictories()->where('captain_id', $captainId)->exists();
+    }
+
+    /** Captains unlock in roster order: the first is always open, each later one after the previous is beaten. */
+    public function canChallenge(ChallengeDefinition $challenge): bool
+    {
+        $previous = $challenge->previousCaptainId();
+
+        return $previous === null || $this->hasDefeatedCaptain($previous);
     }
 
     /** The unfinished battle, if any. A player has at most one. */

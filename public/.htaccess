@@ -32,6 +32,10 @@
     </If>
     # Game art and music keep the same file name when replaced, so cache for a week,
     # after which the browser checks again and downloads only files that changed.
+    # The service worker must be checked on every visit, so a new version replaces the old one.
+    <ElseIf "%{REQUEST_URI} == '/sw.js'">
+        Header set Cache-Control "no-cache"
+    </ElseIf>
     <ElseIf "%{REQUEST_URI} =~ m#^/(assets|brand|characters|frames|maps|music|skills|textures)/#">
         Header set Cache-Control "public, max-age=604800"
     </ElseIf>
