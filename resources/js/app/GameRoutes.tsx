@@ -277,12 +277,12 @@ export function GameLayout() {
 const useGame = () => useOutletContext<GameContext>();
 
 export function DocksRoute() {
-    const { data, builtShips } = useGame();
+    const { data, builtShips, usableWeapons } = useGame();
     const now = useNow();
     const research = data.skills.catalog.flatMap((skill) => researchState(skill, now) === 'researching' && skill.startedAt && skill.completesAt
         ? [{ name: skill.name, startedAt: skill.startedAt, completesAt: skill.completesAt }]
         : []);
-    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={builtShips.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={data.weapons.length} ships={data.ships} buildHours={data.shipyard.designs} />;
+    return <Docks research={research} player={data.player} fleets={data.fleets} now={now} shipCount={builtShips.length} fleetCount={data.fleets.length} maxFleets={data.maxFleets} weaponCount={usableWeapons.length} ships={data.ships} buildHours={data.shipyard.designs} />;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { countdown } from '../../shared/countdown';
@@ -42,12 +42,26 @@ interface FleetPageProps {
 export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onDelete }: FleetPageProps) {
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
+    const [selectedId, setSelectedId] = useState<number | null>(null);
+    // Set by Create Fleet: once the new fleet arrives, it opens.
+    const [created, setCreated] = useState<number[] | null>(null);
+    const selected = fleets.find((fleet) => fleet.id === selectedId) ?? fleets[0];
+
+    useEffect(() => {
+        if (!created) return;
+        const added = fleets.find((fleet) => !created.includes(fleet.id));
+        if (!added) return;
+        setSelectedId(added.id);
+        setCreated(null);
+    }, [created, fleets]);
 
     async function create() {
         setPending(true);
         setError('');
         try {
+            const before = fleets.map((fleet) => fleet.id);
             await onCreate();
+            setCreated(before);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -66,8 +80,30 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         {fleets.length === 0 && <p className="text-muted">You have no fleets. Create one to send ships on missions.</p>}
-        <ul className="grid gap-4" aria-label="Fleets">
-            {fleets.map((fleet) => <li key={fleet.id} className={`rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+        {selected && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <ul className="grid content-start gap-2" aria-label="Fleets">
+                {fleets.map((fleet) => {
+                    const away = fleet.salvage !== null && Date.parse(fleet.salvage.completesAt) > now;
+                    const flagship = ships.find((ship) => ship.id === fleet.shipIds[0]);
+                    return <li key={fleet.id}>
+                        <button type="button" aria-pressed={selected.id === fleet.id} onClick={() => setSelectedId(fleet.id)}
+                            className="flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
+                            {/* The lead ship stands for the fleet; an empty fleet keeps the portrait's space. */}
+                            {flagship
+                                ? <ShipPortrait faction={flagship.faction} type={flagship.type} className="w-12 shrink-0" />
+                                : <span className="w-12 shrink-0" aria-hidden="true" />}
+                            <span className="grid min-w-0 gap-0.5">
+                                <strong className="wrap-anywhere">{fleet.name}</strong>
+                                <span className="text-xs text-muted">{fleet.shipIds.length} of {maxShips} ships</span>
+                                {away && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
+                            </span>
+                        </button>
+                    </li>;
+                })}
+            </ul>
+            {/* Every fleet's editor stays mounted, only the selected one shown, so unsaved edits survive switching fleets. */}
+            {fleets.map((fleet) => <div key={fleet.id} hidden={fleet.id !== selected.id}
+                className={`grid min-w-0 content-start rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
                 <FleetEditor
                     fleet={fleet}
                     ships={ships}
@@ -77,8 +113,8 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
                     onSave={onSave}
                     onDelete={onDelete}
                 />
-            </li>)}
-        </ul>
+            </div>)}
+        </div>}
     </Panel>;
 }
 
