@@ -9,6 +9,7 @@ interface RequestOptions {
     method?: string;
     data?: object;
     signal?: AbortSignal;
+    quiet?: boolean;
 }
 
 const sessionEvents = new EventTarget();
@@ -47,6 +48,7 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
     if (response.ok) return response;
 
     if (response.status === 401 || response.status === 419) {
+        if (options.quiet) throw new Error('Not signed in.');
         sessionEvents.dispatchEvent(new Event('expired'));
         throw new Error('Your session changed. Try again.');
     }
@@ -74,4 +76,21 @@ export function onSessionChange(callback: () => void): () => void {
 
 export function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'The request failed. Try again.';
+}
+
+const prefetched = new Map<string, { sentAt: number; response: Promise<unknown> }>();
+
+const PREFETCH_TTL = 10_000;
+
+export function prefetch(url: string): void {
+    const response = request(url, { quiet: true });
+    response.catch(() => {});
+    prefetched.set(url, { sentAt: Date.now(), response });
+}
+
+export function requestPrefetched<T>(url: string, options: RequestOptions = {}): Promise<T> {
+    const entry = prefetched.get(url);
+    prefetched.delete(url);
+    if (!entry || Date.now() - entry.sentAt > PREFETCH_TTL) return request<T>(url, options);
+    return (entry.response as Promise<T>).catch(() => request<T>(url, options));
 }

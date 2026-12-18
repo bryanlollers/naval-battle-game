@@ -45,12 +45,11 @@ export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: Battle
         }
     }
 
-    function availability(fleet: SailingFleet): string {
+    function availability(fleet: SailingFleet): string | undefined {
         if (fleet.ships.length === 0) return 'No ships assigned';
-        const ships = fleet.ships.map((ship) => ship.name).join(', ');
-        if (fleet.salvage) return `${ships} · away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
+        if (fleet.salvage) return `Away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
         const repaired = repairedAt(fleet, now);
-        return repaired ? `${ships} · under repair for ${countdown(repaired, now)}` : ships;
+        return repaired ? `Under repair for ${countdown(repaired, now)}` : undefined;
     }
 
     return <Modal stacked labelledBy="battle-heading" onCancel={() => { if (!pending) onClose(); }}>
@@ -73,7 +72,6 @@ export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: Battle
                         description: availability(entry),
                         disabled: !canSail(entry, now),
                     }))} />}
-            {selectedFleet && <span className="text-sm text-muted">{selectedFleet.ships.map((ship) => ship.name).join(', ')}</span>}
         </label>
 
         {error && <ErrorText>{error}</ErrorText>}

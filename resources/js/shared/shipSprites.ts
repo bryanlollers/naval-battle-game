@@ -1,5 +1,5 @@
 // Ship sprites under public/assets/battle. Every ship is drawn facing SE.
-// Faction sheets (<sheet>-se.webp) hold sloop, brig, frigate and galleon in one row of 1024px cells, with identical
+// Faction sheets (<sheet>-se.webp) hold sloop, brig, frigate and galleon in one row of 512px cells, with identical
 // geometry across factions.
 // Boss sheets (boss-<boss id>-se.webp) use the same layout, but their pennants and bow spikes reach further, so they
 // have wider frames; scaleHeight keeps their ships drawn at the faction ships' size.
@@ -17,17 +17,17 @@ interface ShipSheet {
 }
 
 const factionFrames: Record<string, Frame> = {
-    sloop: { x: 217, y: 167, width: 638, height: 738, anchor: { x: 0.47, y: 0.74 } },
-    brig: { x: 1168, y: 73, width: 791, height: 877, anchor: { x: 0.48, y: 0.73 } },
-    frigate: { x: 2160, y: 64, width: 850, height: 890, anchor: { x: 0.49, y: 0.73 } },
-    galleon: { x: 3120, y: 26, width: 935, height: 949, anchor: { x: 0.49, y: 0.73 } },
+    sloop: { x: 108.5, y: 83.5, width: 319, height: 369, anchor: { x: 0.443, y: 0.788 } },
+    brig: { x: 584, y: 36.5, width: 395.5, height: 438.5, anchor: { x: 0.45, y: 0.788 } },
+    frigate: { x: 1080, y: 32, width: 425, height: 445, anchor: { x: 0.469, y: 0.788 } },
+    galleon: { x: 1560, y: 13, width: 467.5, height: 474.5, anchor: { x: 0.472, y: 0.788 } },
 };
 
 const bossFrames: Record<string, Frame> = {
-    sloop: { x: 173, y: 133, width: 685, height: 793, anchor: { x: 0.502, y: 0.732 }, scaleHeight: 738 },
-    brig: { x: 1110, y: 3, width: 852, height: 1020, anchor: { x: 0.514, y: 0.696 }, scaleHeight: 877 },
-    frigate: { x: 2114, y: 31, width: 900, height: 935, anchor: { x: 0.514, y: 0.73 }, scaleHeight: 890 },
-    galleon: { x: 3097, y: 1, width: 962, height: 1022, anchor: { x: 0.5, y: 0.702 }, scaleHeight: 949 },
+    sloop: { x: 86.5, y: 66.5, width: 342.5, height: 396.5, anchor: { x: 0.468, y: 0.785 }, scaleHeight: 369 },
+    brig: { x: 555, y: 1.5, width: 426, height: 510, anchor: { x: 0.481, y: 0.73 }, scaleHeight: 438.5 },
+    frigate: { x: 1057, y: 15.5, width: 450, height: 467.5, anchor: { x: 0.491, y: 0.786 }, scaleHeight: 445 },
+    galleon: { x: 1548.5, y: 0.5, width: 481, height: 511, anchor: { x: 0.482, y: 0.753 }, scaleHeight: 474.5 },
 };
 
 /** Boss ids with their own sheet; the whole boss fleet, escorts included, sails it. */
@@ -46,9 +46,9 @@ const factionSheets: Record<string, string> = {
 
 export const shipSprites: Record<string, ShipSheet> = {
     ...Object.fromEntries(Object.entries(factionSheets).flatMap(([faction, sheet]) => Object.entries(factionFrames).map(([type, se]) =>
-        [`${faction}-${type}`, { url: `/assets/battle/${sheet}-se.webp`, width: 4096, height: 1024, se, portrait: `/assets/portraits/${sheet}-${type}.webp` }]))),
+        [`${faction}-${type}`, { url: `/assets/battle/${sheet}-se.webp`, width: 2048, height: 512, se, portrait: `/assets/portraits/${sheet}-${type}.webp` }]))),
     ...Object.fromEntries(bossSheets.flatMap((boss) => Object.entries(bossFrames).map(([type, se]) =>
-        [`boss-${boss}-${type}`, { url: `/assets/battle/boss-${boss}-se.webp`, width: 4096, height: 1024, se, portrait: `/assets/portraits/boss-${boss}-${type}.webp` }]))),
+        [`boss-${boss}-${type}`, { url: `/assets/battle/boss-${boss}-se.webp`, width: 2048, height: 512, se, portrait: `/assets/portraits/boss-${boss}-${type}.webp` }]))),
 };
 
 /** A ship sprite id: `<faction>-<type>`, or `boss-<boss id>-<type>`. */

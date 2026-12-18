@@ -267,34 +267,54 @@ class CombatEngineTest extends TestCase
         $this->assertSame(800, $state->hull['p1']);
     }
 
+    public function test_an_enemy_fleet_activates_its_loadout_skill_once_from_round_three(): void
+    {
+        $engine = $this->engine();
+        [$state] = $engine->start([$this->ship('p1', speed: 30), $this->ship('e1', speed: 20), $this->ship('e2', speed: 10)], ['enemy' => ['blackwake-terror']]);
+
+        $activations = [];
+        foreach ([1, 2, 3, 4] as $round) {
+            $this->assertSame($round, $state->round);
+            foreach ($engine->submit($state, CombatAction::attack(['e1'])) as $resolved) {
+                foreach ($resolved->events as $event) {
+                    if ($event->type === CombatEventType::SkillActivated) {
+                        $activations[] = [$round, $resolved->combatantId, $event->payload['skill']];
+                    }
+                }
+            }
+        }
+
+        $this->assertSame([[3, 'e1', 'blackwake-terror']], $activations);
+        $this->assertSame(['blackwake-terror'], $state->usedSkills['enemy']);
+        $this->assertSame(['p1'], array_map(fn ($effect) => $effect->combatantId, $state->effects));
+    }
+
     public function test_faction_skills_resolve_through_the_ordinary_skill_rules(): void
     {
         $engine = $this->engine();
 
-        // Crimson Fury: self damage buff.
         $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['crimson-fury']);
         $engine->act($state, CombatAction::skill('crimson-fury'));
-        $this->assertSame([54], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '40 × 1.35');
+        $this->assertSame([48], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '40 × 1.2');
 
-        // Blackwake Terror: the selected enemy deals less damage.
-        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['blackwake-terror']);
-        $engine->act($state, CombatAction::skill('blackwake-terror', ['e1']));
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20), $this->ship('e2', speed: 10)], ['blackwake-terror']);
+        $engine->act($state, CombatAction::skill('blackwake-terror'));
+        $this->assertEqualsCanonicalizing(['e1', 'e2'], array_map(fn ($effect) => $effect->combatantId, $state->effects));
         $engine->act($state, CombatAction::attack(['e1']));
         $this->assertSame([32], $this->damage($engine->act($state, CombatAction::attack(['p1']))), '40 × 0.8');
 
-        // Reaver's Resilience: instant heal plus a damage-taken reduction.
-        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('e1', speed: 20)], ['reavers-resilience']);
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('p2', speed: 25), $this->ship('e1', speed: 20)], ['reavers-resilience']);
         $state->hull['p1'] = 500;
+        $state->hull['p2'] = 500;
         $engine->act($state, CombatAction::skill('reavers-resilience'));
-        $this->assertSame(650, $state->hull['p1']);
-        $engine->act($state, CombatAction::attack(['e1']));
-        $this->assertSame([34], $this->damage($engine->act($state, CombatAction::attack(['p1']))), '40 × 0.85');
+        $this->assertSame([600, 600], [$state->hull['p1'], $state->hull['p2']]);
+        $this->assertCount(2, $state->effects);
 
         // Royal Command: every surviving ally, once per battle side.
         $state = $this->start($engine, [$this->ship('p1', speed: 30), $this->ship('p2', speed: 25), $this->ship('e1', speed: 20)], ['royal-command']);
         $engine->act($state, CombatAction::skill('royal-command'));
         $this->assertCount(2, $state->effects);
-        $this->assertSame([44], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '40 × 1.1');
+        $this->assertSame([46], $this->damage($engine->act($state, CombatAction::attack(['e1']))), '40 × 1.15');
         $this->assertThrows(fn () => $engine->act($state, CombatAction::skill('royal-command')), 'once per battle side');
     }
 

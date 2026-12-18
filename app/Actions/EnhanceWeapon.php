@@ -20,6 +20,10 @@ final readonly class EnhanceWeapon
             $weapon = $lockedPlayer->weapons()->findOrFail($weaponId);
             $holderId = $weapon->ship()->value('id');
 
+            if ($weapon->stashed) {
+                throw ValidationException::withMessages(['weapon' => 'Stashed weapons cannot be upgraded.']);
+            }
+
             if ($holderId !== null) {
                 $lockedPlayer->ensureShipCanChange($holderId, 'weapon');
             }

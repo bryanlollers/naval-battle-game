@@ -35,6 +35,8 @@ final readonly class BuildShip
                 throw ValidationException::withMessages(['type' => 'Not enough gold to build a '.$type->label().'.']);
             }
 
+            $lockedPlayer->ensureInventoryHasRoom('type', "The inventory is full. Make room for the new ship's weapon before building.");
+
             $lockedPlayer->decrement('gold', $type->buildCost());
 
             $weapon = $lockedPlayer->weapons()->create([

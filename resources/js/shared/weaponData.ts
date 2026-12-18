@@ -25,8 +25,10 @@ export interface Weapon extends WeaponDesignInfo {
     enhancementCost: number | null;
     /** Base damage after the next enhancement level, or null at the maximum. */
     nextBaseDamage: number | null;
+    sellPrice: number;
     /** The ship carrying this weapon, or null when it is in the inventory. */
     shipId: number | null;
+    stashed: boolean;
 }
 
 export interface FoundryDesign extends WeaponDesignInfo {

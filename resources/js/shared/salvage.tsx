@@ -20,7 +20,7 @@ export function SalvageProgress({ fleetName, salvage, now, label }: { fleetName:
 
     return <div className="grid gap-1" role="status">
         <div className="flex justify-between gap-3 text-sm">
-            <span className="text-gold">{label ?? fleetName} · {salvage.gold.toLocaleString()} gold</span>
+            <span className="flex min-w-0 text-gold"><span className="truncate" title={label ?? fleetName}>{label ?? fleetName}</span><span className="shrink-0 whitespace-pre"> · {salvage.gold.toLocaleString()} gold</span></span>
             <span className="tabular-nums text-muted">{countdown(salvage.completesAt, now)}</span>
         </div>
         <ProgressBar value={percent} max={100} label={`${fleetName} salvage progress`} />

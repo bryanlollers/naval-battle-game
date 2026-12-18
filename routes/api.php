@@ -18,6 +18,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/settings', [SettingsController::class, 'show']);
         Route::patch('/player', [SettingsController::class, 'renamePlayer']);
         Route::get('/challenges', [ChallengeController::class, 'index']);
+        Route::get('/challenges/roster', [ChallengeController::class, 'roster']);
+        Route::get('/world', [ExplorationController::class, 'world']);
         Route::get('/exploration', [ExplorationController::class, 'show']);
         Route::post('/salvage', [ExplorationController::class, 'startSalvage']);
         Route::post('/battles', [BattleController::class, 'store']);
@@ -30,6 +32,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/ships/{ship}/weapon', [GameController::class, 'equipWeapon'])->whereNumber('ship');
         Route::post('/weapons', [GameController::class, 'buyWeapon']);
         Route::post('/weapons/{weapon}/enhancements', [GameController::class, 'enhanceWeapon'])->whereNumber('weapon');
+        Route::post('/weapons/{weapon}/stash', [GameController::class, 'stashWeapon'])->whereNumber('weapon');
+        Route::delete('/weapons/{weapon}/stash', [GameController::class, 'unstashWeapon'])->whereNumber('weapon');
+        Route::delete('/weapons/{weapon}', [GameController::class, 'sellWeapon'])->whereNumber('weapon');
         Route::post('/fleets', [GameController::class, 'createFleet']);
         Route::put('/fleets/{fleet}', [GameController::class, 'saveFleet'])->whereNumber('fleet');
         Route::delete('/fleets/{fleet}', [GameController::class, 'deleteFleet'])->whereNumber('fleet');

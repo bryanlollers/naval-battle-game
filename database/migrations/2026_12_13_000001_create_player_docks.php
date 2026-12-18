@@ -29,6 +29,7 @@ return new class extends Migration
             // A WeaponCatalog design id. The design fixes the weapon's type and rarity.
             $table->string('design_id', 40);
             $table->unsignedTinyInteger('enhancement')->default(0);
+            $table->boolean('stashed')->default(false);
             $table->timestamps();
         });
 

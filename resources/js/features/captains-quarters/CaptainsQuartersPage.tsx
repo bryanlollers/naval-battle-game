@@ -42,7 +42,7 @@ export function CaptainsQuartersPage(props: CaptainsQuartersPageProps) {
     </Panel>;
 }
 
-const targetLabels = { self: 'Own ship', enemy: 'One enemy', allies: 'All allies' } as const;
+const targetLabels = { self: 'Own ship', enemy: 'One enemy', allies: 'All allies', enemies: 'All enemies' } as const;
 
 /** The permanent faction skill, listed first among the skills: learned at onboarding, never researched or equipped. */
 function FactionSkillItem({ skill, faction }: { skill: FactionSkill; faction: Faction }) {
@@ -145,7 +145,7 @@ function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
             {skills.loadouts.map((entry) => <li key={entry.position}>
                 <button type="button" aria-pressed={entry.position === loadout.position} onClick={() => setPosition(entry.position)}
                     className="grid w-full cursor-pointer gap-0.5 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
-                    <strong className="wrap-anywhere">{entry.name}</strong>
+                    <strong className="truncate" title={entry.name}>{entry.name}</strong>
                     <span className="text-xs text-muted">{entry.skillIds.length} of {skills.maxLoadoutSkills} skills</span>
                     {/* Every preset keeps the status line's space, so all are as tall as the active one. */}
                     <span className={`text-xs font-semibold text-gold ${entry.position === skills.activeLoadout ? '' : 'invisible'}`}

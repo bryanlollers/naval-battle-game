@@ -63,9 +63,10 @@ export interface Effect {
 }
 
 export interface Hit {
+    sequence: number;
     target: string;
-    /** 0 on a miss. */
     damage: number;
+    status?: 'defend' | 'wait';
     missed: boolean;
     critical: boolean;
     /** The skill buff (follow-up volley) that fired this hit. */

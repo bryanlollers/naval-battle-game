@@ -206,10 +206,10 @@ class BattleApiTest extends TestCase
         $player = $this->onboardPlayer();
         $this->getJson('/api/exploration')->assertOk()
             ->assertJsonPath('activeBattleId', null)
-            ->assertJsonPath('seas.0.missions.1.id', self::MISSION)
-            ->assertJsonPath('seas.0.missions.1.minLevel', 1)
-            ->assertJsonPath('seas.0.missions.1.levelReached', true)
             ->assertJsonPath('fleets.0.ships.0.repairCompletesAt', null);
+        $this->getJson('/api/world')->assertOk()
+            ->assertJsonPath('seas.0.missions.1.id', self::MISSION)
+            ->assertJsonPath('seas.0.missions.1.minLevel', 1);
 
         $battle = $this->startBattle($player);
 

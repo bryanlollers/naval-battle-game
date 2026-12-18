@@ -94,13 +94,13 @@ class CaptainSkillCatalogTest extends TestCase
     {
         $catalog = new CaptainSkillCatalog;
         $expected = [
-            'crimson-corsairs' => ['crimson-fury', SkillTarget::Self, ['damage-dealt' => 35, 'accuracy' => 10], 0],
-            'blackwake-brotherhood' => ['blackwake-terror', SkillTarget::Enemy, ['damage-dealt' => -20, 'accuracy' => -10], 0],
-            'violet-covenant' => ['deceptive-tactics', SkillTarget::Self, ['evasion' => 10, 'accuracy' => 15], 0],
-            'sapphire-marauders' => ['riding-the-tide', SkillTarget::Allies, ['evasion' => 10, 'damage-dealt' => 10], 0],
-            'emerald-reavers' => ['reavers-resilience', SkillTarget::Self, ['damage-taken' => -15], 15],
-            'royal-lion-armada' => ['royal-command', SkillTarget::Allies, ['damage-dealt' => 10, 'damage-taken' => -10], 0],
-            'dreadtide-legion' => ['soul-harvest', SkillTarget::Self, ['life-steal' => 30], 0],
+            'crimson-corsairs' => ['crimson-fury', SkillTarget::Allies, ['damage-dealt' => 20, 'accuracy' => 10], 0],
+            'blackwake-brotherhood' => ['blackwake-terror', SkillTarget::Enemies, ['damage-dealt' => -20, 'accuracy' => -10], 0],
+            'violet-covenant' => ['deceptive-tactics', SkillTarget::Allies, ['evasion' => 15, 'accuracy' => 15], 0],
+            'sapphire-marauders' => ['riding-the-tide', SkillTarget::Allies, ['evasion' => 15, 'damage-dealt' => 15], 0],
+            'emerald-reavers' => ['reavers-resilience', SkillTarget::Allies, ['damage-taken' => -20], 10],
+            'royal-lion-armada' => ['royal-command', SkillTarget::Allies, ['damage-dealt' => 15, 'damage-taken' => -15], 0],
+            'dreadtide-legion' => ['soul-harvest', SkillTarget::Allies, ['life-steal' => 30], 0],
         ];
 
         foreach (ShipFaction::cases() as $faction) {

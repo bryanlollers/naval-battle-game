@@ -31,12 +31,11 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
 
-    function availability(fleet: SailingFleet): string {
+    function availability(fleet: SailingFleet): string | undefined {
         if (fleet.ships.length === 0) return 'No ships assigned';
-        const ships = fleet.ships.map((ship) => ship.name).join(', ');
-        if (fleet.salvage) return `${ships} · away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
+        if (fleet.salvage) return `Away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
         const repaired = repairedAt(fleet, now);
-        return repaired ? `${ships} · under repair for ${countdown(repaired, now)}` : ships;
+        return repaired ? `Under repair for ${countdown(repaired, now)}` : undefined;
     }
 
     async function confirm() {
@@ -84,9 +83,6 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
                         description: availability(entry),
                         disabled: !isAvailable(entry),
                     }))} />}
-            {selectedFleet && <span className="text-sm text-muted">
-                {selectedFleet.ships.map((ship) => ship.name).join(', ')}
-            </span>}
         </label>
 
         {error && <ErrorText>{error}</ErrorText>}

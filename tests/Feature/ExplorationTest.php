@@ -15,16 +15,19 @@ class ExplorationTest extends TestCase
     {
         $this->signInPlayer(level: 1);
 
-        $response = $this->getJson('/api/exploration')->assertOk()
+        $this->getJson('/api/exploration')->assertOk()
+            ->assertJsonPath('unlockedSeaIds', ['lantern-sea'])
+            ->assertJsonPath('defeatedBossIds', [])
+            ->assertJsonPath('level', 1)
+            ->assertJsonPath('fleets', []);
+
+        $response = $this->getJson('/api/world')->assertOk()
             ->assertJsonCount(5, 'seas')
             ->assertJsonPath('seas.0.id', 'lantern-sea')
-            ->assertJsonPath('seas.0.unlocked', true)
             ->assertJsonPath('seas.0.minLevel', 1)
             ->assertJsonPath('seas.0.maxLevel', 10)
             ->assertJsonPath('seas.0.danger', 'low')
-            ->assertJsonPath('seas.1.unlocked', false)
-            ->assertJsonPath('seas.1.missions', [])
-            ->assertJsonPath('fleets', []);
+            ->assertJsonCount(4, 'seas.1.missions');
 
         $this->assertSame([
             'beacon-roads-salvage', 'beacon-roads-battle', 'longwake-reach-salvage', 'longwake-reach-battle',
@@ -45,18 +48,20 @@ class ExplorationTest extends TestCase
         $this->signInPlayer(level: 9);
 
         $this->getJson('/api/exploration')->assertOk()
-            ->assertJsonCount(4, 'seas.0.missions')
             ->assertJsonPath('gameCompleted', false)
+            ->assertJsonPath('level', 9)
+            ->assertJsonPath('defeatedBossIds', [])
+            ->assertJsonPath('unlockedSeaIds', ['lantern-sea']);
+        $this->getJson('/api/world')->assertOk()
+            ->assertJsonCount(4, 'seas.0.missions')
+            ->assertJsonPath('seas.0.boss.id', 'black-lantern')
             ->assertJsonPath('seas.0.boss.missionId', 'lantern-sea-boss')
             ->assertJsonPath('seas.0.boss.name', 'The Black Lantern')
             ->assertJsonPath('seas.0.boss.minLevel', 10)
-            ->assertJsonPath('seas.0.boss.levelReached', false)
             ->assertJsonPath('seas.0.boss.shipCount', 2)
             ->assertJsonPath('seas.0.boss.sprite', ['faction' => 'boss-black-lantern', 'type' => 'brig'])
             ->assertJsonPath('seas.0.boss.xp', 2_000)
-            ->assertJsonPath('seas.0.boss.gold', 30_000)
-            ->assertJsonPath('seas.0.boss.defeated', false)
-            ->assertJsonPath('seas.1.unlocked', false);
+            ->assertJsonPath('seas.0.boss.gold', 30_000);
     }
 
     public function test_a_boss_victory_opens_the_next_sea(): void
@@ -65,10 +70,8 @@ class ExplorationTest extends TestCase
         Player::sole()->bossVictories()->create(['boss_id' => 'black-lantern']);
 
         $this->getJson('/api/exploration')->assertOk()
-            ->assertJsonPath('seas.0.boss.defeated', true)
-            ->assertJsonPath('seas.1.unlocked', true)
-            ->assertJsonCount(4, 'seas.1.missions')
-            ->assertJsonPath('seas.2.unlocked', false);
+            ->assertJsonPath('defeatedBossIds', ['black-lantern'])
+            ->assertJsonPath('unlockedSeaIds', ['lantern-sea', 'trade-wind-sea']);
     }
 
     public function test_salvage_sends_a_fleet_away_and_pays_gold_on_return(): void
@@ -81,12 +84,10 @@ class ExplorationTest extends TestCase
         $spare = $player->fleets()->where('name', 'Fleet 2')->sole()->id;
 
         // Longwake Reach covers levels 6–10.
-        $this->getJson('/api/exploration')->assertOk()
+        $this->getJson('/api/world')->assertOk()
             ->assertJsonPath('seas.0.missions.0.minLevel', 1)
-            ->assertJsonPath('seas.0.missions.0.levelReached', true)
             ->assertJsonPath('seas.0.missions.2.id', 'longwake-reach-salvage')
-            ->assertJsonPath('seas.0.missions.2.minLevel', 6)
-            ->assertJsonPath('seas.0.missions.2.levelReached', false);
+            ->assertJsonPath('seas.0.missions.2.minLevel', 6);
         $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'longwake-reach-salvage', 'hours' => 2])
             ->assertUnprocessable()->assertJsonValidationErrors('missionId');
         $this->assertFalse($player->fleets()->whereHas('salvageDispatch')->exists());
@@ -168,6 +169,7 @@ class ExplorationTest extends TestCase
     public function test_guests_cannot_view_exploration_or_salvage(): void
     {
         $this->getJson('/api/exploration')->assertUnauthorized();
+        $this->getJson('/api/world')->assertUnauthorized();
         $this->postJson('/api/salvage', ['fleetId' => 1, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])->assertUnauthorized();
     }
 
