@@ -1,4 +1,4 @@
-import { WeaponName } from '../../shared/WeaponName';
+import { rarityText, WeaponName } from '../../shared/WeaponName';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, request } from '../../shared/request';
@@ -6,7 +6,11 @@ import { showNotice } from '../../shared/notice';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
-import { isUnderRepair, parts, stats } from '../../shared/shipData';
+import { ConfirmDialog } from '../../shared/ConfirmDialog';
+import { Select } from '../../shared/Select';
+import type { Weapon } from '../../shared/weaponData';
+import { isBuilt, isUnderRepair, parts, stats } from '../../shared/shipData';
+import { buildHoursOf, ConstructionProgress } from '../../shared/ConstructionProgress';
 import type { Ship } from '../../shared/shipData';
 import { Button, Details, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 
@@ -20,27 +24,32 @@ interface ShipsPageProps {
     ships: Ship[];
     /** Trips of the ships whose fleet is away on salvage, by ship id. */
     away: Record<number, AwayTrip>;
-    /** Ships at sea (in battle or away on salvage), by id, with the reason: they cannot be upgraded. */
     locked: ReadonlyMap<number, string>;
     now: number;
+    buildHours: { type: string; faction: string; buildHours: number }[];
     onRename: (id: number, name: string) => void;
+    weapons: Weapon[];
+    onEquip: (shipId: number, weaponId: number) => Promise<void>;
     /** Open this ship's part upgrades in the Shipyard. */
     onUpgrade: (id: number) => void;
 }
 
-export function ShipsPage({ ships, away, locked, now, onRename, onUpgrade }: ShipsPageProps) {
+export const underConstruction = 'Under construction';
+
+export function ShipsPage({ ships, away, locked, now, buildHours, weapons, onRename, onEquip, onUpgrade }: ShipsPageProps) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
 
     return <Panel>
         {selected ? <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <ul className="grid content-start gap-2" aria-label="Owned ships">
+            <ul className="grid auto-rows-fr content-start gap-2 self-start" aria-label="Owned ships">
                 {ships.map((ship) => <li key={ship.id}>
                     <button type="button" aria-pressed={selected.id === ship.id} onClick={() => setSelectedId(ship.id)}
-                        className="flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
-                        <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
+                        className="flex h-full w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
+                        <ShipPortrait faction={ship.faction} type={ship.type}
+                            className={`w-12 shrink-0 ${locked.get(ship.id) === underConstruction ? 'opacity-40 grayscale' : ''}`} />
                         <span className="grid min-w-0 gap-0.5">
-                            <strong className="wrap-anywhere">{ship.name}</strong>
+                            <strong className="truncate" title={ship.name}>{ship.name}</strong>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
                             {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
@@ -49,7 +58,8 @@ export function ShipsPage({ ships, away, locked, now, onRename, onUpgrade }: Shi
                 </li>)}
             </ul>
             <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
-                <ShipDetails key={selected.id} ship={selected} trip={away[selected.id]} locked={locked.get(selected.id)} now={now} onRename={(name) => onRename(selected.id, name)}
+                <ShipDetails key={selected.id} ship={selected} buildHours={buildHoursOf(selected, buildHours)} trip={away[selected.id]} ships={ships} lockedShips={locked} locked={locked.get(selected.id)} now={now} onRename={(name) => onRename(selected.id, name)}
+                    weapons={weapons} onEquip={(weaponId) => onEquip(selected.id, weaponId)}
                     onUpgrade={() => onUpgrade(selected.id)} />
             </div>
         </div> : <p className="text-muted">No owned ships.</p>}
@@ -60,18 +70,70 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 
 interface ShipDetailsProps {
     ship: Ship;
+    buildHours: number;
     trip: AwayTrip | undefined;
+    ships: Ship[];
+    lockedShips: ReadonlyMap<number, string>;
     /** Why the ship cannot be upgraded right now, if it is at sea. */
     locked: string | undefined;
     now: number;
     onRename: (name: string) => void;
+    weapons: Weapon[];
+    onEquip: (weaponId: number) => Promise<void>;
     onUpgrade: () => void;
 }
 
-function ShipDetails({ ship, trip, locked, now, onRename, onUpgrade }: ShipDetailsProps) {
+function ShipDetails({ ship, buildHours, trip, ships, lockedShips, locked, now, weapons, onRename, onEquip, onUpgrade }: ShipDetailsProps) {
     const [name, setName] = useState(ship.name);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
+    const [equipping, setEquipping] = useState(false);
+    const [equipError, setEquipError] = useState('');
+    const equipped = weapons.find((weapon) => weapon.shipId === ship.id);
+    const [swap, setSwap] = useState<{ weapon: Weapon; holder: Ship } | null>(null);
+    const holderOf = (weapon: Weapon) => ships.find((entry) => entry.id === weapon.shipId);
+    const choices = [...weapons].sort((a, b) => Number(a.shipId !== ship.id) - Number(b.shipId !== ship.id)
+        || Number(a.shipId !== null) - Number(b.shipId !== null));
+
+    function weaponLabel(weapon: Weapon) {
+        return weapon.name + (weapon.enhancement > 0 ? ` +${weapon.enhancement}` : '');
+    }
+
+    function describe(weapon: Weapon) {
+        if (weapon.shipId === ship.id) return `Equipped · ${weapon.rarity}`;
+        const holder = holderOf(weapon);
+        if (!holder) return `In inventory · ${weapon.rarity}`;
+        const lock = lockedShips.get(holder.id);
+        return `On ${holder.name}${lock ? ` · ${lock.toLowerCase()}` : ''} · ${weapon.rarity}`;
+    }
+
+    function choose(value: string) {
+        const weapon = choices.find((entry) => entry.id === Number(value));
+        if (!weapon || weapon.id === equipped?.id) return;
+        const holder = holderOf(weapon);
+        if (holder) setSwap({ weapon, holder });
+        else void equip(weapon);
+    }
+
+    async function equip(weapon: Weapon) {
+        setEquipping(true);
+        setEquipError('');
+
+        try {
+            await onEquip(weapon.id);
+            showNotice(`${weapon.name} equipped.`);
+        } catch (failure) {
+            setEquipError(errorMessage(failure));
+        } finally {
+            setEquipping(false);
+        }
+    }
+
+    async function confirmSwap(weapon: Weapon, holder: Ship) {
+        await onEquip(weapon.id);
+        setSwap(null);
+        showNotice(`${ship.name} and ${holder.name} swapped weapons.`);
+    }
 
     async function rename(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -92,12 +154,18 @@ function ShipDetails({ ship, trip, locked, now, onRename, onUpgrade }: ShipDetai
 
     return <>
         <div className="grid justify-items-center gap-3 text-center">
-            <ShipPortrait faction={ship.faction} type={ship.type} className="w-48" />
+            <div className="grid h-40 w-full place-items-center">
+                <ShipPortrait faction={ship.faction} type={ship.type} className="h-full max-w-full" />
+            </div>
             <div className="min-w-0">
                 <p className="text-sm capitalize text-muted">{ship.type}</p>
                 <h3 className="text-xl font-bold wrap-anywhere">{ship.name}</h3>
             </div>
         </div>
+        {!isBuilt(ship, now) && <div className="grid gap-1">
+            <ConstructionProgress ship={ship} buildHours={buildHours} now={now} />
+            <p className="text-xs text-muted">Under construction: its parts and weapon cannot be changed until it is finished.</p>
+        </div>}
         {ship.repair && isUnderRepair(ship, now) && <div className="grid gap-1">
             <RepairProgress ship={{ ...ship, repair: ship.repair }} now={now} />
             <p className="text-xs text-muted">Sunk in battle: it cannot sail into battle or on salvage until repairs finish.</p>
@@ -118,9 +186,23 @@ function ShipDetails({ ship, trip, locked, now, onRename, onUpgrade }: ShipDetai
         </form>
         {error && <ErrorText>{error}</ErrorText>}
         <h4 className={sectionHeading}>Equipped Weapon</h4>
-        <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line bg-deep px-3 py-2">
-            <WeaponName name={ship.weapon.name} rarity={ship.weapon.rarity} enhancement={ship.weapon.enhancement} className="font-bold" />
-            <span className="text-sm capitalize text-muted">{ship.weapon.rarity}</span></p>
+        {locked === undefined && equipped ? <Select aria-label="Equipped weapon" value={String(equipped.id)} disabled={equipping} onChange={choose}
+            options={choices.map((weapon) => ({
+                value: String(weapon.id),
+                label: weaponLabel(weapon),
+                description: describe(weapon),
+                disabled: weapon.shipId !== null && weapon.shipId !== ship.id && lockedShips.has(weapon.shipId),
+                labelClassName: `font-bold ${rarityText[weapon.rarity]}`,
+            }))} />
+            : <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line bg-deep px-3 py-2">
+                <WeaponName name={ship.weapon.name} rarity={ship.weapon.rarity} enhancement={ship.weapon.enhancement} className="font-bold" />
+                <span className="text-sm capitalize text-muted">{ship.weapon.rarity}</span></p>}
+        {equipError && <ErrorText>{equipError}</ErrorText>}
+        {swap && equipped && <ConfirmDialog title="Swap Weapons?" confirmLabel="Swap Weapons" pendingLabel="Swapping…"
+            onConfirm={() => confirmSwap(swap.weapon, swap.holder)} onClose={() => setSwap(null)}>
+            <p><strong className="text-text">{weaponLabel(swap.weapon)}</strong> is equipped on another ship. This ship takes it,
+                and the other ship gets <strong className="text-text">{weaponLabel(equipped)}</strong>.</p>
+        </ConfirmDialog>}
         <h4 className={sectionHeading}>Ship Stats</h4>
         <Details columns items={stats.map(([key, label, unit]) => [label, <>{ship.stats[key]}{unit}</>])} />
         <div className="flex flex-wrap items-center justify-between gap-2">

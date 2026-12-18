@@ -123,13 +123,22 @@ function Burst({ at, delay, large, reducedMotion }: { at: Point; delay: number; 
     const grow: Keyframe[] = reducedMotion ? fade() : [{ opacity: 1, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1)', offset: 0.35 }, { opacity: 0, transform: 'scale(1.25)' }];
     return <g transform={`translate(${at.x} ${at.y}) scale(${size})`}>
         <Animated frames={grow} duration={reducedMotion ? 320 : 420} delay={delay} hidden>
-            <circle r={34} style={{ fill: 'var(--color-fire)' }} opacity={0.75} />
-            <circle r={18} style={{ fill: 'var(--color-hit)' }} />
-            {!reducedMotion && [0, 60, 120, 180, 240, 300].map((angle) => (
-                <rect key={angle} x={30} y={-3} width={22} height={6} rx={3} transform={`rotate(${angle + 15})`} style={{ fill: 'var(--color-gold-light)' }} />
+            {!reducedMotion && [0, 45, 90, 135, 180, 225, 270, 315].map((angle, index) => (
+                <path key={angle} d={`M 14 -2.5 L ${index % 2 === 0 ? 58 : 46} 0 L 14 2.5 Z`} transform={`rotate(${angle + 20})`} style={{ fill: 'var(--color-gold-light)' }} />
             ))}
+            <path d={spikes(12, 38, 16)} style={{ fill: 'var(--color-fire)' }} opacity={0.8} />
+            <path d={spikes(10, 20, 8, 18)} style={{ fill: 'var(--color-hit)' }} />
         </Animated>
     </g>;
+}
+
+function spikes(points: number, outer: number, inner: number, offset = 0) {
+    const corners = Array.from({ length: points * 2 }, (_, index) => {
+        const radius = index % 2 === 0 ? outer * (index % 4 === 0 ? 1 : 0.78) : inner;
+        const angle = (index * Math.PI) / points + (offset * Math.PI) / 180;
+        return `${(Math.cos(angle) * radius).toFixed(1)} ${(Math.sin(angle) * radius).toFixed(1)}`;
+    });
+    return `M ${corners.join(' L ')} Z`;
 }
 
 function Splash({ at, delay, reducedMotion }: { at: Point; delay: number; reducedMotion: boolean }) {

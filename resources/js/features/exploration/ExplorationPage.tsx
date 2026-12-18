@@ -1,9 +1,11 @@
+import { Circle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { errorMessage, request, requestPrefetched } from '../../shared/request';
 import { SalvageProgress } from '../../shared/salvage';
 import { Button, ErrorText, FrameLayers, Panel, ParchmentEdge, framedBox, insetPanel, parchment, woodTexture } from '../../shared/ui';
 import { Spinner } from '../../shared/imageLoading';
 import { Modal } from '../../shared/Modal';
+import { DefeatedStamp } from '../../shared/DefeatedStamp';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { BattleDialog } from '../../shared/BattleDialog';
 import type { BattleChoice } from '../../shared/BattleDialog';
@@ -14,6 +16,14 @@ import { composeExploration } from './explorationData';
 import type { Exploration, ExplorationState, Mission, MissionType, Sea, SeaBoss, SeaDanger, World } from './explorationData';
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
+const maxDanger = 5;
+const dangerCount: Record<SeaDanger, number> = { low: 1, moderate: 2, high: 3, 'very-high': 4, extreme: 5 };
+
+function DangerLevel({ danger }: { danger: SeaDanger }) {
+    return <span className="inline-flex items-center gap-1 text-gold" role="img" aria-label={`${dangerLabels[danger]} danger`} title={dangerLabels[danger]}>
+        {Array.from({ length: maxDanger }, (_, index) => <Circle key={index} className={`size-3 ${index < dangerCount[danger] ? 'fill-current' : 'opacity-50'}`} aria-hidden="true" />)}
+    </span>;
+}
 
 /** Each sea on the chart: its name and outline in the 644 × 483 chart coordinate space, by sea id. Drawn before the data arrives. */
 const chartSeas: { id: string; name: string; points: string }[] = Object.entries({
@@ -57,8 +67,6 @@ interface ExplorationPageProps {
     /** Called once a battle has started, or to return to the one in progress. */
     /** With the id of the battle just started; without one, returns to the battle in progress. */
     onBattle: (battleId?: number) => void;
-    /** The sea whose details open first, e.g. the one just fought in. */
-    initialSeaId?: string | null;
 }
 
 const seaChartUrl = '/maps/sea-map.webp';
@@ -80,7 +88,7 @@ function loadWorld(): Promise<World> {
 }
 
 /** Sea chart where the player picks a sea and sends fleets on salvage and battle missions. */
-export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId = null }: ExplorationPageProps) {
+export function ExplorationPage({ now, onGold, onSalvage, onBattle }: ExplorationPageProps) {
     const [exploration, setExplorationState] = useState<Exploration | null>(() => cachedExploration);
     const setExploration = (result: Exploration) => {
         cachedExploration = result;
@@ -88,7 +96,7 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
     };
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
-    const [selectedId, setSelectedId] = useState<string | null>(initialSeaId);
+    const [selectedId, setSelectedId] = useState<string | null>(null);
     /** The sea whose entry in the list is hovered or focused, tinted on the map too. */
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [salvageMission, setSalvageMission] = useState<Mission | null>(null);
@@ -196,10 +204,10 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
                                     onClick={() => { if (!locked) setSelectedId(id); }}
                                     onMouseEnter={() => setHoveredId(id)} onMouseLeave={() => setHoveredId(null)}
                                     onFocus={() => setHoveredId(id)} onBlur={() => setHoveredId(null)}
-                                    className={'grid min-h-[3.625rem] w-full content-center rounded-md border bg-deep/85 px-3 py-2 text-left transition-colors '
+                                    className={'grid min-h-[3.625rem] w-full content-center rounded-md border px-3 py-2 text-left transition-colors '
                                         + (locked
-                                            ? 'cursor-not-allowed border-line opacity-60 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-muted'
-                                            : 'cursor-pointer border-line hover:border-gold focus-visible:outline-2 focus-visible:outline-gold aria-pressed:border-gold aria-pressed:bg-deep')}>
+                                            ? 'cursor-not-allowed border-line bg-deep/85 opacity-60 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-muted'
+                                            : 'cursor-pointer border-line bg-deep/85 bg-linear-to-r from-gold/10 to-gold/10 hover:border-gold hover:from-gold/15 hover:to-gold/15 focus-visible:outline-2 focus-visible:outline-gold aria-pressed:border-gold aria-pressed:from-gold/20 aria-pressed:to-gold/20')}>
                                     <span className="font-semibold text-text">{name}</span>
                                 </button>
                             </li>;
@@ -214,7 +222,7 @@ export function ExplorationPage({ now, onGold, onSalvage, onBattle, initialSeaId
                             <dl className="grid min-w-0 content-evenly divide-y divide-line/50 text-sm">
                                 {([
                                     ['Levels', `${previewed.minLevel}–${previewed.maxLevel}`],
-                                    ['Danger', dangerLabels[previewed.danger]],
+                                    ['Danger', <DangerLevel danger={previewed.danger} />],
                                     ['Status', seaStatus(previewed)],
                                 ] as const).map(([label, value]) => <div key={label} className="flex min-w-0 flex-wrap justify-between gap-x-3 py-2">
                                     <dt className="text-muted">{label}</dt>
@@ -330,10 +338,10 @@ function SeaDetails({ sea, ...actions }: MissionActions & { sea: Sea }) {
         <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm md:hidden [@media(hover:none)]:flex">
             {([
                 ['Levels', `${sea.minLevel}–${sea.maxLevel}`],
-                ['Danger', dangerLabels[sea.danger]],
-            ] as const).map(([label, value]) => <div key={label} className="flex gap-2">
+                ['Danger', <DangerLevel danger={sea.danger} />],
+            ] as const).map(([label, value]) => <div key={label} className="flex items-center gap-2">
                 <dt className="text-muted">{label}</dt>
-                <dd className="font-semibold">{value}</dd>
+                <dd className="flex items-center font-semibold">{value}</dd>
             </div>)}
         </dl>
         {sea.unlocked
@@ -390,18 +398,19 @@ function BossCard({ boss, fleets, now, inBattle, onBattle }: MissionActions & { 
 
     return <section aria-labelledby="boss-heading" className={`grid gap-2 rounded-md bg-deep px-3 py-2 ${insetPanel}`}>
         <h4 id="boss-heading" className="text-sm font-semibold uppercase tracking-wider text-gold">Boss Battle</h4>
-        <div className="flex items-center gap-3">
-            <ShipPortrait faction={boss.sprite.faction} type={boss.sprite.type} className="w-24 shrink-0 sm:w-32" />
-            <div className="min-w-0">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative grid w-32 shrink-0 place-items-center self-center">
+                <ShipPortrait faction={boss.sprite.faction} type={boss.sprite.type} className={`w-full ${boss.defeated ? 'opacity-60 grayscale' : ''}`} />
+                {boss.defeated && <DefeatedStamp />}
+            </div>
+            <div className="min-w-0 text-center sm:text-left">
                 <span className="font-display text-lg font-bold">{boss.name}</span>
                 <span className="block text-sm">{boss.description}</span>
                 <span className="block text-sm text-muted">Level {boss.level} · {fleetSize}</span>
-                <span className="block text-sm text-muted">First victory: {rewards}</span>
+                <span className="block text-sm text-muted">Reward: {rewards}</span>
             </div>
         </div>
-        {boss.defeated
-            ? <p className="text-sm font-semibold text-gold">Defeated</p>
-            : <Button className="self-end justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
+        {!boss.defeated && <Button className="self-end justify-self-center sm:justify-self-start" disabled={inBattle || !ready || !boss.levelReached}
                 onClick={() => onBattle({
                     missionId: boss.missionId,
                     title: `Challenge ${boss.name}`,

@@ -13,7 +13,7 @@ export function RepairProgress({ ship, now, label }: { ship: Ship & { repair: No
 
     return <div className="grid gap-1" role="status">
         <div className="flex justify-between gap-3 text-sm">
-            <span className="text-gold">{label ?? `${ship.name} · Under repair`}</span>
+            <span className="min-w-0 truncate text-gold" title={label ?? ship.name}>{label ?? `${ship.name} · Under repair`}</span>
             <span className="tabular-nums text-muted">{countdown(ship.repair.completesAt, now)}</span>
         </div>
         <ProgressBar value={percent} max={100} label={`${ship.name} repair progress`} />

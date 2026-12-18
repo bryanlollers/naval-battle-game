@@ -24,9 +24,9 @@ final readonly class BeginBattle
      * @param  list<string>  $playerSkills  Skill ids the player may activate.
      * @param  array<string, list<BossSkill>>  $bossSkills  Boss skills by the flagship's combatant id.
      */
-    public function execute(Player $lockedPlayer, ?int $fleetId, array $combatants, array $playerSkills, array $bossSkills, string $missionId): Battle
+    public function execute(Player $lockedPlayer, ?int $fleetId, array $combatants, array $playerSkills, array $bossSkills, string $missionId, array $enemySkills = []): Battle
     {
-        [$state, $events] = $this->engine->start($combatants, ['player' => $playerSkills], $bossSkills);
+        [$state, $events] = $this->engine->start($combatants, ['player' => $playerSkills, 'enemy' => $enemySkills], $bossSkills);
         $resolved = $this->engine->resolveEnemyTurns($state);
 
         $battle = $lockedPlayer->battles()->create([

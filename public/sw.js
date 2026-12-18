@@ -1,7 +1,7 @@
 // Serves game art from a cache that outlives page visits, so images download once instead of on every visit.
 // Art files keep their names when replaced: bump CACHE after replacing any, and every player downloads them again once.
 // Music is left out: audio is fetched in parts (range requests), which this cache cannot answer.
-const CACHE = 'art-v3';
+const CACHE = 'art-v5';
 const ART = /^\/(assets|brand|characters|frames|maps|skills|textures)\//;
 
 self.addEventListener('install', () => self.skipWaiting());

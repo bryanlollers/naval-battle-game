@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BattleDialog } from '../../shared/BattleDialog';
 import type { BattleChoice } from '../../shared/BattleDialog';
+import { DefeatedStamp } from '../../shared/DefeatedStamp';
 import { CaptainPortrait } from '../../shared/CaptainPortrait';
 import { FactionBadge } from '../../shared/FactionBadge';
 import { ImageGate, LoadingPanel } from '../../shared/imageLoading';
@@ -176,11 +177,10 @@ function CaptainCard({ captain, inBattle, ready, onChallenge }: CaptainCardProps
     return <article aria-labelledby={headingId}
         className={`grid grid-rows-[auto_1fr_auto] gap-3 rounded-lg bg-deep p-3 ${insetPanel}`}>
         <div className="relative">
-            {/* A beaten captain's portrait fades to grayscale. */}
             <CaptainPortrait captainId={captain.captainId} small
-                className={`w-full rounded-md bg-ink/60 ${captain.defeated ? 'grayscale' : ''}`} />
+                className={`w-full rounded-md bg-ink/60 ${captain.defeated ? 'opacity-60 grayscale' : ''}`} />
             <span className="absolute top-1.5 left-1.5 rounded bg-ink/85 px-1.5 py-0.5 text-xs text-gold">Lv {captain.level}</span>
-            {captain.defeated && <span className="absolute top-1.5 right-1.5 rounded bg-ink/85 px-1.5 py-0.5 text-xs text-muted">Defeated</span>}
+            {captain.defeated && <DefeatedStamp />}
         </div>
         <div className="grid content-start gap-0.5">
             <h3 id={headingId} className="leading-tight text-text">{captain.name}</h3>

@@ -81,19 +81,19 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
         {error && <ErrorText>{error}</ErrorText>}
         {fleets.length === 0 && <p className="text-muted">You have no fleets. Create one to send ships on missions.</p>}
         {selected && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <ul className="grid content-start gap-2" aria-label="Fleets">
+            <ul className="grid auto-rows-fr content-start gap-2 self-start" aria-label="Fleets">
                 {fleets.map((fleet) => {
                     const away = fleet.salvage !== null && Date.parse(fleet.salvage.completesAt) > now;
                     const flagship = ships.find((ship) => ship.id === fleet.shipIds[0]);
                     return <li key={fleet.id}>
                         <button type="button" aria-pressed={selected.id === fleet.id} onClick={() => setSelectedId(fleet.id)}
-                            className="flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
+                            className="flex h-full w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
                             {/* The lead ship stands for the fleet; an empty fleet keeps the portrait's space. */}
                             {flagship
                                 ? <ShipPortrait faction={flagship.faction} type={flagship.type} className="w-12 shrink-0" />
                                 : <span className="w-12 shrink-0" aria-hidden="true" />}
                             <span className="grid min-w-0 gap-0.5">
-                                <strong className="wrap-anywhere">{fleet.name}</strong>
+                                <strong className="truncate" title={fleet.name}>{fleet.name}</strong>
                                 <span className="text-xs text-muted">{fleet.shipIds.length} of {maxShips} ships</span>
                                 {away && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
                             </span>
@@ -176,7 +176,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                 <Field label="Fleet name" value={name} maxLength={24} required disabled={locked}
                     onChange={(event) => { setName(event.target.value); setError(''); }} />
             </div>
-            <p className="text-sm text-muted">{order.length} of {maxShips} slots filled</p>
+            <p className="flex h-[calc(2.5rem+2px)] w-36 shrink-0 items-center justify-end text-sm whitespace-nowrap text-muted">{order.length} of {maxShips} slots filled</p>
         </div>
         {away && fleet.salvage && <p className="text-sm text-gold" role="status">
             Salvaging {fleet.salvage.regionName} · returns in <span className="tabular-nums">{countdown(fleet.salvage.completesAt, now)}</span>
@@ -188,11 +188,11 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                 if (!ship) return null;
 
                 return <li key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2">
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
                         <span className="text-muted">{index + 1}.</span>
                         <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
                         <span className="grid min-w-0">
-                            <strong className="wrap-anywhere">{ship.name}</strong>
+                            <strong className="truncate" title={ship.name}>{ship.name}</strong>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {ship.repair && isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy" role="status">
                                 Under repair · <span className="tabular-nums">{countdown(ship.repair.completesAt, now)}</span>

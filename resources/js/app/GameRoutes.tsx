@@ -11,10 +11,11 @@ import { ExplorationPage } from '../features/exploration/ExplorationPage';
 import { FleetPage } from '../features/fleet-management/FleetPage';
 import type { Fleet } from '../features/fleet-management/FleetPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
-import { ShipsPage } from '../features/ship-management/ShipsPage';
+import { ShipsPage, underConstruction } from '../features/ship-management/ShipsPage';
 import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
 import { WeaponsPage } from '../features/weapon-management/WeaponsPage';
+import { rarities } from '../shared/weaponData';
 import type { Foundry, Weapon } from '../shared/weaponData';
 import { ImageGate } from '../shared/imageLoading';
 import { errorMessage, request, requestPrefetched } from '../shared/request';
@@ -32,6 +33,8 @@ interface GameData {
     /** Ships in the active battle. */
     battleShipIds: number[];
     maxFleets: number;
+    stashCapacity: number;
+    inventoryCapacity: number;
     shipyard: Shipyard;
     foundry: Foundry;
     skills: Skills;
@@ -64,11 +67,11 @@ function applyUpdate(data: GameData, update: GameUpdate): GameData {
 
 const placeholderData: GameData = {
     player: {
-        name: '',
+        id: 0, name: '',
         faction: { id: '', name: '', shortName: '', classification: 'naval', motto: '', description: '', selectable: false },
         level: 1, experience: 0, experienceToNextLevel: null, gold: 0,
     },
-    ships: [], weapons: [], fleets: [], battleShipIds: [], maxFleets: 0,
+    ships: [], weapons: [], fleets: [], battleShipIds: [], maxFleets: 0, stashCapacity: 0, inventoryCapacity: 0,
     shipyard: { designs: [], maxUpgradeLevel: 0, upgradeBonusPercent: {} as Shipyard['upgradeBonusPercent'] },
     foundry: { types: [], designs: [], maxEnhancement: 0 },
     skills: { catalog: [], factionSkill: null, loadouts: [], activeLoadout: 1, maxLoadoutSkills: 0 },
@@ -103,6 +106,9 @@ interface GameContext {
     upgradeShip: (shipId: number, part: string) => Promise<void>;
     buyWeapon: (designId: string) => Promise<void>;
     enhanceWeapon: (weaponId: number) => Promise<void>;
+    stashWeapon: (weaponId: number) => Promise<void>;
+    unstashWeapon: (weaponId: number) => Promise<void>;
+    sellWeapon: (weaponId: number) => Promise<void>;
     createFleet: () => Promise<void>;
     saveFleet: (fleetId: number, name: string, shipIds: number[]) => Promise<void>;
     deleteFleet: (fleetId: number) => Promise<void>;
@@ -113,6 +119,22 @@ interface GameContext {
     /** Reload the player's data, e.g. after a battle changed what is locked or under repair. */
     reload: () => void;
 }
+
+function takeFreshUnlocks(kind: string, playerId: number, ids: string[]): Set<string> {
+    try {
+        const key = `seen-${kind}:${playerId}`;
+        const saved = localStorage.getItem(key);
+        const parsed: unknown = saved === null ? [] : JSON.parse(saved);
+        const seen = new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+        const fresh = ids.filter((id) => !seen.has(id));
+        if (fresh.length > 0) localStorage.setItem(key, JSON.stringify([...seen, ...fresh]));
+        return new Set(saved === null ? [] : fresh);
+    } catch {
+        return new Set();
+    }
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Longest wait between clock updates in the layout, in milliseconds. */
 const MAX_CLOCK_WAIT = 60_000;
@@ -194,6 +216,29 @@ export function GameLayout() {
         }
     }, [data, now]);
 
+    useEffect(() => {
+        if (!data) return;
+        const freshDesigns = takeFreshUnlocks('foundry-designs', data.player.id, data.foundry.designs.map((design) => design.designId));
+        if (freshDesigns.size > 0) {
+            const freshRarities = rarities.filter((rarity) => data.foundry.designs
+                .some((design) => design.rarity === rarity && freshDesigns.has(design.designId))).map(capitalize);
+            showTimerNotice({
+                title: 'New Weapons Available',
+                message: `${freshRarities.join(', ')} weapons are now for sale in the Foundry.`,
+            });
+        }
+        const unlockedSkills = data.skills.catalog.filter((skill) => skill.state !== 'locked');
+        const freshSkillIds = takeFreshUnlocks('research', data.player.id, unlockedSkills.map((skill) => skill.id));
+        const freshSkills = unlockedSkills.filter((skill) => freshSkillIds.has(skill.id));
+        if (freshSkills.length > 0) {
+            const others = freshSkills.length - 1;
+            showTimerNotice({
+                title: 'New Research Available',
+                message: `${freshSkills[0].name}${others > 0 ? ` and ${others} more` : ''} can be researched in the Captain’s Quarters.`,
+            });
+        }
+    }, [data]);
+
     // Reload once a fleet returns from salvage so the server pays out its gold.
     const returned = data?.fleets.filter((fleet) => fleet.salvage && Date.parse(fleet.salvage.completesAt) <= now).length ?? 0;
     useEffect(() => {
@@ -211,7 +256,7 @@ export function GameLayout() {
         return {
             data,
             builtShips,
-            usableWeapons: data.weapons.filter((weapon) => weapon.shipId === null || builtIds.has(weapon.shipId)),
+            usableWeapons: data.weapons.filter((weapon) => !weapon.stashed && (weapon.shipId === null || builtIds.has(weapon.shipId))),
             renameShip(id, name) {
                 setData((current) => current && ({
                     ...current, ships: current.ships.map((ship) => ship.id === id ? { ...ship, name } : ship),
@@ -231,6 +276,16 @@ export function GameLayout() {
             },
             async buyWeapon(designId) {
                 update(await request<GameUpdate>('/api/weapons', { method: 'POST', data: { designId } }));
+            },
+            async unstashWeapon(weaponId) {
+                update(await request<GameUpdate>(`/api/weapons/${weaponId}/stash`, { method: 'DELETE' }));
+            },
+            async sellWeapon(weaponId) {
+                const changes = await request<GameUpdate>(`/api/weapons/${weaponId}`, { method: 'DELETE' });
+                setData((current) => current && applyUpdate({ ...current, weapons: current.weapons.filter((weapon) => weapon.id !== weaponId) }, changes));
+            },
+            async stashWeapon(weaponId) {
+                update(await request<GameUpdate>(`/api/weapons/${weaponId}/stash`, { method: 'POST' }));
             },
             async enhanceWeapon(weaponId) {
                 update(await request<GameUpdate>(`/api/weapons/${weaponId}/enhancements`, { method: 'POST' }));
@@ -262,7 +317,7 @@ export function GameLayout() {
         return {
             data: placeholderData, builtShips: [], usableWeapons: [],
             renameShip() {}, renamePlayer() {},
-            equipWeapon: wait, buildShip: wait, upgradeShip: wait, buyWeapon: wait, enhanceWeapon: wait,
+            equipWeapon: wait, buildShip: wait, upgradeShip: wait, buyWeapon: wait, enhanceWeapon: wait, stashWeapon: wait, unstashWeapon: wait, sellWeapon: wait,
             createFleet: wait, saveFleet: wait, deleteFleet: wait, researchSkill: wait, saveLoadout: wait, activateLoadout: wait,
             setGold, reload: () => setAttempt((current) => current + 1),
         };
@@ -317,14 +372,19 @@ function lockedShips(data: GameData, now: number): ReadonlyMap<number, string> {
 }
 
 export function ShipsRoute() {
-    const { data, builtShips, renameShip } = useGame();
+    const { data, builtShips, usableWeapons, renameShip, equipWeapon } = useGame();
     const now = useNow();
     // Ships whose fleet is away on salvage, with that trip.
     const away = Object.fromEntries(data.fleets.flatMap(({ name, salvage, shipIds }) => salvage && Date.parse(salvage.completesAt) > now
         ? shipIds.map((id) => [id, { fleetName: name, salvage }])
         : []));
     const navigate = useNavigate();
-    return <ShipsPage ships={builtShips} away={away} locked={lockedShips(data, now)} now={now} onRename={renameShip}
+    const locked = new Map(lockedShips(data, now));
+    for (const ship of data.ships) {
+        if (!builtShips.includes(ship)) locked.set(ship.id, underConstruction);
+    }
+    return <ShipsPage ships={data.ships} away={away} locked={locked} now={now} buildHours={data.shipyard.designs} onRename={renameShip}
+        weapons={usableWeapons} onEquip={equipWeapon}
         onUpgrade={(shipId) => navigate('/shipyard', { state: { upgradeShipId: shipId } })} />;
 }
 
@@ -335,11 +395,20 @@ export function FleetRoute() {
         onCreate={createFleet} onSave={saveFleet} onDelete={deleteFleet} />;
 }
 
+function inventoryWeapons(data: GameData): Weapon[] {
+    return data.weapons.filter((weapon) => !weapon.stashed);
+}
+
 export function WeaponsRoute() {
-    const { data, builtShips, usableWeapons, equipWeapon } = useGame();
+    const { data, builtShips, equipWeapon, stashWeapon, unstashWeapon, sellWeapon } = useGame();
     const now = useNow();
     const navigate = useNavigate();
-    return <WeaponsPage ships={builtShips} weapons={usableWeapons} locked={lockedShips(data, now)} onEquip={equipWeapon}
+    const building = new Set(data.ships.filter((ship) => !builtShips.includes(ship)).map((ship) => ship.id));
+    const locked = new Map(lockedShips(data, now));
+    for (const id of building) locked.set(id, 'Under construction');
+    return <WeaponsPage ships={data.ships} weapons={inventoryWeapons(data)} inventoryCapacity={data.inventoryCapacity}
+        stash={data.weapons.filter((weapon) => weapon.stashed)} stashCapacity={data.stashCapacity}
+        locked={locked} building={building} onEquip={equipWeapon} onStash={stashWeapon} onUnstash={unstashWeapon} onSell={sellWeapon}
         onUpgrade={(weaponId) => navigate('/foundry', { state: { upgradeWeaponId: weaponId } })} />;
 }
 
@@ -349,7 +418,8 @@ export function ShipyardRoute() {
     // Sent from Ship Management: open the Upgrade tab on that ship.
     const shipId = (useLocation().state as { upgradeShipId?: number } | null)?.upgradeShipId ?? null;
     return <ShipyardPage ships={builtShips} underConstruction={data.ships.filter((ship) => !builtShips.includes(ship))} now={now}
-        shipyard={data.shipyard} gold={data.player.gold} locked={lockedShips(data, now)} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
+        shipyard={data.shipyard} gold={data.player.gold} locked={lockedShips(data, now)}
+        inventoryFull={inventoryWeapons(data).length >= data.inventoryCapacity} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
 }
 
 export function FoundryRoute() {
@@ -357,8 +427,8 @@ export function FoundryRoute() {
     const now = useNow();
     // Sent from Weapons Management: open the Upgrade tab on that weapon.
     const weaponId = (useLocation().state as { upgradeWeaponId?: number } | null)?.upgradeWeaponId ?? null;
-    return <FoundryPage foundry={data.foundry} weapons={data.weapons} ships={builtShips} gold={data.player.gold} locked={lockedShips(data, now)}
-        onBuy={buyWeapon} onEnhance={enhanceWeapon} initialUpgradeWeaponId={weaponId} />;
+    return <FoundryPage foundry={data.foundry} weapons={inventoryWeapons(data)} ships={builtShips} gold={data.player.gold} locked={lockedShips(data, now)}
+        inventoryFull={inventoryWeapons(data).length >= data.inventoryCapacity} inventoryCapacity={data.inventoryCapacity} onBuy={buyWeapon} onEnhance={enhanceWeapon} initialUpgradeWeaponId={weaponId} />;
 }
 
 export function QuartersRoute() {
@@ -372,9 +442,7 @@ export function ExplorationRoute() {
     const { setGold, reload } = useGame();
     const now = useNow();
     const navigate = useNavigate();
-    // After a won battle, the chart reopens the sea it was fought in.
-    const seaId = (useLocation().state as { seaId?: string } | null)?.seaId ?? null;
-    return <ExplorationPage now={now} onGold={setGold} onSalvage={reload} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} initialSeaId={seaId} />;
+    return <ExplorationPage now={now} onGold={setGold} onSalvage={reload} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
 }
 
 export function ChallengesRoute() {
@@ -400,8 +468,7 @@ export function BattleRoute() {
         <BattlePage key={battleId ?? 'active'} battleId={battleId} onExit={(exit) => {
             reload();
             if (exit?.challengeFaction) navigate(`/challenges?faction=${encodeURIComponent(exit.challengeFaction)}`);
-            else if (exit === null) navigate('/exploration');
-            else if (exit.victory) navigate('/exploration', { state: { seaId: exit.seaId } });
+            else if (exit === null || exit.victory) navigate('/exploration');
             else navigate('/docks');
         }} />
     </Suspense>;

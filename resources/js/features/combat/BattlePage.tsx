@@ -5,14 +5,13 @@ import { CaptainPortrait } from '../../shared/CaptainPortrait';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { errorMessage, request } from '../../shared/request';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { WeaponName } from '../../shared/WeaponName';
-import { targetingLabel } from '../../shared/weaponData';
 import { Button, ErrorText, FrameLayers, Panel, ParchmentEdge, framedBox, parchment } from '../../shared/ui';
+import { VolumeMenu } from '../../shared/VolumeMenu';
 import type { Battle } from './battle';
 import { activeUnit, unitById } from './battle';
 import { battleBackground, chooseBackground } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
-import { BattleScene } from './BattleScene';
+import { BattleScene, FleetStatus } from './BattleScene';
 import { loadCatalog } from './catalog';
 import type { CaptainSkill, Catalog } from './catalog';
 import { SkillPopup } from './SkillPopup';
@@ -20,7 +19,7 @@ import { playFire, playShot, playSkill } from './sounds';
 import { beats, describeAll, openingBattle, outcomeLabels, playBeat, timeline, toBattle, withBossSkills } from './serverBattle';
 import type { ActionType, ServerBattle, Volley } from './serverBattle';
 
-const actionButton = 'size-[72px] shrink-0 flex-col gap-1 px-1 py-1 text-[.78rem] max-[510px]:size-14 max-[510px]:gap-0.5 max-[510px]:text-[.7rem]';
+const actionButton = 'w-full justify-start! gap-1.5 rounded-none! pl-1 pr-2 py-0! min-h-0 text-left text-xs uppercase tracking-wide max-[510px]:text-[.7rem] flex-1 aria-pressed:bg-[color-mix(in_srgb,var(--color-gold)_15%,var(--color-raised))]!';
 const label = 'text-[.72rem] font-bold uppercase tracking-[.12em]';
 const hitHoldMs = 1000;
 const quietBeatMs = 400;
@@ -40,10 +39,9 @@ function actionId(): string {
 
 /**
  * How the player left the battle screen: after a finished battle (won or not), or with no battle to show.
- * seaId: the sea an exploration battle was fought in, so a victory reopens it.
  * challengeFaction: the faction of the Faction Challenge fought, so the player returns to its roster; null otherwise.
  */
-export type BattleExit = { victory: boolean; seaId: string | null; challengeFaction: string | null } | null;
+export type BattleExit = { victory: boolean; challengeFaction: string | null } | null;
 
 /**
  * The player's battle, resolved by the server. Loads the battle just started when given its id, so one that ended on
@@ -87,7 +85,7 @@ export function BattlePage({ battleId = null, onExit }: { battleId?: number | nu
     }
 
     return <Encounter key={loaded.battle.id} catalog={loaded.catalog} initial={loaded.battle} url={`/api/battles/${loaded.battle.id}`}
-        onExit={(battle) => onExit({ victory: battle.outcome === 'victory', seaId: battle.seaId, challengeFaction: battle.challenge?.faction ?? null })} />;
+        onExit={(battle) => onExit({ victory: battle.outcome === 'victory', challengeFaction: battle.challenge?.faction ?? null })} />;
 }
 
 interface EncounterProps {
@@ -292,6 +290,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
             </div>
             <div className="flex flex-wrap gap-2">
                 {children}
+                <VolumeMenu />
                 {!server.outcome && <Button className="whitespace-nowrap text-[.82rem]" disabled={pending || animating} onClick={() => setEscaping(true)}>
                     Escape Battle
                 </Button>}
@@ -312,10 +311,10 @@ export function Encounter({ catalog, initial, url, practice = false, background,
             }}>
                 <FrameLayers frame="panel" className="bg-deep" />
                 <div className="relative -z-[5] -m-[calc(var(--frame-w)-3px)] overflow-hidden bg-deep">
-                    <BattleScene battle={display} background={background ?? (server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-'))))} selecting={selecting} selected={selected} onSelect={select} aimed={aimed} volleys={volleys} onReady={sceneReady} />
-                    <div className="absolute top-[15px] left-[15px] flex items-center gap-2 rounded border border-brass bg-deep/95 px-2 py-[5px]
-                        max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
-                        <span className={`${label} whitespace-nowrap text-gold max-[510px]:text-[.62rem]`}>Round {display.round} / {server.maxRounds}</span>
+                    <BattleScene battle={display} background={background ?? (server.boss ? chooseBackground(server.boss.background) : battleBackground(server.id, server.combatants.some((ship) => ship.side === 'enemy' && ship.designId.startsWith('dreadtide-legion-'))))} selecting={selecting} numbered={targeting?.kind === 'attack' && needed > 1} selected={selected} onSelect={select} aimed={aimed} volleys={volleys} onReady={sceneReady} />
+                    <div className="absolute top-[15px] left-[15px] flex h-12 items-center gap-2 bg-deep/50 px-2 py-[5px]
+                        max-[510px]:h-9 max-[510px]:top-[5px] max-[510px]:left-[5px] max-[510px]:gap-[5px] max-[510px]:px-[5px] max-[510px]:py-[3px]">
+                        <span className={`${label} w-[6.5em] shrink-0 text-center whitespace-nowrap tabular-nums text-gold max-[510px]:text-[.62rem]`}>Round {display.round}</span>
                         {display.queue.length > 0 && <ol className="flex gap-1" aria-label="Turn order">
                             {display.queue.map((id, index) => {
                                 const unit = unitById(display, id);
@@ -332,39 +331,27 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                         <h2 className="text-xl font-bold text-gold [text-shadow:0_2px_4px_rgb(0_0_0),0_0_12px_rgb(0_0_0/.9)] max-[510px]:text-lg" aria-live="polite">{turnOf ? `${turnOf.name}’s Turn` : 'Battle Over'}</h2>
                         <p className="text-sm font-bold [text-shadow:0_1px_3px_rgb(0_0_0),0_0_10px_rgb(0_0_0/.9)] max-[510px]:text-xs" aria-live="polite">{status}</p>
                     </div>
-                    <div className="pointer-events-none absolute inset-x-[15px] bottom-[15px] flex flex-col gap-2
-                        max-[760px]:pointer-events-auto max-[760px]:static max-[760px]:border-t max-[760px]:border-brass max-[760px]:p-2">
-                    <div className="flex items-stretch justify-between gap-3 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-2">
-                        <section className="pointer-events-auto w-min rounded border border-brass bg-deep/95 px-4 py-3 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-2" aria-label="Actions">
-                            <div className="flex gap-1.5">
-                                <Button ref={attackButton} variant="primary" className={actionButton} disabled={!playerTurn}
+                    <div className="pointer-events-none absolute inset-x-[15px] bottom-[15px] flex items-end justify-start gap-2 max-[510px]:inset-x-[5px] max-[510px]:bottom-[5px]">
+                        <div className="pointer-events-auto flex items-start bg-deep/50 p-2.5 max-[510px]:p-1.5"><FleetStatus battle={display} /></div>
+                        {playerTurn && <section className="pointer-events-auto relative w-38 shrink-0 bg-deep/50 max-[510px]:w-30" aria-label="Actions">
+                            <div className="invisible w-0 overflow-hidden p-2.5 max-[510px]:p-1.5" aria-hidden="true" inert><FleetStatus battle={display} rows={3} /></div>
+                            <div className="absolute inset-0 flex flex-col gap-0.5 p-1">
+                                {ready ? <Button ref={attackButton} variant="confirm" className={actionButton} onClick={confirmTargets}>
+                                    <LocateFixed className="size-4 shrink-0 max-[510px]:size-3.5" aria-hidden="true" /> Confirm</Button>
+                                : <Button ref={attackButton} className={actionButton} disabled={!playerTurn}
                                     aria-pressed={playerTurn && controls.attackTargets > 0 ? targeting?.kind === 'attack' : undefined}
-                                    onClick={startAttack}><Swords className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Attack</Button>
+                                    onClick={startAttack}><Swords className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Attack</Button>}
                                 <Button className={actionButton} disabled={!playerTurn || !skillUsable}
                                     title={skillOptions.length === 0 ? 'No skills in the loadout' : !skillUsable ? 'No usable skills now' : undefined}
                                     aria-haspopup="dialog" aria-expanded={skillsOpen || targeting?.kind === 'skill'}
                                     onClick={() => { const open = !skillsOpen; cancelTargeting(); setSkillsOpen(open); }}>
-                                    <BookOpen className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Skill</Button>
+                                    <BookOpen className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Skill</Button>
                                 <Button className={actionButton} disabled={!playerTurn} onClick={() => submit('defend')}>
-                                    <Shield className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Defend</Button>
+                                    <Shield className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Defend</Button>
                                 <Button className={actionButton} disabled={!playerTurn || !controls.canWait} onClick={() => submit('wait')}>
-                                    <Hourglass className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Wait</Button>
-                                <Button variant="confirm" className={`${actionButton} ${selecting ? '' : 'invisible'}`} disabled={!ready} inert={!selecting}
-                                    onClick={confirmTargets}><LocateFixed className="size-7 shrink-0 max-[510px]:size-6" aria-hidden="true" /> Confirm</Button>
-                            </div>
-                        </section>
-                        {active && <section className="pointer-events-auto flex w-[22rem] items-center rounded border border-brass bg-deep/95 px-3 py-2 max-[760px]:w-auto max-[510px]:px-2 max-[510px]:py-1.5"
-                            aria-labelledby="battle-weapon-heading">
-                            <div className="grid w-full gap-1">
-                                <h2 id="battle-weapon-heading" className="text-sm font-bold leading-tight"><WeaponName name={active.weapon.name} rarity={active.weapon.rarity} enhancement={active.weapon.enhancement} /></h2>
-                                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-xs leading-snug">
-                                        <dt className="text-muted">Damage</dt><dd className="text-right font-semibold">{Math.round((active.stats.attack + active.weapon.damage) * 10) / 10}</dd>
-                                        <dt className="text-muted">Accuracy</dt><dd className="text-right font-semibold">{active.weapon.accuracy}%</dd>
-                                        <dt className="text-muted">Targeting</dt><dd className="text-right font-semibold">{targetingLabel(active.weapon)}</dd>
-                                    </dl>
+                                    <Hourglass className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Wait</Button>
                             </div>
                         </section>}
-                    </div>
                     </div>
                     {skillsOpen && playerTurn && <SkillPopup skills={skillOptions} onChoose={chooseSkill} onClose={() => setSkillsOpen(false)} />}
                     {outcome && <div className="absolute inset-0 grid content-center justify-items-center gap-2.5 bg-ink/80 p-4 text-center">

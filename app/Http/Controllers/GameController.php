@@ -12,7 +12,10 @@ use App\Actions\EnhanceWeapon;
 use App\Actions\EquipWeapon;
 use App\Actions\SaveFleet;
 use App\Actions\SaveSkillLoadout;
+use App\Actions\SellWeapon;
 use App\Actions\StartSkillResearch;
+use App\Actions\StashWeapon;
+use App\Actions\UnstashWeapon;
 use App\Actions\UpgradeShipPart;
 use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\FactionCatalog;
@@ -146,6 +149,30 @@ class GameController extends Controller
         return response()->json($this->inventory($player->refresh(), [$weapon]));
     }
 
+    public function stashWeapon(Request $request, int $weapon, StashWeapon $stash): JsonResponse
+    {
+        $player = $request->user()->player;
+        $stash->execute($player, $weapon);
+
+        return response()->json($this->inventory($player->refresh(), [$weapon]));
+    }
+
+    public function unstashWeapon(Request $request, int $weapon, UnstashWeapon $unstash): JsonResponse
+    {
+        $player = $request->user()->player;
+        $unstash->execute($player, $weapon);
+
+        return response()->json($this->inventory($player->refresh(), [$weapon]));
+    }
+
+    public function sellWeapon(Request $request, int $weapon, SellWeapon $sell): JsonResponse
+    {
+        $player = $request->user()->player;
+        $sell->execute($player, $weapon);
+
+        return response()->json(['player' => $this->player($player->refresh())]);
+    }
+
     public function researchSkill(Request $request): JsonResponse
     {
         $data = $request->validate(['skillId' => ['required', 'string', 'max:40']]);
@@ -235,7 +262,7 @@ class GameController extends Controller
     private function game(Player $player): array
     {
         // Skill and weapon availability both check boss gates: load the victories once for the whole response.
-        $player->loadMissing('bossVictories');
+        $player->load('bossVictories');
 
         return [
             'player' => $this->player($player),
@@ -244,6 +271,8 @@ class GameController extends Controller
             // Ships in the active battle: they cannot be upgraded or change weapons until it ends.
             'battleShipIds' => $player->battleShipIds(),
             'maxFleets' => Fleet::MAX_PER_PLAYER,
+            'inventoryCapacity' => OwnedWeapon::INVENTORY_CAPACITY,
+            'stashCapacity' => OwnedWeapon::STASH_CAPACITY,
             'skills' => $this->skills($player),
             'shipyard' => [
                 'designs' => array_values(array_map(fn (ShipDesign $design): array => [
@@ -298,6 +327,7 @@ class GameController extends Controller
     private function player(Player $player): array
     {
         return [
+            'id' => $player->id,
             'name' => $player->name,
             'faction' => $this->factions->find($player->faction),
             'level' => $player->level,
@@ -347,6 +377,7 @@ class GameController extends Controller
             'weapons' => $weapons->map(fn (OwnedWeapon $weapon): array => [
                 ...$summaries[$weapon->id],
                 'shipId' => $weapon->ship?->id,
+                'stashed' => $weapon->stashed,
             ])->values()->all(),
         ];
     }
@@ -373,6 +404,7 @@ class GameController extends Controller
             'id' => $weapon->id,
             ...$this->weaponDesign($design),
             'enhancement' => $weapon->enhancement,
+            'sellPrice' => $design->sellPrice($weapon->enhancement),
             'baseDamage' => round($design->baseDamage($weapon->enhancement), 1),
             'enhancementCost' => $design->enhancementCost($weapon->enhancement),
             'nextBaseDamage' => $weapon->enhancement < WeaponDesign::MAX_ENHANCEMENT

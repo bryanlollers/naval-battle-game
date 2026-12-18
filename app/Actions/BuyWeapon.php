@@ -46,6 +46,8 @@ final readonly class BuyWeapon
                 throw ValidationException::withMessages(['designId' => "Not enough gold to buy {$design->name}."]);
             }
 
+            $lockedPlayer->ensureInventoryHasRoom('designId', 'The inventory is full. Make room before buying another weapon.');
+
             $lockedPlayer->decrement('gold', $price);
 
             return $lockedPlayer->weapons()->create([

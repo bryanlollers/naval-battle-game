@@ -6,10 +6,10 @@ import { SkillIcon } from '../../shared/SkillIcon';
 
 /** A faction with the exclusive skill its players start with. */
 interface FactionOption extends Faction {
-    skill: { id: string; name: string; description: string; target: 'self' | 'enemy' | 'allies' };
+    skill: { id: string; name: string; description: string; target: 'self' | 'enemy' | 'allies' | 'enemies' };
 }
 
-const targetLabels = { self: 'Own ship', enemy: 'One enemy', allies: 'All allies' } as const;
+const targetLabels = { self: 'Own ship', enemy: 'One enemy', allies: 'All allies', enemies: 'All enemies' } as const;
 import { ImageGate, Spinner } from '../../shared/imageLoading';
 import { errorMessage, post, request } from '../../shared/request';
 import { SignOut } from '../../shared/SignOut';

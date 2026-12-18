@@ -63,6 +63,7 @@ class ChallengeBattleTest extends TestCase
         $this->assertSame($challenge->name, $enemies->last()->snapshot['name']);
         $this->assertSame('flagship', $enemies->last()->snapshot['role']);
         $this->assertSame(ChallengeCatalog::BOSS_LEVEL, $enemies->last()->snapshot['level']);
+        $this->assertSame(['soul-harvest'], Battle::query()->findOrFail($response->json('id'))->state['loadouts']['enemy']);
     }
 
     public function test_the_players_own_faction_can_be_challenged_and_keeps_its_colors(): void

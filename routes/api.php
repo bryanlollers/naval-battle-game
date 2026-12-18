@@ -32,6 +32,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/ships/{ship}/weapon', [GameController::class, 'equipWeapon'])->whereNumber('ship');
         Route::post('/weapons', [GameController::class, 'buyWeapon']);
         Route::post('/weapons/{weapon}/enhancements', [GameController::class, 'enhanceWeapon'])->whereNumber('weapon');
+        Route::post('/weapons/{weapon}/stash', [GameController::class, 'stashWeapon'])->whereNumber('weapon');
+        Route::delete('/weapons/{weapon}/stash', [GameController::class, 'unstashWeapon'])->whereNumber('weapon');
+        Route::delete('/weapons/{weapon}', [GameController::class, 'sellWeapon'])->whereNumber('weapon');
         Route::post('/fleets', [GameController::class, 'createFleet']);
         Route::put('/fleets/{fleet}', [GameController::class, 'saveFleet'])->whereNumber('fleet');
         Route::delete('/fleets/{fleet}', [GameController::class, 'deleteFleet'])->whereNumber('fleet');
