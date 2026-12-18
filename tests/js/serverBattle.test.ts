@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import type { Catalog } from '../../resources/js/features/combat/catalog.ts';
-import { beats, describeAll, openingBattle, playBeat, toBattle, withBossSkills } from '../../resources/js/features/combat/serverBattle.ts';
+import { beats, describeAll, openingBattle, playBeat, timeline, toBattle, withBossSkills } from '../../resources/js/features/combat/serverBattle.ts';
 import type { BattleEvent, ServerBattle, ServerCombatant } from '../../resources/js/features/combat/serverBattle.ts';
 
 const stats = { hullPoints: 100, attack: 10, defense: 0, accuracy: 90, evasion: 0, speed: 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0 };
@@ -67,7 +67,7 @@ describe('server battle playback', () => {
         ], catalog);
 
         assert.deepEqual(played.aimed, ['e1']);
-        assert.deepEqual(played.battle.hits, [{ target: 'e1', damage: 100, missed: false, critical: true }]);
+        assert.deepEqual(played.battle.hits.map(({ sequence: _, ...hit }) => hit), [{ target: 'e1', damage: 100, missed: false, critical: true }]);
         assert.equal(played.battle.hp.e1, 0);
         assert.deepEqual(played.battle.queue, []);
         assert.equal(played.battle.outcome, 'Victory');
@@ -139,20 +139,116 @@ describe('boss battles', () => {
     });
 });
 
-describe('attack sounds', () => {
-    test('a beat yields each volley with its hits and misses in order', async () => {
-        const { volleysOf } = await import('../../resources/js/features/combat/serverBattle.ts');
-        assert.deepEqual(volleysOf([
-            event('attack_started', { attacker: 'p1', targets: ['e1'] }),
-            event('attack_hit', { target: 'e1', critical: false }),
+describe('firing playback', () => {
+    const fleet: ServerBattle = {
+        ...server,
+        queue: ['p1', 'e1', 'e2'],
+        combatants: [combatant('p1', 'player', 1), combatant('e1', 'enemy', 1), combatant('e2', 'enemy', 2)],
+    };
+    const shots = (cues: ReturnType<typeof timeline>) => cues.flatMap((cue) => cue.landing ? [[cue.at, cue.landing.target, cue.landing.result]] : []);
+
+    function playCues(beat: BattleEvent[]) {
+        let shown = toBattle(fleet, catalog, []);
+        return timeline(beat).map((cue, index) => {
+            shown = playBeat(shown, cue.events, catalog, index > 0).battle;
+            return { at: cue.at, hp: { ...shown.hp }, hits: shown.hits.length, battle: shown };
+        });
+    }
+
+    test('a multi-target volley lands each shot on its actual target, staggered', () => {
+        const cues = timeline([
+            event('turn_started', { combatant: 'p1' }),
+            event('attack_started', { attacker: 'p1', targets: ['e2'] }),
+            event('attack_hit', { attacker: 'p1', target: 'e1', critical: false }),
             event('damage_applied', { target: 'e1', amount: 10, hull: 90 }),
-            event('attack_missed', { target: 'e1' }),
-            event('attack_started', { attacker: 'p1', targets: ['e1'], skill: 'rapid-reload' }),
-            event('attack_hit', { target: 'e1', critical: false }),
-            event('damage_applied', { target: 'e1', amount: 90, hull: 0 }),
-            event('ship_destroyed', { combatant: 'e1' }),
+            event('attack_missed', { attacker: 'p1', target: 'e2' }),
             event('turn_ended', { combatant: 'p1' }),
-        ]), [['hit', 'miss'], ['destroyed']]);
-        assert.deepEqual(volleysOf([event('ship_defended', { combatant: 'p1' }), event('turn_ended', { combatant: 'p1' })]), []);
+        ]);
+        assert.deepEqual(cues[0].events.map((entry) => entry.type), ['turn_started'], 'events before the launch play at once');
+        assert.equal(cues[1].at, 0);
+        assert.equal(cues[1].launch?.attacker, 'p1');
+        assert.deepEqual(cues[1].launch?.shots.map((shot) => [shot.target, shot.result, shot.delay]), [['e1', 'hit', 300], ['e2', 'miss', 420]]);
+        assert.deepEqual(shots(cues), [[300, 'e1', 'hit'], [420, 'e2', 'miss']]);
+        assert.deepEqual(cues.at(-1)?.events.map((entry) => entry.type), ['attack_missed', 'turn_ended'], 'end-of-turn events follow in server order');
+    });
+
+    test('repeated shots on one ship apply their damage as each lands', () => {
+        const moments = playCues([
+            event('attack_started', { attacker: 'p1', targets: ['e1'] }),
+            event('attack_hit', { attacker: 'p1', target: 'e1', critical: false }),
+            event('damage_applied', { target: 'e1', amount: 20, hull: 80 }),
+            event('attack_hit', { attacker: 'p1', target: 'e1', critical: false }),
+            event('damage_applied', { target: 'e1', amount: 20, hull: 60 }),
+            event('attack_missed', { attacker: 'p1', target: 'e1' }),
+            event('turn_ended', { combatant: 'p1' }),
+        ]);
+        assert.deepEqual(moments.map((moment) => [moment.at, moment.hp.e1, moment.hits]), [[0, 100, 0], [300, 80, 1], [420, 60, 2], [540, 60, 3]]);
+        assert.deepEqual(moments.at(-1)?.battle.hits.map((hit) => hit.missed), [false, false, true]);
+    });
+
+    test('a lethal hit sinks the ship when it lands, not at launch', () => {
+        const beat = [
+            event('attack_started', { attacker: 'p1', targets: ['e1', 'e2'] }),
+            event('attack_hit', { attacker: 'p1', target: 'e1', critical: false }),
+            event('damage_applied', { target: 'e1', amount: 100, hull: 0 }),
+            event('ship_destroyed', { combatant: 'e1' }),
+            event('attack_hit', { attacker: 'p1', target: 'e2', critical: false }),
+            event('damage_applied', { target: 'e2', amount: 10, hull: 90 }),
+            event('turn_ended', { combatant: 'p1' }),
+        ];
+        assert.deepEqual(shots(timeline(beat)), [[300, 'e1', 'destroyed'], [420, 'e2', 'hit']]);
+        const moments = playCues(beat);
+        assert.deepEqual(moments.map((moment) => [moment.hp.e1, moment.battle.queue.includes('e1')]), [[100, true], [0, false], [0, false]]);
+    });
+
+    test('a Rapid Reload volley launches after the first volley settles', () => {
+        const cues = timeline([
+            event('attack_started', { attacker: 'p1', targets: ['e1'] }),
+            event('attack_hit', { attacker: 'p1', target: 'e1', critical: false }),
+            event('damage_applied', { target: 'e1', amount: 10, hull: 90 }),
+            event('attack_missed', { attacker: 'p1', target: 'e1' }),
+            event('attack_started', { attacker: 'p1', targets: ['e1'], skill: 'rapid-reload', damagePercent: 50 }),
+            event('attack_hit', { attacker: 'p1', target: 'e1', critical: false, skill: 'rapid-reload' }),
+            event('damage_applied', { target: 'e1', amount: 5, hull: 85 }),
+            event('effect_expired', { target: 'p1', skill: 'rapid-reload', reason: 'consumed' }),
+            event('turn_ended', { combatant: 'p1' }),
+        ]);
+        const launches = cues.filter((cue) => cue.launch).map((cue) => cue.at);
+        assert.deepEqual(launches, [0, 470]);
+        assert.deepEqual(shots(cues), [[300, 'e1', 'hit'], [420, 'e1', 'miss'], [770, 'e1', 'hit']]);
+
+        const single = timeline([
+            event('attack_started', { attacker: 'p1', targets: ['e1'] }),
+            event('attack_missed', { attacker: 'p1', target: 'e1' }),
+            event('attack_started', { attacker: 'p1', targets: ['e1'], skill: 'rapid-reload' }),
+            event('attack_missed', { attacker: 'p1', target: 'e1' }),
+        ]);
+        assert.deepEqual(single.filter((cue) => cue.launch).map((cue) => cue.at), [0, 350], 'never sooner than 350 ms after the last launch');
+    });
+
+    test('the beat played cue by cue ends where the server does', () => {
+        const beat = [
+            event('turn_started', { combatant: 'e2' }),
+            event('attack_started', { attacker: 'e2', targets: ['p1'] }),
+            event('attack_hit', { attacker: 'e2', target: 'p1', critical: true }),
+            event('critical_hit', { attacker: 'e2', target: 'p1' }),
+            event('damage_applied', { target: 'p1', amount: 100, hull: 0 }),
+            event('ship_destroyed', { combatant: 'p1' }),
+            event('turn_ended', { combatant: 'e2' }),
+            event('battle_ended', { outcome: 'defeat', round: 1 }),
+        ];
+        const stepped = playCues(beat).at(-1)!.battle;
+        const whole = playBeat(toBattle(fleet, catalog, []), beat, catalog).battle;
+        assert.deepEqual(stepped.hp, whole.hp);
+        assert.deepEqual(stepped.queue, whole.queue);
+        assert.deepEqual(stepped.log, whole.log);
+        assert.deepEqual(stepped.hits, whole.hits);
+        assert.equal(stepped.outcome, 'Defeat');
+        assert.deepEqual(shots(timeline(beat)), [[300, 'p1', 'destroyed']]);
+    });
+
+    test('a beat without an attack plays at once', () => {
+        const cues = timeline([event('ship_defended', { combatant: 'p1' }), event('turn_ended', { combatant: 'p1' })]);
+        assert.deepEqual(cues.map((cue) => [cue.at, cue.events.length, cue.launch]), [[0, 2, undefined]]);
     });
 });

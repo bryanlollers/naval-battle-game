@@ -16,6 +16,7 @@ interface ShipyardPageProps {
     gold: number;
     /** Ships at sea (in battle or away on salvage), by id, with the reason: their parts cannot be upgraded. */
     locked: ReadonlyMap<number, string>;
+    inventoryFull: boolean;
     onBuild: (type: string) => Promise<void>;
     onUpgrade: (shipId: number, part: string) => Promise<void>;
     /** Open on the Upgrade tab with this ship selected, e.g. when sent from Ship Management. */
@@ -26,10 +27,10 @@ const tabs = [['build', 'Build Ships'], ['upgrade', 'Upgrade Ships']] as const;
 type Tab = (typeof tabs)[number][0];
 
 const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold';
-const listButton = 'flex w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
+const listButton = 'flex h-full w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
     + 'hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10';
 
-export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, locked, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
+export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, locked, inventoryFull, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
     const [tab, setTab] = useState<Tab>(initialUpgradeShipId === null ? 'build' : 'upgrade');
 
     return <Panel>
@@ -39,7 +40,7 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, lo
         </div>
         <div role="tabpanel" id={`shipyard-panel-${tab}`} aria-labelledby={`shipyard-tab-${tab}`}>
             {tab === 'build'
-                ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} now={now} gold={gold} onBuild={onBuild} />
+                ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} now={now} gold={gold} inventoryFull={inventoryFull} onBuild={onBuild} />
                 : <UpgradeTab ships={ships} locked={locked} now={now} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
         </div>
     </Panel>;
@@ -50,10 +51,11 @@ interface BuildTabProps {
     underConstruction: Ship[];
     now: number;
     gold: number;
+    inventoryFull: boolean;
     onBuild: (type: string) => Promise<void>;
 }
 
-function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabProps) {
+function BuildTab({ designs, underConstruction, now, gold, inventoryFull, onBuild }: BuildTabProps) {
     const [selectedType, setSelectedType] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -92,8 +94,8 @@ function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabPr
         </ul>
         <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="grid justify-items-center gap-3 text-center">
-                <div className="flex h-56 w-48 items-end justify-center">
-                    <ShipPortrait faction={selected.faction} type={selected.type} className="w-48" />
+                <div className="grid h-40 w-full place-items-center">
+                    <ShipPortrait faction={selected.faction} type={selected.type} className="h-full max-w-full" />
                 </div>
                 <div className="min-w-0">
                     <p className="text-sm text-muted">{selected.role}</p>
@@ -104,11 +106,12 @@ function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabPr
             <h4 className={sectionHeading}>Base Stats</h4>
             <Details columns items={stats.map(([key, label, unit]) => [label, <>{selected.stats[key]}{unit}</>])} />
             <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" disabled={pending || inProgress || gold < selected.cost} onClick={() => build(selected)}>
+                <Button variant="primary" disabled={pending || inProgress || inventoryFull || gold < selected.cost} onClick={() => build(selected)}>
                     <SwapLabel current={pending ? 'Building…' : 'Build'} labels={['Build', 'Building…']} />
                 </Button>
                 <span className="text-sm text-muted"><span className="font-semibold text-gold">{selected.cost.toLocaleString()} gold</span> · {selected.buildHours} hr</span>
                 {inProgress && <p className="text-sm text-muted">A {selected.type} is already under construction.</p>}
+                {inventoryFull && <p className="text-sm text-gold" role="status">The weapon inventory is full. Move weapons to the stash to make room for the new ship's weapon.</p>}
                 {error && <ErrorText>{error}</ErrorText>}
             </div>
             {underConstruction.length > 0 && <>
@@ -116,7 +119,7 @@ function BuildTab({ designs, underConstruction, now, gold, onBuild }: BuildTabPr
                 <ul className="grid gap-2" aria-label="Ships under construction">
                     {underConstruction.map((ship) => <li key={ship.id} className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
                         <ShipPortrait faction={ship.faction} type={ship.type} className="w-10 shrink-0 opacity-60" />
-                        <span className="min-w-0 flex-1 wrap-anywhere">{ship.name}</span>
+                        <span className="min-w-0 flex-1 truncate" title={ship.name}>{ship.name}</span>
                         <span className="text-sm tabular-nums text-gold">
                             <span className="sr-only">Ready in </span>{countdown(ship.completesAt, now)}
                         </span>
@@ -163,13 +166,13 @@ function UpgradeTab({ ships, locked, now, shipyard, gold, onUpgrade, initialShip
     }
 
     return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <ul className="grid content-start gap-2" aria-label="Owned ships">
+        <ul className="grid auto-rows-fr content-start gap-2 self-start" aria-label="Owned ships">
             {ships.map((ship) => <li key={ship.id}>
                 <button type="button" aria-pressed={selected.id === ship.id} className={listButton}
                     onClick={() => { setSelectedId(ship.id); setError(''); }}>
                     <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
                     <span className="grid min-w-0 gap-0.5">
-                        <strong className="wrap-anywhere">{ship.name}</strong>
+                        <strong className="truncate" title={ship.name}>{ship.name}</strong>
                         <span className="text-xs capitalize text-muted">{ship.type}</span>
                         {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
                         {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
@@ -179,7 +182,9 @@ function UpgradeTab({ ships, locked, now, shipyard, gold, onUpgrade, initialShip
         </ul>
         <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="flex items-center gap-4">
-                <ShipPortrait faction={selected.faction} type={selected.type} className="w-24 shrink-0" />
+                <div className="grid h-20 w-24 shrink-0 place-items-center">
+                    <ShipPortrait faction={selected.faction} type={selected.type} className="h-full max-w-full" />
+                </div>
                 <div className="min-w-0">
                     <p className="text-sm capitalize text-muted">{selected.type}</p>
                     <h3 className="text-xl font-bold wrap-anywhere">{selected.name}</h3>

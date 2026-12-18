@@ -84,8 +84,8 @@ class BossProgressionTest extends TestCase
         $this->assertSame($gold + 30_000, $player->refresh()->gold);
 
         $this->getJson('/api/exploration')->assertOk()
-            ->assertJsonPath('seas.0.boss.defeated', true)
-            ->assertJsonPath('seas.1.unlocked', true);
+            ->assertJsonPath('defeatedBossIds', ['black-lantern'])
+            ->assertJsonPath('unlockedSeaIds', ['lantern-sea', 'trade-wind-sea']);
         $this->startBoss($player, 'lantern-sea-boss')->assertUnprocessable()
             ->assertJsonValidationErrors(['missionId' => 'The Black Lantern has already been defeated.']);
     }

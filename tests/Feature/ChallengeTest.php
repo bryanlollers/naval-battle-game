@@ -15,6 +15,11 @@ class ChallengeTest extends TestCase
         $this->signInPlayer(level: 1);
 
         $this->getJson('/api/challenges')->assertOk()
+            ->assertJsonPath('unlockedCaptainIds.0', 'crimson-corsairs-1')
+            ->assertJsonCount(7, 'unlockedCaptainIds')
+            ->assertJsonPath('defeatedCaptainIds', []);
+
+        $this->getJson('/api/challenges/roster')->assertOk()
             ->assertJsonCount(7, 'factions')
             ->assertJsonPath('factions.0.id', 'crimson-corsairs')
             ->assertJsonPath('factions.0.motto', 'Blood and plunder.')
@@ -30,6 +35,7 @@ class ChallengeTest extends TestCase
     public function test_it_needs_a_player(): void
     {
         $this->getJson('/api/challenges')->assertUnauthorized();
+        $this->getJson('/api/challenges/roster')->assertUnauthorized();
 
         $this->actingAs(User::factory()->create())->getJson('/api/challenges')->assertForbidden();
     }

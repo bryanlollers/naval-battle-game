@@ -11,19 +11,30 @@ use App\Data\ChallengeDefinition;
 use App\Data\ChallengeShip;
 use App\Enums\ShipFaction;
 use App\Models\Fleet;
-use App\Models\Player;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ChallengeController extends Controller
 {
     /**
-     * Every faction with its captains, their preset fleets, rewards and the player's progress, in faction catalog order;
-     * and the player's fleets, so a challenge can be started from the page.
+     * Every faction with its captains, their preset fleets and rewards, in faction catalog order. The same for every
+     * player, so the client fetches it once.
      */
+    public function roster(FactionCatalog $factions, ChallengeCatalog $challenges): JsonResponse
+    {
+        return response()->json([
+            'factions' => array_map(fn (array $faction) => [
+                ...$faction,
+                'captains' => array_map(
+                    fn (ChallengeDefinition $challenge) => self::captain($challenge),
+                    $challenges->forFaction(ShipFaction::from($faction['id'])),
+                ),
+            ], $factions->all()),
+        ]);
+    }
+
     public function index(
         Request $request,
-        FactionCatalog $factions,
         ChallengeCatalog $challenges,
         CollectSalvage $collect,
         MissionCatalog $missions,
@@ -40,18 +51,16 @@ class ChallengeController extends Controller
             'activeBattleId' => $player->activeBattle()->value('id'),
             'fleets' => $player->fleets()->with(['slots.ship', 'salvageDispatch'])->get()
                 ->map(fn (Fleet $fleet): array => $fleet->sailingSummary($missions, $world)),
-            'factions' => array_map(fn (array $faction) => [
-                ...$faction,
-                'captains' => array_map(
-                    fn (ChallengeDefinition $challenge) => self::captain($challenge, $player),
-                    $challenges->forFaction(ShipFaction::from($faction['id'])),
-                ),
-            ], $factions->all()),
+            'unlockedCaptainIds' => array_values(array_map(
+                fn (ChallengeDefinition $challenge): string => $challenge->captainId,
+                array_filter($challenges->all(), fn (ChallengeDefinition $challenge): bool => $player->canChallenge($challenge)),
+            )),
+            'defeatedCaptainIds' => $player->challengeVictories->pluck('captain_id')->values()->all(),
         ]);
     }
 
     /** @return array<string, mixed> */
-    private static function captain(ChallengeDefinition $challenge, Player $player): array
+    private static function captain(ChallengeDefinition $challenge): array
     {
         return [
             'captainId' => $challenge->captainId,
@@ -61,8 +70,6 @@ class ChallengeController extends Controller
             'boss' => $challenge->boss,
             'tier' => $challenge->tier,
             'level' => $challenge->level(),
-            'unlocked' => $player->canChallenge($challenge),
-            'defeated' => $player->hasDefeatedCaptain($challenge->captainId),
             'xp' => $challenge->xp,
             'gold' => $challenge->gold,
             'replayXp' => $challenge->replayXp(),

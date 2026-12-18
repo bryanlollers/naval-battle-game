@@ -22,7 +22,7 @@ export const shipSizes: Record<ShipType, ShipSize> = {
 
 /**
  * Where a hull meets the water, as fractions of the ship's drawn sprite height, measured from the sprite anchor (the
- * hull's footprint center). stern and bow lie along the facing's axis (negative is astern); halfBeam is the visible
+ * hull's center). stern and bow lie along the facing's axis (negative is astern); halfBeam is the visible
  * half-width of the waterline along the facing's beam, already foreshortened by the three-quarter view.
  */
 export interface HullShape {
@@ -40,10 +40,10 @@ export interface HullShape {
  * same height. A facing without its own entry uses the SE measurements, mirrored by its axis.
  */
 export const hullShapes: Record<ShipType, Partial<Record<Facing, HullShape>> & { se: HullShape }> = {
-    sloop: { se: { stern: -0.36, bow: 0.28, halfBeam: 0.09, waterline: 0.13, wakeScale: 1 } },
-    brig: { se: { stern: -0.36, bow: 0.28, halfBeam: 0.11, waterline: 0.13, wakeScale: 1 } },
-    frigate: { se: { stern: -0.36, bow: 0.28, halfBeam: 0.12, waterline: 0.13, wakeScale: 1 } },
-    galleon: { se: { stern: -0.35, bow: 0.27, halfBeam: 0.13, waterline: 0.13, wakeScale: 1 } },
+    sloop: { se: { stern: -0.336, bow: 0.304, halfBeam: 0.09, waterline: 0.076, wakeScale: 1 } },
+    brig: { se: { stern: -0.332, bow: 0.308, halfBeam: 0.11, waterline: 0.064, wakeScale: 1 } },
+    frigate: { se: { stern: -0.339, bow: 0.301, halfBeam: 0.12, waterline: 0.066, wakeScale: 1 } },
+    galleon: { se: { stern: -0.332, bow: 0.288, halfBeam: 0.13, waterline: 0.067, wakeScale: 1 } },
 };
 
 /**

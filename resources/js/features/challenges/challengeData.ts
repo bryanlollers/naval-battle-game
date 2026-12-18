@@ -43,3 +43,35 @@ export interface Challenges {
     fleets: SailingFleet[];
     factions: ChallengeFaction[];
 }
+
+export type RosterCaptain = Omit<ChallengeCaptain, 'unlocked' | 'defeated'>;
+
+export interface Roster {
+    factions: (Faction & { captains: RosterCaptain[] })[];
+}
+
+export interface ChallengeState {
+    gold: number;
+    activeBattleId: number | null;
+    fleets: SailingFleet[];
+    unlockedCaptainIds: string[];
+    defeatedCaptainIds: string[];
+}
+
+export function composeChallenges(roster: Roster, state: ChallengeState): Challenges {
+    const unlocked = new Set(state.unlockedCaptainIds);
+    const defeated = new Set(state.defeatedCaptainIds);
+    return {
+        gold: state.gold,
+        activeBattleId: state.activeBattleId,
+        fleets: state.fleets,
+        factions: roster.factions.map((faction) => ({
+            ...faction,
+            captains: faction.captains.map((captain) => ({
+                ...captain,
+                unlocked: unlocked.has(captain.captainId),
+                defeated: defeated.has(captain.captainId),
+            })),
+        })),
+    };
+}

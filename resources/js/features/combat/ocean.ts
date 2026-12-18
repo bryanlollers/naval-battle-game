@@ -18,11 +18,11 @@ export interface OceanMotion {
 
 export const oceanPresets = {
     calm: { amplitude: 0.007, speed: 0.6, frequency: 1, direction: 12, highlight: 0.3, irregularity: 0 },
-    sunset: { amplitude: 0.0065, speed: 0.55, frequency: 1, direction: -8, highlight: 0.55, irregularity: 0 },
-    night: { amplitude: 0.006, speed: 0.5, frequency: 1, direction: 10, highlight: 0.12, irregularity: 0 },
+    sunset: { amplitude: 0.007, speed: 0.6, frequency: 1, direction: -8, highlight: 0.55, irregularity: 0 },
+    night: { amplitude: 0.007, speed: 0.6, frequency: 1, direction: 10, highlight: 0.12, irregularity: 0 },
     rain: { amplitude: 0.009, speed: 0.9, frequency: 1.2, direction: 20, highlight: 0.25, irregularity: 0 },
     storm: { amplitude: 0.013, speed: 1.4, frequency: 1.3, direction: 28, highlight: 0.5, irregularity: 0.25 },
-    spooky: { amplitude: 0.006, speed: 0.3, frequency: 0.9, direction: -14, highlight: 0.08, irregularity: 0 },
+    spooky: { amplitude: 0.007, speed: 0.6, frequency: 0.9, direction: -14, highlight: 0.08, irregularity: 0 },
     void: { amplitude: 0.01, speed: 0.9, frequency: 1.1, direction: 0, highlight: 0.5, irregularity: 0.7 },
 } satisfies Record<string, OceanMotion>;
 
@@ -117,6 +117,24 @@ export function lightningFlash(lightning: Lightning, seconds: number) {
     const afterglow = since > 0.24 ? 0.35 * Math.exp(-(since - 0.24) / 0.35) : 0;
     return Math.min(1, pulse(0.04, 0.05) + second * pulse(0.24, 0.05) + afterglow);
 }
+
+export interface CloudDrift {
+    reach: number;
+    period: number;
+}
+
+const gentleDrift: CloudDrift = { reach: 0.012, period: 90 };
+
+export const cloudBackgrounds: Partial<Record<BackgroundId, CloudDrift>> = {
+    day: gentleDrift,
+    clear: gentleDrift,
+    overcast: gentleDrift,
+    fog: { reach: 0.008, period: 110 },
+    sunset: gentleDrift,
+    night: gentleDrift,
+    rain: { reach: 0.015, period: 70 },
+    moonlit: { reach: 0.008, period: 110 },
+};
 
 /** A whirl painted in a background's sky, spun by OceanRenderer. Positions are fractions of the image. */
 export interface Vortex {

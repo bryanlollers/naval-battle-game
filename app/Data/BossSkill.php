@@ -40,7 +40,7 @@ final readonly class BossSkill
             throw new InvalidArgumentException("Boss skill [{$id}] needs a hull threshold between 1 and 100.");
         }
 
-        if ($target === SkillTarget::Enemy) {
+        if ($target === SkillTarget::Enemy || $target === SkillTarget::Enemies) {
             throw new InvalidArgumentException("Boss skill [{$id}] targets itself or its allies.");
         }
 

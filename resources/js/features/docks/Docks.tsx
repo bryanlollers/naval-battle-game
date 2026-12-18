@@ -1,12 +1,14 @@
 import { Link } from 'react-router';
 import { countdown } from '../../shared/countdown';
 import type { Faction } from '../../shared/FactionBadge';
+import { buildHoursOf, ConstructionProgress } from '../../shared/ConstructionProgress';
 import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
 import { isBuilt, isUnderRepair, type Ship, type ShipyardDesign } from '../../shared/shipData';
 import { insetPanel, Panel, ProgressBar, woodTexture } from '../../shared/ui';
 
 export interface DockPlayer {
+    id: number;
     name: string;
     faction: Faction;
     level: number;
@@ -94,20 +96,9 @@ export function Docks({ player, fleets, now, shipCount, fleetCount, maxFleets, w
                 <Link to="/shipyard" className="text-sm">Open the shipyard</Link>
             </div>
             <ul className="grid gap-3">
-                {building.map((ship) => {
-                    const end = Date.parse(ship.completesAt);
-                    // Ships carry no start time: it is the finish time less the design's build time.
-                    const total = (buildHours.find((design) => design.type === ship.type && design.faction === ship.faction)
-                        ?? buildHours.find((design) => design.type === ship.type))?.buildHours ?? 0;
-                    const start = end - total * 3_600_000;
-                    return <li key={ship.id} className="grid gap-1" role="status">
-                        <div className="flex justify-between gap-3 text-sm">
-                            <span className="text-gold">{ship.name}</span>
-                            <span className="tabular-nums text-muted">{countdown(ship.completesAt, now)}</span>
-                        </div>
-                        <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${ship.name} construction progress`} />
-                    </li>;
-                })}
+                {building.map((ship) => <li key={ship.id}>
+                    <ConstructionProgress ship={ship} buildHours={buildHoursOf(ship, buildHours)} now={now} label={ship.name} />
+                </li>)}
             </ul>
         </section>}
         {repairing.length > 0 && <section className={`mb-4 grid gap-3 rounded-lg bg-deep p-5 ${woodTexture} ${insetPanel}`} aria-labelledby="docks-repairs-heading">

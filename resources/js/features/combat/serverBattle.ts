@@ -1,4 +1,3 @@
-import type { Shot } from './sounds';
 import type { ShipSpriteId } from '../../shared/shipSprites';
 import type { Rarity } from '../../shared/weaponData';
 import type { Battle, Effect, Hit, LevelPenalty, Unit } from './battle';
@@ -218,18 +217,56 @@ export function beats(events: BattleEvent[]): BattleEvent[][] {
     return groups;
 }
 
-/** The volleys a beat fires, in order: each volley's shots, true for a miss. Empty when the beat has no attack. */
-export function volleysOf(beat: BattleEvent[]): Shot[][] {
-    const volleys: Shot[][] = [];
+export type ShotResult = 'hit' | 'miss' | 'destroyed';
+
+export const impactDelayMs = 300;
+export const shotStaggerMs = 120;
+export const volleyGapMs = 350;
+export const volleySettleMs = 50;
+
+export interface Volley {
+    sequence: number;
+    attacker: string;
+    shots: { sequence: number; target: string; result: ShotResult; delay: number }[];
+}
+
+export interface Cue {
+    at: number;
+    events: BattleEvent[];
+    launch?: Volley;
+    landing?: { target: string; result: ShotResult };
+}
+
+export function timeline(beat: BattleEvent[]): Cue[] {
+    const cues: Cue[] = [{ at: 0, events: [] }];
+    let volley: { cue: Cue; launch: Volley; at: number; lastLanding: number } | null = null;
+
     for (const event of beat) {
-        const shots = volleys.at(-1);
-        if (event.type === 'attack_started') volleys.push([]);
-        else if (event.type === 'attack_hit') shots?.push('hit');
-        else if (event.type === 'attack_missed') shots?.push('miss');
-        // The ship sank from the hit just before it.
-        else if (event.type === 'ship_destroyed' && shots?.at(-1) === 'hit') shots[shots.length - 1] = 'destroyed';
+        const cue = cues[cues.length - 1];
+        if (event.type === 'attack_started') {
+            const at: number = volley ? Math.max(volley.at + volleyGapMs, volley.lastLanding + volleySettleMs) : cue.at;
+            const launch: Volley = { sequence: event.sequence, attacker: String(event.payload.attacker), shots: [] };
+            const next: Cue = { at, events: [event], launch };
+            cues.push(next);
+            volley = { cue: next, launch, at, lastLanding: at };
+        } else if ((event.type === 'attack_hit' || event.type === 'attack_missed') && volley) {
+            const delay = impactDelayMs + volley.launch.shots.length * shotStaggerMs;
+            const target = String(event.payload.target);
+            const result: ShotResult = event.type === 'attack_hit' ? 'hit' : 'miss';
+            volley.launch.shots.push({ sequence: event.sequence, target, result, delay });
+            volley.lastLanding = volley.at + delay;
+            cues.push({ at: volley.lastLanding, events: [event], landing: { target, result } });
+        } else {
+            cue.events.push(event);
+            if (event.type === 'ship_destroyed' && cue.landing?.result === 'hit' && cue.landing.target === String(event.payload.combatant)) {
+                cue.landing.result = 'destroyed';
+                const shot = volley?.launch.shots.at(-1);
+                if (shot) shot.result = 'destroyed';
+            }
+        }
     }
-    return volleys;
+
+    return cues.filter((cue) => cue.events.length > 0);
 }
 
 export interface Played {
@@ -238,8 +275,7 @@ export interface Played {
     aimed: string[];
 }
 
-/** Apply one beat of events to the displayed battle: hull, hits, turn order, effects and the log. */
-export function playBeat(from: Battle, beat: BattleEvent[], catalog: Catalog): Played {
+export function playBeat(from: Battle, beat: BattleEvent[], catalog: Catalog, keepHits = false): Played {
     const battle: Battle = {
         ...from,
         hp: { ...from.hp },
@@ -249,7 +285,7 @@ export function playBeat(from: Battle, beat: BattleEvent[], catalog: Catalog): P
         effects: [...from.effects],
         usedSkills: { player: [...from.usedSkills.player], enemy: [...from.usedSkills.enemy] },
         log: [...from.log],
-        hits: [],
+        hits: keepHits ? [...from.hits] : [],
     };
     const aimed = new Set<string>();
     let critical = false;
@@ -271,9 +307,11 @@ export function playBeat(from: Battle, beat: BattleEvent[], catalog: Catalog): P
             case 'ship_waited':
                 battle.queue = [...battle.queue.filter((entry) => entry !== id('combatant')), id('combatant')];
                 battle.waited.push(id('combatant'));
+                battle.hits.push({ sequence: event.sequence, target: id('combatant'), damage: 0, missed: false, critical: false, status: 'wait' });
                 break;
             case 'ship_defended':
                 battle.guarding.push(id('combatant'));
+                battle.hits.push({ sequence: event.sequence, target: id('combatant'), damage: 0, missed: false, critical: false, status: 'defend' });
                 break;
             case 'skill_activated':
                 if (unitSide(battle, id('combatant')) === 'player') battle.usedSkills.player.push(id('skill'));
@@ -287,12 +325,12 @@ export function playBeat(from: Battle, beat: BattleEvent[], catalog: Catalog): P
                 aimed.add(id('target'));
                 break;
             case 'attack_missed':
-                battle.hits.push({ target: id('target'), damage: 0, missed: true, critical: false });
+                battle.hits.push({ sequence: event.sequence, target: id('target'), damage: 0, missed: true, critical: false });
                 aimed.add(id('target'));
                 break;
             case 'damage_applied':
                 battle.hp[id('target')] = Number(p.hull);
-                battle.hits.push({ target: id('target'), damage: Number(p.amount), missed: false, critical } satisfies Hit);
+                battle.hits.push({ sequence: event.sequence, target: id('target'), damage: Number(p.amount), missed: false, critical } satisfies Hit);
                 critical = false;
                 break;
             case 'healing_applied':

@@ -18,7 +18,9 @@ use Random\Randomizer;
 final class CombatEngine
 {
     /** Bump when a rule change would resolve a stored battle differently. */
-    public const RULES_VERSION = 2;
+    public const RULES_VERSION = 3;
+
+    public const ENEMY_SKILL_ROUND = 3;
 
     /** Round 50 resolves normally; no victor at its end is a player loss. */
     public const MAX_ROUNDS = 50;
@@ -154,9 +156,9 @@ final class CombatEngine
         while (! $state->isOver() && $state->active()?->side === Side::Enemy) {
             $actor = $state->active()->id;
             // A flagship's boss skill activates at the start of its turn, before it chooses its action.
-            $bossEvents = $this->activateBossSkill($state, $state->active());
+            $skillEvents = [...$this->activateBossSkill($state, $state->active()), ...$this->activateEnemySkill($state, $state->active())];
             $action = $ai->choose($state);
-            $resolved[] = new ResolvedAction($action, Side::Enemy, $actor, [...$bossEvents, ...$this->act($state, $action)]);
+            $resolved[] = new ResolvedAction($action, Side::Enemy, $actor, [...$skillEvents, ...$this->act($state, $action)]);
         }
 
         return $resolved;
@@ -366,7 +368,7 @@ final class CombatEngine
         $state->usedSkills[$actor->side->value][] = $skill->id;
         $state->skillThisTurn = true;
         $this->emit(CombatEventType::SkillActivated, ['combatant' => $actor->id, 'skill' => $skill->id, 'targets' => [], 'name' => $skill->name]);
-        $this->applySkillEffects($state, $actor, $skill->id, $skill->healPercent, $skill->modifiers, $skill->duration, match ($skill->target) {
+        $this->applySkillEffects($state, $skill->id, $skill->healPercent, $skill->modifiers, $skill->duration, match ($skill->target) {
             SkillTarget::Allies => $state->surviving($actor->side),
             default => [$actor],
         });
@@ -374,19 +376,40 @@ final class CombatEngine
         return $this->flush();
     }
 
+    private function activateEnemySkill(BattleState $state, Combatant $actor): array
+    {
+        if ($state->round < self::ENEMY_SKILL_ROUND || ! $state->afloat($actor->id)) {
+            return [];
+        }
+
+        foreach ($state->loadouts[Side::Enemy->value] as $skillId) {
+            $skill = $this->skills->find($skillId);
+            if ($skill === null || $skill->target === SkillTarget::Enemy || $this->skillBlocker($state, $actor, $skill) !== null) {
+                continue;
+            }
+
+            $this->events = [];
+            $this->activateSkill($state, $actor, $skill->id, []);
+
+            return $this->flush();
+        }
+
+        return [];
+    }
+
     /**
-     * Restores the actor's hull, then gives each recipient the skill's effects.
-     *
      * @param  array<string, int>  $modifiers
      * @param  list<Combatant>  $recipients
      */
-    private function applySkillEffects(BattleState $state, Combatant $actor, string $skillId, int $healPercent, array $modifiers, ?int $duration, array $recipients): void
+    private function applySkillEffects(BattleState $state, string $skillId, int $healPercent, array $modifiers, ?int $duration, array $recipients): void
     {
         if ($healPercent > 0) {
-            $max = $actor->stats->hullPoints;
-            $restored = min($max - $state->hull[$actor->id], (int) round($max * $healPercent / 100));
-            $state->hull[$actor->id] += $restored;
-            $this->emit(CombatEventType::HealingApplied, ['target' => $actor->id, 'amount' => $restored, 'hull' => $state->hull[$actor->id]]);
+            foreach ($recipients as $recipient) {
+                $max = $recipient->stats->hullPoints;
+                $restored = min($max - $state->hull[$recipient->id], (int) round($max * $healPercent / 100));
+                $state->hull[$recipient->id] += $restored;
+                $this->emit(CombatEventType::HealingApplied, ['target' => $recipient->id, 'amount' => $restored, 'hull' => $state->hull[$recipient->id]]);
+            }
         }
 
         if ($modifiers === []) {
@@ -423,9 +446,10 @@ final class CombatEngine
             SkillTarget::Self => [$actor],
             SkillTarget::Enemy => [$state->combatant($targets[0])],
             SkillTarget::Allies => $state->surviving($actor->side),
+            SkillTarget::Enemies => $state->surviving($actor->side->opponent()),
         };
         $untilAttack = isset($skill->modifiers[SkillModifier::FollowUpVolley->value]) || isset($skill->modifiers[SkillModifier::FocusedFire->value]);
-        $this->applySkillEffects($state, $actor, $skill->id, $skill->healPercent, $skill->modifiers, $untilAttack ? null : $skill->duration, $recipients);
+        $this->applySkillEffects($state, $skill->id, $skill->healPercent, $skill->modifiers, $untilAttack ? null : $skill->duration, $recipients);
     }
 
     /** Attack and Defend complete the actor's turn: its timed effects lose a turn, then the next combatant acts. */

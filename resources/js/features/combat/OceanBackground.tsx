@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { backgroundUrl } from './backgrounds';
 import type { BackgroundId } from './backgrounds';
-import { lightningBackgrounds, lightningFlash, oceanBackgrounds, oceanPresets, rainPresets, vortexBackgrounds } from './ocean';
+import { cloudBackgrounds, lightningBackgrounds, lightningFlash, oceanBackgrounds, oceanPresets, rainPresets, vortexBackgrounds } from './ocean';
 import { OceanRenderer, webglAvailable } from './oceanRenderer';
 import { appearSeconds, bobOffset, sinkFadeSeconds, waterWeather } from './water';
 import type { WaterShip } from './water';
@@ -26,7 +26,7 @@ function loadImage(url: string) {
     return image;
 }
 
-function useReducedMotion() {
+export function useReducedMotion() {
     const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     useEffect(() => {
         const query = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -162,7 +162,7 @@ export function OceanBackground({ background, ships, scene, onFrame, onReady }: 
 
         void loadImage(backgroundUrl(background)).then((image) => {
             if (disposed) return;
-            renderer = new OceanRenderer(canvas, image, motion, horizon, rainPresets[preset]?.splashes ?? 0, lightning ?? null, vortexBackgrounds[background] ?? null, water, (lost) => {
+            renderer = new OceanRenderer(canvas, image, motion, horizon, rainPresets[preset]?.splashes ?? 0, lightning ?? null, vortexBackgrounds[background] ?? null, cloudBackgrounds[background] ?? null, water, (lost) => {
                 setVisible(!lost);
                 if (lost) {
                     stop();

@@ -109,7 +109,9 @@ final readonly class StartBattle
 
             $slots = $this->readySlots($lockedPlayer, $fleetId);
 
-            return $this->begin($lockedPlayer, $fleetId, $slots, $this->buildChallengeFleet->execute($challenge), [], $challenge->missionId());
+            $factionSkill = $this->skills->forFaction($challenge->faction) ?? throw new LogicException('Challenge faction has no skill.');
+
+            return $this->begin($lockedPlayer, $fleetId, $slots, $this->buildChallengeFleet->execute($challenge), [], $challenge->missionId(), [$factionSkill->id]);
         }, 3);
     }
 
@@ -146,14 +148,14 @@ final readonly class StartBattle
      * @param  list<Combatant>  $enemies
      * @param  array<string, mixed>  $bossSkills
      */
-    private function begin(Player $lockedPlayer, int $fleetId, Collection $slots, array $enemies, array $bossSkills, string $missionId): Battle
+    private function begin(Player $lockedPlayer, int $fleetId, Collection $slots, array $enemies, array $bossSkills, string $missionId, array $enemySkills = []): Battle
     {
         $combatants = [
             ...$slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer->level))->all(),
             ...$enemies,
         ];
 
-        return $this->beginBattle->execute($lockedPlayer, $fleetId, $combatants, $this->battleSkills($lockedPlayer), $bossSkills, $missionId);
+        return $this->beginBattle->execute($lockedPlayer, $fleetId, $combatants, $this->battleSkills($lockedPlayer), $bossSkills, $missionId, $enemySkills);
     }
 
     private function playerCombatant(FleetSlot $slot, int $level): Combatant

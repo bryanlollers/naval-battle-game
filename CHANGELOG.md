@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.3.0
+
+### Upgrade notes
+
+- The `owned_weapons.stashed` column was added to the existing `create_player_docks` migration, so existing databases need a fresh migration.
+- Combat `RULES_VERSION` is now 3. Battles stored under version 2 may resolve differently and should not be resumed.
+- `.env.example` now uses `SESSION_DRIVER=redis`. Update your environment if you copy settings from it.
+- New API routes: `GET /world`, `GET /challenges/roster`, `POST` and `DELETE /weapons/{weapon}/stash`, and `DELETE /weapons/{weapon}` to sell a stashed weapon.
+- The service worker art cache was renamed to `art-v5`, so clients download the updated ship sprites and portraits once.
+
+### Weapons, stash, and selling
+
+- The weapon inventory now holds up to 100 weapons, counting equipped weapons, spares, and the weapons of ships under construction. When it is full, you cannot buy weapons or order a new ship.
+- A new stash holds up to 100 more weapons. Move unequipped weapons there from Weapons Management, and return them to the inventory when you need them. Stashed weapons cannot be equipped or enhanced.
+- Sell stashed weapons for 30% of the gold invested in them: the purchase price plus every enhancement paid for. Selling asks for confirmation.
+- Weapons Management and the Foundry show weapons in an inventory grid with capacity counts. Equipped weapons are marked, and weapons on ships under construction appear greyed out.
+
+### Faction skills and combat
+
+- Faction skills now affect whole fleets. Crimson Fury, Deceptive Tactics, Riding the Tide, Reaver’s Resilience, and Royal Command buff every allied ship. Blackwake Terror weakens every enemy ship without choosing a target. Their values were rebalanced. See the player guide for details.
+- Faction Challenge opponents now use their faction skill from round 3.
+- Boss skills can now target the whole enemy fleet.
+- Updated combat animations, with volleys drawn between ships and floating damage numbers that stack on repeated hits.
+- Ship sprites were re-exported at a smaller size and are drawn slightly larger in battle.
+
+### Docks and interface
+
+- Ships under construction show a progress bar and countdown in Ship Management, and cannot have their parts or weapon changed until they are finished.
+- A volume button opens master, music, and sound effects sliders from anywhere in the game.
+- Defeated captains and bosses are marked with a Defeated stamp.
+
+### Performance and fixes
+
+- Exploration and Faction Challenge data now load through their own endpoints and are prefetched, so those pages open faster.
+- Completed salvage is collected only when a voyage has actually finished, skipping unnecessary work on each request.
+- New unlock notifications no longer crash the game when browser storage is unavailable or corrupted.
+- The equip button resets after equipping a weapon, so further actions on that weapon are available straight away.
+
+### Documentation
+
+- Added a player guide in `references/DOCS.md`.
+
 ## 1.2.0
 
 ### Upgrade notes

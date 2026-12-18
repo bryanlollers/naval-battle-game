@@ -19,6 +19,8 @@ final readonly class WeaponDesign
     /** Each enhancement level costs this percent of the purchase price, times the level being reached. */
     public const ENHANCEMENT_COST_PERCENT_PER_LEVEL = 20;
 
+    public const SELL_PERCENT = 30;
+
     /**
      * @param  ?string  $iconOverride  An icon of the design's own; null uses its type's icon.
      */
@@ -39,6 +41,18 @@ final readonly class WeaponDesign
     public function purchasePrice(): int
     {
         return $this->type->basePrice * $this->rarity->priceMultiplier();
+    }
+
+    public function sellPrice(int $enhancementLevel): int
+    {
+        self::assertEnhancement($enhancementLevel);
+        $invested = $this->purchasePrice();
+
+        for ($level = 0; $level < $enhancementLevel; $level++) {
+            $invested += $this->enhancementCost($level);
+        }
+
+        return intdiv($invested * self::SELL_PERCENT, 100);
     }
 
     /** Gold cost to raise a weapon of this design from $currentLevel to the next enhancement level, or null at the maximum. */

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Catalogs\WeaponCatalog;
 use App\Data\WeaponDesign;
+use App\Models\OwnedWeapon;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -113,6 +115,94 @@ class FoundryTest extends TestCase
 
         $this->postJson("/api/weapons/{$foreign->id}/enhancements")->assertNotFound();
         $this->assertSame(0, $foreign->refresh()->enhancement);
+    }
+
+    public function test_unequipped_weapons_can_be_stashed_and_stashed_weapons_cannot_be_equipped(): void
+    {
+        $player = $this->signInPlayer(level: 1, gold: 0);
+        $equipped = $player->weapons()->create(['design_id' => 'standard-cannon']);
+        $ship = $player->ships()->create([
+            'design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $equipped->id, 'completes_at' => now(),
+        ]);
+        $spare = $player->weapons()->create(['design_id' => 'standard-cannon']);
+        $foreign = User::factory()->create()->player()->create([
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'crimson-corsairs', 'level' => 1, 'gold' => 0,
+        ])->weapons()->create(['design_id' => 'standard-cannon']);
+
+        $this->postJson("/api/weapons/{$spare->id}/stash")->assertOk()
+            ->assertJsonPath('weapons.0.id', $spare->id)
+            ->assertJsonPath('weapons.0.stashed', true);
+        $this->postJson("/api/weapons/{$spare->id}/stash")->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->postJson("/api/weapons/{$equipped->id}/stash")->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->postJson("/api/weapons/{$foreign->id}/stash")->assertNotFound();
+        $this->assertFalse($foreign->refresh()->stashed);
+
+        $this->putJson("/api/ships/{$ship->id}/weapon", ['weaponId' => $spare->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->postJson("/api/weapons/{$spare->id}/enhancements")->assertUnprocessable()->assertJsonValidationErrors('weapon');
+        $this->assertSame($equipped->id, $ship->refresh()->owned_weapon_id);
+
+        for ($i = 1; $i < OwnedWeapon::STASH_CAPACITY; $i++) {
+            $player->weapons()->create(['design_id' => 'standard-cannon', 'stashed' => true]);
+        }
+        $extra = $player->weapons()->create(['design_id' => 'standard-cannon']);
+        $this->postJson("/api/weapons/{$extra->id}/stash")->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+    }
+
+    public function test_weapons_and_ships_cannot_be_added_while_the_inventory_is_full(): void
+    {
+        $player = $this->signInPlayer(level: 1, gold: 1_000_000);
+        $equipped = $player->weapons()->create(['design_id' => 'standard-cannon']);
+        $player->ships()->create([
+            'design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $equipped->id, 'completes_at' => now(),
+        ]);
+        $player->weapons()->create(['design_id' => 'standard-cannon', 'stashed' => true]);
+        for ($i = 2; $i < OwnedWeapon::INVENTORY_CAPACITY; $i++) {
+            $player->weapons()->create(['design_id' => 'standard-cannon']);
+        }
+
+        $this->postJson('/api/weapons', ['designId' => 'standard-cannon'])->assertCreated();
+        $this->postJson('/api/weapons', ['designId' => 'standard-cannon'])
+            ->assertUnprocessable()->assertJsonValidationErrors('designId');
+        $this->postJson('/api/ships', ['type' => 'sloop'])
+            ->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->assertSame(1, $player->ships()->count());
+
+        $spare = $player->weapons()->where('stashed', false)->whereDoesntHave('ship')->firstOrFail();
+        $this->postJson("/api/weapons/{$spare->id}/stash")->assertOk();
+        $this->postJson('/api/weapons', ['designId' => 'standard-cannon'])->assertCreated();
+    }
+
+    public function test_stashed_weapons_can_be_returned_or_sold_for_their_sell_price(): void
+    {
+        $player = $this->signInPlayer(level: 1, gold: 0);
+        $returned = $player->weapons()->create(['design_id' => 'standard-cannon', 'stashed' => true]);
+        $sold = $player->weapons()->create(['design_id' => 'ironfang', 'enhancement' => 2, 'stashed' => true]);
+        $spare = $player->weapons()->create(['design_id' => 'standard-cannon']);
+        $foreign = User::factory()->create()->player()->create([
+            'name' => 'Other Captain', 'name_key' => 'other captain', 'faction' => 'crimson-corsairs', 'level' => 1, 'gold' => 0,
+        ])->weapons()->create(['design_id' => 'standard-cannon', 'stashed' => true]);
+        $ironfang = app(WeaponCatalog::class)->find('ironfang');
+        $price = intdiv(($ironfang->purchasePrice() + $ironfang->enhancementCost(0) + $ironfang->enhancementCost(1)) * WeaponDesign::SELL_PERCENT, 100);
+
+        $this->assertSame($price, $ironfang->sellPrice(2));
+        $this->deleteJson("/api/weapons/{$returned->id}/stash")->assertOk()
+            ->assertJsonPath('weapons.0.stashed', false);
+        $this->deleteJson("/api/weapons/{$returned->id}/stash")->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+
+        $this->deleteJson("/api/weapons/{$spare->id}")->assertUnprocessable()->assertJsonValidationErrors('weaponId');
+        $this->deleteJson("/api/weapons/{$sold->id}")->assertOk()->assertJsonPath('player.gold', $price);
+        $this->assertModelMissing($sold);
+
+        $this->deleteJson("/api/weapons/{$foreign->id}")->assertNotFound();
+        $this->deleteJson("/api/weapons/{$foreign->id}/stash")->assertNotFound();
+        $this->assertModelExists($foreign);
+
+        $back = $player->weapons()->create(['design_id' => 'standard-cannon', 'stashed' => true]);
+        for ($i = $player->weapons()->where('stashed', false)->count(); $i < OwnedWeapon::INVENTORY_CAPACITY; $i++) {
+            $player->weapons()->create(['design_id' => 'standard-cannon']);
+        }
+        $this->deleteJson("/api/weapons/{$back->id}/stash")->assertUnprocessable()->assertJsonValidationErrors('weaponId');
     }
 
     private function defeatBosses(Player $player, string ...$bossIds): void

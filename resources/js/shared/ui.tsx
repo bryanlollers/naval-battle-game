@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, ReactNode, Ref } from 'react';
+import { createContext, useContext, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
 
 const buttonBase = 'inline-flex items-center justify-center gap-1 rounded-md border px-4 py-2 text-sm font-semibold transition-colors '
     + 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
@@ -80,8 +80,8 @@ const backdropInsets: Record<FrameKind, string> = {
  */
 export function FrameLayers({ frame, className = '', style }: { frame: FrameKind; className?: string; style?: CSSProperties }) {
     return <>
-        <span aria-hidden="true" className={`pointer-events-none absolute -z-10 ${backdropInsets[frame]} ${className}`} style={style} />
-        <span aria-hidden="true" className={`pointer-events-none absolute inset-[calc(-1*var(--frame-w))] border-(length:--frame-w) ${frameImages[frame]}`} />
+        <span aria-hidden="true" data-frame className={`pointer-events-none absolute -z-10 ${backdropInsets[frame]} ${className}`} style={style} />
+        <span aria-hidden="true" data-frame className={`pointer-events-none absolute inset-[calc(-1*var(--frame-w))] border-(length:--frame-w) ${frameImages[frame]}`} />
     </>;
 }
 
@@ -97,10 +97,24 @@ export const woodTexture = 'bg-(image:--texture-wood) bg-size-[1344px_auto] bg-b
 /** Depth for panels nested in a Panel, in place of a border: recessed into it, with inner shadow along the top and a faint lit bottom lip. */
 export const insetPanel = 'shadow-[inset_0_3px_10px_color-mix(in_srgb,var(--color-abyss)_85%,transparent),inset_0_1px_2px_var(--color-abyss),0_1px_0_color-mix(in_srgb,var(--color-text)_6%,transparent)]';
 
-export function Panel({ className = '', children, ...props }: { className?: string; children: ReactNode; 'aria-labelledby'?: string }) {
-    return <section className={`${framedBox.panel} ${className}`} {...props}>
+export function Spinner({ className = 'size-6' }: { className?: string }) {
+    return <span role="status" aria-label="Loading"
+        className={`inline-block aspect-square shrink-0 animate-spin rounded-full border-2 border-gold/25 border-t-gold ${className}`} />;
+}
+
+export const PanelLoading = createContext<ReactNode>(null);
+
+export function Panel({ className = '', children, loading, ...props }: { className?: string; children: ReactNode; loading?: ReactNode; 'aria-labelledby'?: string }) {
+    const gateLabel = useContext(PanelLoading);
+    const label = loading ?? gateLabel;
+    return <section aria-busy={label ? true : undefined}
+        className={`${framedBox.panel} ${className} ${label ? 'min-h-48 [&>:not([data-frame])]:invisible' : ''}`} {...props}>
         <FrameLayers frame="panel" className={`bg-surface ${woodTexture}`} />
-        {children}
+        {label && <div data-frame className="absolute inset-0 z-10 grid place-items-center content-center gap-3 text-sm text-muted">
+            <Spinner className="size-10 border-4" />
+            <p role="status">{label}</p>
+        </div>}
+        <PanelLoading.Provider value={null}>{children}</PanelLoading.Provider>
     </section>;
 }
 

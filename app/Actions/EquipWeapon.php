@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\OwnedShip;
 use App\Models\Player;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Equips one of the player's weapons on one of their ships. Ships are always armed, so the ship's current
@@ -19,6 +20,10 @@ final class EquipWeapon
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
             $ship = $lockedPlayer->ships()->findOrFail($shipId);
             $weapon = $lockedPlayer->weapons()->findOrFail($weaponId);
+            if ($weapon->stashed) {
+                throw ValidationException::withMessages(['weaponId' => 'Stashed weapons cannot be equipped.']);
+            }
+
             $ship->ensureBuilt('weaponId');
             $lockedPlayer->ensureShipCanChange($ship->id, 'weaponId');
 

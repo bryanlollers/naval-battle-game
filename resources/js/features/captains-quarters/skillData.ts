@@ -5,7 +5,7 @@ export interface SkillEntry {
     id: string;
     name: string;
     description: string;
-    target: 'self' | 'enemy' | 'allies';
+    target: 'self' | 'enemy' | 'allies' | 'enemies';
     requiredTargeting: string | null;
     /** Name of the sea whose opening makes the skill eligible for research. */
     sea: string;
@@ -28,7 +28,7 @@ export interface FactionSkill {
     id: string;
     name: string;
     description: string;
-    target: 'self' | 'enemy' | 'allies';
+    target: 'self' | 'enemy' | 'allies' | 'enemies';
     requiredTargeting: string | null;
     faction: string;
 }

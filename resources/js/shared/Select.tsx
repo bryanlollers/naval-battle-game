@@ -151,7 +151,7 @@ export function Select({ value, options, onChange, placeholder = 'Choose…', di
                 // preventDefault stops a wrapping <label> from re-clicking the trigger and reopening the list.
                 onClick={(event) => { event.preventDefault(); choose(index); }}
             >
-                <span className="min-w-0">
+                <span className="min-w-0 wrap-anywhere">
                     <span className={option.labelClassName}>{option.label}</span>
                     {option.description && <span className="block text-xs font-normal text-muted">{option.description}</span>}
                 </span>

@@ -41,6 +41,13 @@ class Player extends Model
         return $this->hasMany(OwnedWeapon::class);
     }
 
+    public function ensureInventoryHasRoom(string $field, string $message): void
+    {
+        if ($this->weapons()->where('stashed', false)->count() >= OwnedWeapon::INVENTORY_CAPACITY) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+    }
+
     public function fleets(): HasMany
     {
         return $this->hasMany(Fleet::class)->orderBy('id');
