@@ -9,6 +9,7 @@ import { rarities, targetingLabel } from '../../shared/weaponData';
 import { WeaponName, rarityText } from '../../shared/WeaponName';
 import { Select } from '../../shared/Select';
 import type { Foundry, FoundryDesign, Weapon } from '../../shared/weaponData';
+import { Tooltip } from '../../shared/Tooltip';
 
 interface FoundryPageProps {
     foundry: Foundry;
@@ -96,11 +97,11 @@ function BuyTab({ foundry, gold, inventoryFull, onBuy }: { foundry: Foundry; gol
             {shown.length === 0 ? <p className="text-muted">No weapons match these filters.</p>
                 : <ul className="grid grid-cols-5 gap-2 sm:grid-cols-10" aria-label="Weapons for sale">
                     {shown.map((design) => <li key={design.designId} className="aspect-square">
-                        <button type="button" aria-label={`${design.name}, ${design.price.toLocaleString()} gold`} title={`${design.name} · ${design.price.toLocaleString()} gold`}
+                        <Tooltip label={`${design.name} · ${design.price.toLocaleString()} gold`} className="flex size-full"><button type="button" aria-label={`${design.name}, ${design.price.toLocaleString()} gold`}
                             aria-pressed={selected?.designId === design.designId} onClick={() => select(design.designId)}
                             className="grid size-full cursor-pointer place-items-center rounded-md border border-line bg-deep p-1 hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
                             <WeaponIcon icon={design.icon} className="size-full" />
-                        </button>
+                        </button></Tooltip>
                     </li>)}
                 </ul>}
         </section>

@@ -8,12 +8,23 @@ use App\Combat\Side;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** One persisted battle. `state` holds the authoritative engine state; the child tables hold its snapshot and history. */
-#[Fillable(['player_id', 'active_player_id', 'fleet_id', 'mission_id', 'rules_version', 'version', 'state', 'outcome', 'xp_reward', 'gold_reward', 'levels_gained', 'finished_at'])]
+#[Fillable(['player_id', 'active_player_id', 'fleet_id', 'expedition_id', 'expedition_node_id', 'mission_id', 'rules_version', 'version', 'state', 'outcome', 'xp_reward', 'gold_reward', 'levels_gained', 'finished_at'])]
 class Battle extends Model
 {
+    public function expedition(): BelongsTo
+    {
+        return $this->belongsTo(Expedition::class);
+    }
+
+    public function expeditionNode(): BelongsTo
+    {
+        return $this->belongsTo(ExpeditionNode::class);
+    }
+
     public function combatants(): HasMany
     {
         return $this->hasMany(BattleCombatant::class)->orderBy('id');
@@ -57,6 +68,8 @@ class Battle extends Model
         return [
             'active_player_id' => 'integer',
             'fleet_id' => 'integer',
+            'expedition_id' => 'integer',
+            'expedition_node_id' => 'integer',
             'rules_version' => 'integer',
             'version' => 'integer',
             'state' => 'array',

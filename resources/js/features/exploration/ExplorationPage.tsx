@@ -14,15 +14,18 @@ import type { SailingFleet } from '../../shared/sailing';
 import { SalvageDialog } from './SalvageDialog';
 import { composeExploration } from './explorationData';
 import type { Exploration, ExplorationState, Mission, MissionType, Sea, SeaBoss, SeaDanger, World } from './explorationData';
+import { Tooltip } from '../../shared/Tooltip';
 
 const dangerLabels: Record<SeaDanger, string> = { low: 'Low', moderate: 'Moderate', high: 'High', 'very-high': 'Very high', extreme: 'Extreme' };
 const maxDanger = 5;
 const dangerCount: Record<SeaDanger, number> = { low: 1, moderate: 2, high: 3, 'very-high': 4, extreme: 5 };
 
 function DangerLevel({ danger }: { danger: SeaDanger }) {
-    return <span className="inline-flex items-center gap-1 text-gold" role="img" aria-label={`${dangerLabels[danger]} danger`} title={dangerLabels[danger]}>
-        {Array.from({ length: maxDanger }, (_, index) => <Circle key={index} className={`size-3 ${index < dangerCount[danger] ? 'fill-current' : 'opacity-50'}`} aria-hidden="true" />)}
-    </span>;
+    return <Tooltip label={dangerLabels[danger]}>
+        <span className="inline-flex items-center gap-1 text-gold" role="img" aria-label={`${dangerLabels[danger]} danger`}>
+            {Array.from({ length: maxDanger }, (_, index) => <Circle key={index} className={`size-3 ${index < dangerCount[danger] ? 'fill-current' : 'opacity-50'}`} aria-hidden="true" />)}
+        </span>
+    </Tooltip>;
 }
 
 /** Each sea on the chart: its name and outline in the 644 × 483 chart coordinate space, by sea id. Drawn before the data arrives. */

@@ -30,6 +30,11 @@ final readonly class ShipUpgrades
         return intdiv($type->buildCost() * self::COST_PERCENT_PER_LEVEL * ($currentLevel + 1), 100);
     }
 
+    public static function max(): self
+    {
+        return new self(self::MAX_LEVEL, self::MAX_LEVEL, self::MAX_LEVEL, self::MAX_LEVEL, self::MAX_LEVEL);
+    }
+
     public function __construct(
         public int $hull = 0,
         public int $armorPlating = 0,

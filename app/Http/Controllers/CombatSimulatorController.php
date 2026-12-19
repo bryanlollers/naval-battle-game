@@ -186,7 +186,7 @@ class CombatSimulatorController extends Controller implements HasMiddleware
             'outcome' => $state->outcome?->value,
             'finishedAt' => null,
             ...$this->view->present($state),
-            'rewards' => ['xp' => 0, 'gold' => 0, 'levelsGained' => 0],
+            'rewards' => ['xp' => 0, 'gold' => 0, 'levelsGained' => 0, 'masteryPoints' => 0],
             'boss' => $boss === null ? null : [
                 'name' => $boss->name,
                 'background' => $boss->background,

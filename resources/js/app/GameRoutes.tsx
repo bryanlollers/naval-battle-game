@@ -5,6 +5,7 @@ import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuar
 import { researchState } from '../features/captains-quarters/skillData';
 import type { Skills } from '../features/captains-quarters/skillData';
 import { ChallengesPage } from '../features/challenges/ChallengesPage';
+import { ExpeditionPage } from '../features/expedition/ExpeditionPage';
 import { Docks } from '../features/docks/Docks';
 import type { DockPlayer } from '../features/docks/Docks';
 import { ExplorationPage } from '../features/exploration/ExplorationPage';
@@ -23,6 +24,7 @@ import { serverNow, useNow } from '../shared/serverClock';
 import { showTimerNotice } from '../shared/notice';
 import { isBuilt } from '../shared/shipData';
 import type { Ship, Shipyard } from '../shared/shipData';
+import type { MasteryDraft, MasteryShipType } from '../shared/masteryData';
 import { Button, ErrorText, Panel, PanelLoading } from '../shared/ui';
 
 interface GameData {
@@ -70,6 +72,10 @@ const placeholderData: GameData = {
         id: 0, name: '',
         faction: { id: '', name: '', shortName: '', classification: 'naval', motto: '', description: '', selectable: false },
         level: 1, experience: 0, experienceToNextLevel: null, gold: 0,
+        mastery: {
+            earned: 0, allocated: 0, available: 0, resetCost: 0, caps: {}, maxPerStat: 0, shipTypes: [],
+            perPoint: { hullPoints: 0, attack: 0, defense: 0, accuracy: 0, evasion: 0, speed: 0, criticalChance: 0, criticalDamage: 0, criticalResistance: 0 },
+        },
     },
     ships: [], weapons: [], fleets: [], battleShipIds: [], maxFleets: 0, stashCapacity: 0, inventoryCapacity: 0,
     shipyard: { designs: [], maxUpgradeLevel: 0, upgradeBonusPercent: {} as Shipyard['upgradeBonusPercent'] },
@@ -89,6 +95,7 @@ const pageTitles: Record<string, string> = {
     '/exploration': 'Exploration',
     '/tavern': 'Tavern',
     '/challenges': 'Faction Challenge',
+    '/expedition': 'The Endless Voyage',
     '/battle': 'Battle',
     '/settings': 'Settings',
 };
@@ -115,6 +122,8 @@ interface GameContext {
     researchSkill: (skillId: string) => Promise<void>;
     saveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
     activateLoadout: (position: number) => Promise<void>;
+    allocateMastery: (allocations: MasteryDraft) => Promise<void>;
+    resetMastery: (shipType: MasteryShipType | 'all') => Promise<void>;
     setGold: (gold: number) => void;
     /** Reload the player's data, e.g. after a battle changed what is locked or under repair. */
     reload: () => void;
@@ -305,6 +314,12 @@ export function GameLayout() {
             async saveLoadout(position, name, skillIds) {
                 update(await request<GameUpdate>(`/api/skill-loadouts/${position}`, { method: 'PUT', data: { name, skillIds } }));
             },
+            async allocateMastery(allocations) {
+                update(await request<GameUpdate>('/api/mastery', { method: 'PUT', data: { allocations } }));
+            },
+            async resetMastery(shipType) {
+                update(await request<GameUpdate>('/api/mastery/reset', { method: 'POST', data: { shipType } }));
+            },
             setGold,
             reload: () => setAttempt((current) => current + 1),
             async activateLoadout(position) {
@@ -318,7 +333,7 @@ export function GameLayout() {
             data: placeholderData, builtShips: [], usableWeapons: [],
             renameShip() {}, renamePlayer() {},
             equipWeapon: wait, buildShip: wait, upgradeShip: wait, buyWeapon: wait, enhanceWeapon: wait, stashWeapon: wait, unstashWeapon: wait, sellWeapon: wait,
-            createFleet: wait, saveFleet: wait, deleteFleet: wait, researchSkill: wait, saveLoadout: wait, activateLoadout: wait,
+            createFleet: wait, saveFleet: wait, deleteFleet: wait, researchSkill: wait, saveLoadout: wait, activateLoadout: wait, allocateMastery: wait, resetMastery: wait,
             setGold, reload: () => setAttempt((current) => current + 1),
         };
     }, [setGold]);
@@ -339,7 +354,7 @@ export function GameLayout() {
             <ErrorText>Could not refresh your game: {error}</ErrorText>
             <Button onClick={retry}>Try Again</Button>
         </Panel>}
-        {pathname === '/exploration' || pathname === '/challenges' || pathname === '/tavern' ? <Outlet context={context ?? placeholderContext} />
+        {pathname === '/exploration' || pathname === '/challenges' || pathname === '/expedition' || pathname === '/tavern' ? <Outlet context={context ?? placeholderContext} />
             : pathname === '/battle' ? (context ? <Outlet context={context} /> : <p className="text-muted" role="status">Loading {title}…</p>)
             : pathname === '/settings' && !context ? <Panel loading={`Loading ${title}…`}>{null}</Panel>
             : !context ? <PanelLoading.Provider value={`Loading ${title}…`}><Outlet context={placeholderContext} /></PanelLoading.Provider>
@@ -383,7 +398,7 @@ export function ShipsRoute() {
     for (const ship of data.ships) {
         if (!builtShips.includes(ship)) locked.set(ship.id, underConstruction);
     }
-    return <ShipsPage ships={data.ships} away={away} locked={locked} now={now} buildHours={data.shipyard.designs} onRename={renameShip}
+    return <ShipsPage ships={data.ships} away={away} locked={locked} now={now} buildHours={data.shipyard.designs} mastery={data.player.mastery} onRename={renameShip}
         weapons={usableWeapons} onEquip={equipWeapon}
         onUpgrade={(shipId) => navigate('/shipyard', { state: { upgradeShipId: shipId } })} />;
 }
@@ -418,7 +433,7 @@ export function ShipyardRoute() {
     // Sent from Ship Management: open the Upgrade tab on that ship.
     const shipId = (useLocation().state as { upgradeShipId?: number } | null)?.upgradeShipId ?? null;
     return <ShipyardPage ships={builtShips} underConstruction={data.ships.filter((ship) => !builtShips.includes(ship))} now={now}
-        shipyard={data.shipyard} gold={data.player.gold} locked={lockedShips(data, now)}
+        shipyard={data.shipyard} mastery={data.player.mastery} gold={data.player.gold} locked={lockedShips(data, now)}
         inventoryFull={inventoryWeapons(data).length >= data.inventoryCapacity} onBuild={buildShip} onUpgrade={upgradeShip} initialUpgradeShipId={shipId} />;
 }
 
@@ -432,10 +447,12 @@ export function FoundryRoute() {
 }
 
 export function QuartersRoute() {
-    const { data, researchSkill, saveLoadout, activateLoadout } = useGame();
+    const { data, researchSkill, saveLoadout, activateLoadout, allocateMastery, resetMastery } = useGame();
     const now = useNow();
     return <CaptainsQuartersPage skills={data.skills} faction={data.player.faction} gold={data.player.gold} now={now}
-        onResearch={researchSkill} onSaveLoadout={saveLoadout} onActivateLoadout={activateLoadout} />;
+        mastery={data.player.mastery} ships={data.ships} designs={data.shipyard.designs}
+        onResearch={researchSkill} onSaveLoadout={saveLoadout} onActivateLoadout={activateLoadout}
+        onAllocateMastery={allocateMastery} onResetMastery={resetMastery} />;
 }
 
 export function ExplorationRoute() {
@@ -455,6 +472,11 @@ export function ChallengesRoute() {
         onGold={setGold} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
 }
 
+export function ExpeditionRoute() {
+    const navigate = useNavigate();
+    return <ExpeditionPage onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
+}
+
 // The battle pulls in PixiJS: load it only when a battle opens, so the other pages start without it.
 const BattlePage = lazy(() => import('../features/combat/BattlePage').then((module) => ({ default: module.BattlePage })));
 
@@ -467,7 +489,8 @@ export function BattleRoute() {
         {/* Keyed by the requested battle, so moving between two battles in history starts a fresh view. */}
         <BattlePage key={battleId ?? 'active'} battleId={battleId} onExit={(exit) => {
             reload();
-            if (exit?.challengeFaction) navigate(`/challenges?faction=${encodeURIComponent(exit.challengeFaction)}`);
+            if (exit?.expedition) navigate('/expedition');
+            else if (exit?.challengeFaction) navigate(`/challenges?faction=${encodeURIComponent(exit.challengeFaction)}`);
             else if (exit === null || exit.victory) navigate('/exploration');
             else navigate('/docks');
         }} />

@@ -19,6 +19,7 @@ Route::view('/quarters', 'spa');
 Route::view('/exploration', 'spa');
 Route::view('/tavern', 'spa');
 Route::view('/challenges', 'spa');
+Route::view('/expedition', 'spa');
 Route::view('/battle', 'spa');
 Route::view('/settings', 'spa');
 

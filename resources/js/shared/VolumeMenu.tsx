@@ -4,6 +4,7 @@ import { Modal } from './Modal';
 import { setChannelMuted, setMuted, setVolumes, useChannelMutes, useMuted, useVolumes } from './sound';
 import type { Volumes } from './sound';
 import { Button, rangeClass, rangeMutedClass } from './ui';
+import { Tooltip } from './Tooltip';
 
 const sliders: { key: keyof Volumes; label: string }[] = [
     { key: 'master', label: 'Master volume' },
@@ -20,9 +21,11 @@ export function VolumeMenu() {
     const toggleMute = (key: keyof Volumes) => key === 'master' ? setMuted(!masterMuted) : setChannelMuted(key, !channelMutes[key]);
 
     return <>
-        <Button className="px-2!" aria-label="Volume" title="Volume" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            {masterMuted ? <VolumeX className="size-5" aria-hidden="true" /> : <Volume2 className="size-5" aria-hidden="true" />}
-        </Button>
+        <Tooltip label="Volume">
+            <Button className="px-2!" aria-label="Volume" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+                {masterMuted ? <VolumeX className="size-5" aria-hidden="true" /> : <Volume2 className="size-5" aria-hidden="true" />}
+            </Button>
+        </Tooltip>
         {open && <Modal labelledBy="volume-menu-heading" onCancel={() => setOpen(false)}>
             <div className="flex items-start justify-between gap-3">
                 <h2 id="volume-menu-heading" className="font-display text-xl font-bold text-gold">Volume</h2>
@@ -34,10 +37,12 @@ export function VolumeMenu() {
                 <span id={`volume-menu-${key}`} className="col-start-2 flex justify-between text-sm font-medium">
                     {label}<span className="text-muted tabular-nums">{isChannelMuted(key) ? 'Muted' : `${volumes[key]}%`}</span>
                 </span>
-                <Button className="px-2!" aria-label={`${isChannelMuted(key) ? 'Unmute' : 'Mute'} ${label.replace(' volume', '').toLowerCase()}`}
-                    title={isChannelMuted(key) ? 'Unmute' : 'Mute'} aria-pressed={isChannelMuted(key)} onClick={() => toggleMute(key)}>
-                    {isChannelMuted(key) ? <VolumeX className="size-5" aria-hidden="true" /> : <Volume2 className="size-5" aria-hidden="true" />}
-                </Button>
+                <Tooltip label={isChannelMuted(key) ? 'Unmute' : 'Mute'}>
+                    <Button className="px-2!" aria-label={`${isChannelMuted(key) ? 'Unmute' : 'Mute'} ${label.replace(' volume', '').toLowerCase()}`}
+                        aria-pressed={isChannelMuted(key)} onClick={() => toggleMute(key)}>
+                        {isChannelMuted(key) ? <VolumeX className="size-5" aria-hidden="true" /> : <Volume2 className="size-5" aria-hidden="true" />}
+                    </Button>
+                </Tooltip>
                 <input type="range" min={0} max={100} step={1} value={volumes[key]} aria-labelledby={`volume-menu-${key}`}
                     className={`${rangeClass} ${isChannelMuted(key) ? rangeMutedClass : ''}`}
                     style={{ '--fill': `${volumes[key]}%` } as CSSProperties}

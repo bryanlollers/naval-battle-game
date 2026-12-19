@@ -2,6 +2,7 @@
 
 namespace App\Combat;
 
+use App\Data\MasteryAllocations;
 use App\Data\ShipDesign;
 use App\Data\ShipStats;
 use App\Data\ShipUpgrades;
@@ -15,7 +16,7 @@ final readonly class Combatant
 {
     /** Hard caps on effective stats, in whole percentage points. */
     public const STAT_CAPS = [
-        'accuracy' => 100,
+        'accuracy' => 150,
         'evasion' => 50,
         'criticalChance' => 50,
         'criticalDamage' => 250,
@@ -58,6 +59,7 @@ final readonly class Combatant
         int $enhancement,
         int $level,
         ?int $shipId = null,
+        ?MasteryAllocations $mastery = null,
     ): self {
         return new self(
             id: $id,
@@ -67,10 +69,17 @@ final readonly class Combatant
             designId: $design->id,
             shipType: $design->type,
             level: $level,
-            stats: self::capped($upgrades->applyTo($design->baseStats)),
+            stats: self::effectiveStats($design->baseStats, $upgrades, $mastery),
             weapon: CombatWeapon::fromDesign($weapon, $enhancement),
             shipId: $shipId,
         );
+    }
+
+    public static function effectiveStats(ShipStats $base, ShipUpgrades $upgrades, ?MasteryAllocations $mastery = null): ShipStats
+    {
+        $stats = $upgrades->applyTo($base);
+
+        return self::capped($mastery === null ? $stats : $mastery->applyTo($stats));
     }
 
     public static function capped(ShipStats $stats): ShipStats

@@ -52,6 +52,16 @@ export interface ServerBoss {
     gameCompleted: boolean;
 }
 
+/** An Endless Voyage encounter (BattleController::expedition). */
+export interface ServerExpedition {
+    expeditionId: number;
+    nodeType: 'battle' | 'elite' | 'boss';
+    currencyGained: number;
+    sunkShips: string[];
+    runStatus: 'active' | 'lost' | 'abandoned';
+    actCleared: number | null;
+}
+
 /** A Faction Challenge (BattleController::challenge). */
 export interface ServerChallenge {
     captainId: string;
@@ -92,11 +102,13 @@ export interface ServerBattle {
     controls: { attackTargets: number; canWait: boolean; skillUsedThisTurn: boolean } | null;
     repairs: { shipId: number; repairCompletesAt: string | null }[];
     /** Paid when the battle was won; zero otherwise. */
-    rewards: { xp: number; gold: number; levelsGained: number };
+    rewards: { xp: number; gold: number; levelsGained: number; masteryPoints: number };
     /** Boss encounters only. */
     boss: ServerBoss | null;
     /** Faction Challenges only. */
     challenge: ServerChallenge | null;
+    /** The Endless Voyage only. */
+    expedition: ServerExpedition | null;
     lastSequence: number;
     /** Events after the sequence the request asked from. */
     events: BattleEvent[];
@@ -170,9 +182,10 @@ export function openingBattle(server: ServerBattle, catalog: Catalog): Battle | 
 
     if (server.events[0]?.type !== 'battle_started' || !firstRound || acted('player') || !acted('enemy')) return null;
 
+    const startingHull = (server.events[0].payload.hull ?? {}) as Record<string, number>;
     const start = toBattle({
         ...server,
-        combatants: server.combatants.map((combatant) => ({ ...combatant, hull: combatant.maxHull, effects: [], defending: false, waited: false })),
+        combatants: server.combatants.map((combatant) => ({ ...combatant, hull: startingHull[combatant.id] ?? combatant.maxHull, effects: [], defending: false, waited: false })),
         round: 1,
         outcome: null,
         controls: null,

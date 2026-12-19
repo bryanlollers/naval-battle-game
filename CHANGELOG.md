@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.4.0
+
+### Mastery Points
+
+- Every level gained grants 5 shared Mastery Points, up to 245 at level 50. Spend them in the new Mastery Points tab of Captain's Quarters, separately for Sloops, Brigs, Frigates and Galleons, on any of the nine ship stats: +5 hull points or +1 to any other stat per point, up to 20 points per stat for each ship type. Points can go to ship types you have not built yet.
+- Each ship type's mastery bonuses apply to every owned ship of that type, including ships built later, after part upgrades and before combat caps, in regular battles, boss battles and faction challenges. The Endless Voyage, enemies and the combat simulator are unaffected.
+- All four ship types are shown side by side, and draft changes across them are applied or discarded together. Cap warnings consider only ships of each section's type.
+- Confirmed points can only be removed with a reset, for 200 gold per point returned: reset one ship type, or reset all of them.
+- Ship Management and Shipyard upgrade previews show the bonuses for the ship's own type. Battle victories report the Mastery Points earned, including from several levels gained at once.
+- New API routes: `PUT /mastery` takes allocations grouped by ship type, and `POST /mastery/reset` takes a `shipType` or `all`. The game response includes `player.mastery` with shared totals and a `shipTypes` entry for each ship type, owned ships include `upgradedStats`, and battle rewards include `masteryPoints`. The `players.mastery_allocations` column was added in the original migration. Run a fresh migration.
+
+### The Endless Voyage
+
+- The voyage no longer ends at the first boss. Defeating an act boss offers elite spoils, repairs every ship afloat by 50%, and charts a fresh map for the next act. A run now ends only when a battle is lost or the voyage is abandoned.
+- Each act fields enemies 6 levels stronger, raises the fleet level cap to the act boss's level (10 in Act 1, then 6 more per act up to 50), and sends tougher elite captains. Clearing an act also raises the fleet level by 1. Act bosses follow the sea bosses in order, scaled to 2 levels above the act's strongest regular enemies.
+- New Trading Post stops sell four wares for doubloons: recruits, weapons, enhancements, part upgrades, skills and hull recovery. Buy as many as you can afford, then leave to sail on.
+- Voyages now start with a fleet you build yourself. Spend 8 ship points on two or three ships (sloop 2, brig 3, frigate 4, galleon 5), give each a common weapon, distribute 6 upgrade points (up to +2 per upgrade) and pick one starting skill. Each unused ship point becomes 25 doubloons. Recruited ships come with a weapon for their type whose rarity rises with the act.
+- Every fleet level gained grants a voyage point. Levels blocked by the act cap or level 50 still grant their points. Spend points from the fleet or hold panel on any ship part or weapon, including stored weapons, at any time outside battle.
+- `POST /expedition` now takes `ships` and `skillId`. New route `POST /expedition/upgrades` spends voyage points. The `expeditions.fleet_id` column was removed and `upgrade_points` added in the original migration. Run a fresh migration.
+- `POST /expedition/harbor` now takes an optional `shipId`. Sending no ship repairs every ship afloat.
+- New API routes: `POST /expedition/shop` to buy an item and `POST /expedition/shop/leave` to leave. The `won` expedition status was removed, and battle results report `expedition.actCleared`.
+
+### Endless Voyage balance
+
+- A two-ship fleet starts with 100 doubloons and a three-ship fleet with 50, plus 25 for each unused ship point.
+- A fleet with fewer than three ships is always offered a recruit after its first victory, at every Trading Post, and after every elite and boss. Elites always offer a recruit or a weapon, and bosses always offer a weapon.
+- In the first act, elites met before the mid-act harbor sail with one escort fewer.
+- Enemy progression now runs in seven phases: Fleet Assembly (Acts 1–5), Build Development (6–10), Build Validation (11–15), Endgame (16–30), Survival (31–50), Nightmare (51–100) and Infinite Abyss (101+). The voyage shows the phase next to the act.
+- Every voyage enemy, including elites, bosses and escorts, follows one equipment schedule: weapons rise from common in Act 1 to legendary from Act 9, and weapon enhancement and all five ship parts equal the act minus one, reaching +10 at Act 11. A returning boss still brings an extra escort if it has room.
+- Enemies gain 2% hull and 1% ship attack per act from Act 6 to Act 15. From Act 16 they gain flat attack, flat defense and hull every act: +3% hull, +3 attack and +2 defense through Act 30, then +5%, +5 and +3 through Act 50. From Act 51 the rate rises every ten acts without limit (+7%, +7, +4, then +2%, +2 and +1 more per tier).
+- From Act 16, accuracy, evasion, critical chance, critical damage, resilience and speed rise every five acts, faster from Act 31. The usual stat caps still apply.
+- From Act 11, enemy fleets may sail with a specialization: Fortress, Assassin, Phantom, Artillery, Hunter or Vanguard. Bosses always use their own (Black Lantern Hunter, Windreaver Phantom, Iron Tyrant Fortress, Stormbreaker Artillery, Dread Sovereign Assassin). Elites always have one from Act 16 and regular battles from Act 31.
+- From Act 31, enemy fleets carry fleet modifiers: one through Act 50, two through Act 100 and three after that, chosen from Reinforced Hull, Armor Plating, Sharpshooter, Deadly Volley, Veteran Crew and Ruthless.
+- From Act 51, bosses also use a captain skill, and a second one from Act 101. Their own boss abilities still go first.
+- Specializations and modifiers are rolled with the encounter, so reloading cannot change them. The encounter dialog lists them before you engage. Expedition responses include `phase`, and each encounter includes `specialization`, `modifiers` and `bonusEffects`.
+- The Windreaver sails without Gale Runner on its first appearance in Act 2. Its returning fleet is unchanged.
+- Voyage elites sail at no higher than level 50, so the final Faction Challenge captain no longer carries a level-gap penalty against a capped fleet. Their flagship bonuses are unchanged, and Faction Challenges keep their level 55 boss.
+- Buying hull mastery points and a hull upgrade for the same ship in one purchase now keeps both increases and the ship's existing damage.
+- Completing a non-combat stop raises the fleet level by 1.
+- Weapon rewards and Trading Post weapons rise in rarity with each act, up to legendary, and elites and bosses roll at the next act's odds. Some weapons come already enhanced.
+- New Trading Post prices: recruits cost 60 (sloop), 80 (brig), 100 (frigate) or 140 (galleon). Enhancements cost 40, part upgrades 35 and hull recovery 25. Weapons cost 35, 65, 110, 170 and 250 from common to legendary.
+- The harbor mends one ship by 40% or every ship by 15%, or fits a part upgrade. Hull recovery rewards restore 30%, and storms deal 10% damage.
+- Charts now always keep an elite-free middle route. The mid-act stop always has a harbor in the middle row, while its other rows can be a harbor, Trading Post or treasure. Every route can still reach a harbor at mid-act, and both a harbor and a Trading Post before the boss.
+
+### Endless Voyage fixes
+
+- Voyage battles now place ships in the fleet's formation order. Before, they followed the order in which the ships joined the fleet.
+- Recruiting many ships of the same design no longer fails after the twelfth copy. Ship name numerals now continue past XII.
+
 ## 1.3.0
 
 ### Upgrade notes

@@ -22,6 +22,7 @@ export interface Ship {
     type: string;
     faction: string;
     stats: ShipStats;
+    upgradedStats: ShipStats;
     upgrades: Record<(typeof parts)[number][0], number>;
     /** Gold to raise each part (keyed by API part value) to its next level, or null at the maximum. */
     upgradeCosts: Record<(typeof parts)[number][2], number | null>;

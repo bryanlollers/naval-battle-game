@@ -9,18 +9,27 @@ import { Select } from '../../shared/Select';
 import { Button, ErrorText, Field, insetPanel, Panel, ProgressBar, SwapLabel, woodTexture } from '../../shared/ui';
 import { researchState } from './skillData';
 import type { FactionSkill, ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
+import { Tooltip } from '../../shared/Tooltip';
+import { MasteryTab } from './MasteryTab';
+import type { Mastery, MasteryDraft, MasteryShipType } from '../../shared/masteryData';
+import type { Ship, ShipyardDesign } from '../../shared/shipData';
 
 interface CaptainsQuartersPageProps {
     skills: Skills;
     faction: Faction;
     gold: number;
     now: number;
+    mastery: Mastery;
+    ships: Ship[];
+    designs: ShipyardDesign[];
     onResearch: (skillId: string) => Promise<void>;
     onSaveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
     onActivateLoadout: (position: number) => Promise<void>;
+    onAllocateMastery: (allocations: MasteryDraft) => Promise<void>;
+    onResetMastery: (shipType: MasteryShipType | 'all') => Promise<void>;
 }
 
-const tabs = [['research', 'Skill Research'], ['loadout', 'Skill Loadout']] as const;
+const tabs = [['research', 'Skill Research'], ['loadout', 'Skill Loadout'], ['mastery', 'Mastery Points']] as const;
 type Tab = (typeof tabs)[number][0];
 
 const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold';
@@ -32,12 +41,17 @@ export function CaptainsQuartersPage(props: CaptainsQuartersPageProps) {
     return <Panel>
         <div role="tablist" aria-label="Captain's Quarters sections" className="mb-5 flex gap-2 border-b border-line pb-3">
             {tabs.map(([id, label]) => <Button key={id} role="tab" id={`quarters-tab-${id}`} aria-selected={tab === id}
-                aria-controls={`quarters-panel-${id}`} className="aria-selected:border-gold aria-selected:bg-gold/15" onClick={() => setTab(id)}>{label}</Button>)}
+                aria-controls={`quarters-panel-${id}`} className="aria-selected:border-gold aria-selected:bg-gold/15" onClick={() => setTab(id)}>
+                {label}
+                {id === 'mastery' && props.mastery.available > 0 && <span className="ml-2 rounded-full bg-gold px-1.5 text-xs font-bold text-ink"
+                    aria-label={`${props.mastery.available} available`}>{props.mastery.available}</span>}
+            </Button>)}
         </div>
         <div role="tabpanel" id={`quarters-panel-${tab}`} aria-labelledby={`quarters-tab-${tab}`}>
-            {tab === 'research'
-                ? <ResearchTab skills={props.skills} faction={props.faction} gold={props.gold} now={props.now} onResearch={props.onResearch} />
-                : <LoadoutTab skills={props.skills} now={props.now} onSave={props.onSaveLoadout} onActivate={props.onActivateLoadout} />}
+            {tab === 'research' && <ResearchTab skills={props.skills} faction={props.faction} gold={props.gold} now={props.now} onResearch={props.onResearch} />}
+            {tab === 'loadout' && <LoadoutTab skills={props.skills} now={props.now} onSave={props.onSaveLoadout} onActivate={props.onActivateLoadout} />}
+            {tab === 'mastery' && <MasteryTab mastery={props.mastery} ships={props.ships} designs={props.designs}
+                gold={props.gold} onAllocate={props.onAllocateMastery} onReset={props.onResetMastery} />}
         </div>
     </Panel>;
 }
@@ -145,7 +159,7 @@ function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
             {skills.loadouts.map((entry) => <li key={entry.position}>
                 <button type="button" aria-pressed={entry.position === loadout.position} onClick={() => setPosition(entry.position)}
                     className="grid w-full cursor-pointer gap-0.5 rounded-md border border-line bg-deep px-3 py-2 text-left hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
-                    <strong className="truncate" title={entry.name}>{entry.name}</strong>
+                    <Tooltip label={entry.name} overflowOnly className="flex min-w-0"><strong className="truncate">{entry.name}</strong></Tooltip>
                     <span className="text-xs text-muted">{entry.skillIds.length} of {skills.maxLoadoutSkills} skills</span>
                     {/* Every preset keeps the status line's space, so all are as tall as the active one. */}
                     <span className={`text-xs font-semibold text-gold ${entry.position === skills.activeLoadout ? '' : 'invisible'}`}
@@ -228,7 +242,7 @@ function LoadoutEditor({ loadout, factionSkill, learned, catalog, maxSkills, act
         <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" variant="primary" disabled={pending || !dirty || name.trim() === ''}><SwapLabel current={pending ? 'Saving…' : 'Save Loadout'} labels={['Save Loadout', 'Saving…']} /></Button>
             <Button disabled={pending || active} onClick={() => void run(() => onActivate(loadout.position), `${loadout.name} is now active in battle.`)}>
-                {active ? 'Active in Battle' : 'Use in Battle'}
+                <SwapLabel current={active ? 'Active in Battle' : 'Use in Battle'} labels={['Use in Battle', 'Active in Battle']} />
             </Button>
             {error && <ErrorText>{error}</ErrorText>}
         </div>

@@ -10,6 +10,7 @@ import { WeaponGrid } from '../../shared/WeaponGrid';
 import { WeaponIcon } from '../../shared/WeaponIcon';
 import { targetingLabel } from '../../shared/weaponData';
 import type { Weapon } from '../../shared/weaponData';
+import { Tooltip } from '../../shared/Tooltip';
 
 interface WeaponShip {
     id: number;
@@ -199,7 +200,7 @@ function WeaponDetails({ weapon, ships, locked, onEquip, onStash, stashFull, onU
         <h4 className={sectionHeading}>Equipped On</h4>
         {holder ? <div className="flex items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-sm">
             <ShipPortrait faction={holder.faction} type={holder.type} className="w-10 shrink-0" />
-            <span className="min-w-0 truncate"><strong title={holder.name}>{holder.name}</strong>{holderLock && <span className="text-gold"> · {holderLock.toLowerCase()}</span>}</span>
+            <span className="min-w-0 truncate"><Tooltip label={holder.name} overflowOnly className="inline"><strong>{holder.name}</strong></Tooltip>{holderLock && <span className="text-gold"> · {holderLock.toLowerCase()}</span>}</span>
         </div> : <p className="text-sm text-muted">Not equipped</p>}
         {!holderLock && candidates.length > 0 && <form className="flex flex-wrap items-end gap-2" onSubmit={equip}>
             <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">Equip on
@@ -210,8 +211,8 @@ function WeaponDetails({ weapon, ships, locked, onEquip, onStash, stashFull, onU
         </form>}
         {error && <ErrorText>{error}</ErrorText>}
         <div className="flex flex-wrap justify-end gap-2">
-            {!holder && <Button disabled={pending || stashFull} title={stashFull ? 'The stash is full' : undefined}
-                onClick={() => void run(onStash, `${weapon.name} moved to the stash.`)}>Move to Stash</Button>}
+            {!holder && <Tooltip label={stashFull ? 'The stash is full' : undefined}><Button disabled={pending || stashFull}
+                onClick={() => void run(onStash, `${weapon.name} moved to the stash.`)}>Move to Stash</Button></Tooltip>}
             <Button disabled={pending || holderLock !== undefined} onClick={onUpgrade}>Upgrade in Foundry</Button>
         </div>
     </>;
