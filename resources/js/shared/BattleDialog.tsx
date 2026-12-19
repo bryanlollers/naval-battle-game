@@ -3,7 +3,7 @@ import { countdown } from './countdown';
 import { errorMessage } from './request';
 import { Modal } from './Modal';
 import { Select } from './Select';
-import { Button, ErrorText } from './ui';
+import { Button, ErrorText, SwapLabel } from './ui';
 import { canSail, repairedAt } from './sailing';
 import type { SailingFleet } from './sailing';
 
@@ -79,7 +79,7 @@ export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: Battle
         <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={onClose}>Cancel</Button>
             <Button variant="primary" disabled={pending || !selectedFleet} onClick={() => void confirm()}>
-                {pending ? 'Setting Sail…' : 'Set Sail'}
+                <SwapLabel current={pending ? 'Setting Sail…' : 'Set Sail'} labels={['Set Sail', 'Setting Sail…']} />
             </Button>
         </div>
     </Modal>;

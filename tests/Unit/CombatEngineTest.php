@@ -13,6 +13,7 @@ use App\Combat\CombatEngine;
 use App\Combat\CombatEvent;
 use App\Combat\CombatEventType;
 use App\Combat\CombatWeapon;
+use App\Combat\Effect;
 use App\Combat\InvalidCombatAction;
 use App\Combat\Side;
 use App\Data\ShipStats;
@@ -40,7 +41,7 @@ class CombatEngineTest extends TestCase
     }
 
     /** A ship whose hit deals exactly 40 damage against 0 defense: attack 20 + weapon 20. */
-    private function ship(string $id, int $speed = 10, int $hull = 1000, string $weapon = 'single', int $defense = 0, int $evasion = 0, int $level = 1, int $crit = 0): Combatant
+    private function ship(string $id, int $speed = 10, int $hull = 1000, string $weapon = 'single', int $defense = 0, int $evasion = 0, int $level = 1, int $crit = 0, int $accuracy = 100, int $weaponAccuracy = 100): Combatant
     {
         [$targeting, $count] = self::WEAPONS[$weapon];
 
@@ -52,8 +53,8 @@ class CombatEngineTest extends TestCase
             designId: 'royal-lion-armada-sloop',
             shipType: ShipType::Sloop,
             level: $level,
-            stats: new ShipStats($hull, 20, $defense, 100, $evasion, $speed, $crit, 150, 0),
-            weapon: new CombatWeapon($weapon, $weapon, WeaponRarity::Common, 0, 20.0, 100, $targeting, $count),
+            stats: new ShipStats($hull, 20, $defense, $accuracy, $evasion, $speed, $crit, 150, 0),
+            weapon: new CombatWeapon($weapon, $weapon, WeaponRarity::Common, 0, 20.0, $weaponAccuracy, $targeting, $count),
         );
     }
 
@@ -404,6 +405,82 @@ class CombatEngineTest extends TestCase
         $engine = $this->engine();
         $state = $this->start($engine, [$this->ship('p1', speed: 20, level: 1), $this->ship('e1', evasion: 50, level: 40)]);
         $this->assertSame([20], $this->damage($engine->act($state, CombatAction::attack(['e1']))), 'the 10% floor holds; 50% less damage');
+    }
+
+    private function lands(float $roll, Combatant $attacker, Combatant $target, array $effects): bool
+    {
+        $engine = new CombatEngine(randomizer: new Randomizer(FixedRolls::at($roll)));
+        $state = $this->start($engine, [$attacker, $target]);
+        $state->effects = $effects;
+
+        return in_array(CombatEventType::AttackHit, $this->types($engine->act($state, CombatAction::attack([$target->id]))), true);
+    }
+
+    private function assertHitChance(int $percent, Combatant $attacker, Combatant $target, array $effects = []): void
+    {
+        $this->assertTrue($this->lands(($percent - 0.5) / 100, $attacker, $target, $effects), "hits just below {$percent}%");
+        $this->assertFalse($this->lands(($percent + 0.5) / 100, $attacker, $target, $effects), "misses just above {$percent}%");
+    }
+
+    private function effect(string $id, string $skill, array $modifiers): Effect
+    {
+        return new Effect($id, $skill, $modifiers, 2);
+    }
+
+    public function test_temporary_accuracy_and_evasion_apply_on_top_of_the_permanent_caps(): void
+    {
+        $deadeye = $this->effect('p1', 'deadeye', ['accuracy' => 20]);
+        $suppressed = $this->effect('p1', 'suppressing-fire', ['accuracy' => -20]);
+        $deceptive = $this->effect('e1', 'deceptive-tactics', ['evasion' => 15, 'accuracy' => 15]);
+        $scatter = fn () => $this->ship('p1', speed: 30, accuracy: 150, weaponAccuracy: 80);
+        $target = fn () => $this->ship('e1', evasion: 50);
+
+        $this->assertHitChance(70, $scatter(), $target());
+        $this->assertHitChance(86, $scatter(), $target(), [$deadeye]);
+        $this->assertHitChance(70, $scatter(), $target(), [$deadeye, $suppressed]);
+        $this->assertHitChance(55, $scatter(), $target(), [$deceptive]);
+        $this->assertTrue($this->lands(0.945, $this->ship('p1', speed: 30, accuracy: 150), $target(), [$deadeye]), 'Long Gun with Deadeye reaches the 95% limit');
+        $this->assertFalse($this->lands(0.955, $this->ship('p1', speed: 30, accuracy: 150), $target(), [$deadeye]));
+        $this->assertHitChance(10, $this->ship('p1', speed: 30, weaponAccuracy: 55), $target());
+    }
+
+    public function test_level_penalty_and_debuffs_resolve_before_the_hit_chance_limits(): void
+    {
+        $this->assertHitChance(58, $this->ship('p1', speed: 30, accuracy: 150, weaponAccuracy: 80), $this->ship('e1', evasion: 50, level: 8));
+        $this->assertHitChance(50, $this->ship('p1', speed: 30, weaponAccuracy: 50), $this->ship('e1', evasion: 10), [$this->effect('e1', 'exposed', ['evasion' => -30])]);
+    }
+
+    public function test_capped_accuracy_takes_debuffs_and_returns_once_they_expire(): void
+    {
+        $engine = new CombatEngine(randomizer: new Randomizer(FixedRolls::at(0.70)));
+        $stats = Combatant::capped(new ShipStats(1000, 20, 0, 160, 0, 20, 0, 150, 0));
+        $enemy = new Combatant(...[...get_object_vars($this->ship('e1', weaponAccuracy: 50)), 'stats' => $stats]);
+        $state = $this->start($engine, [$this->ship('p1', speed: 30), $enemy], ['suppressing-fire']);
+
+        $engine->act($state, CombatAction::skill('suppressing-fire', ['e1']));
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertContains(CombatEventType::AttackMissed, $this->types($engine->act($state, CombatAction::attack(['p1']))), '130 × 50% = 65%');
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertContains(CombatEventType::AttackMissed, $this->types($engine->act($state, CombatAction::attack(['p1']))));
+        $this->assertSame([], $state->effects);
+        $engine->act($state, CombatAction::attack(['e1']));
+        $this->assertContains(CombatEventType::AttackHit, $this->types($engine->act($state, CombatAction::attack(['p1']))), '150 × 50% = 75%');
+        $this->assertSame(150, $state->combatant('e1')->stats->accuracy);
+    }
+
+    public function test_deadeye_expires_back_to_the_permanent_hit_chance(): void
+    {
+        $engine = new CombatEngine(randomizer: new Randomizer(FixedRolls::at(0.78)));
+        $state = $this->start($engine, [$this->ship('p1', speed: 30, accuracy: 150, weaponAccuracy: 80), $this->ship('e1', evasion: 50)], ['deadeye']);
+
+        $engine->act($state, CombatAction::skill('deadeye'));
+        $this->assertContains(CombatEventType::AttackHit, $this->types($engine->act($state, CombatAction::attack(['e1']))), '86%');
+        $engine->act($state, CombatAction::attack(['p1']));
+        $this->assertContains(CombatEventType::AttackHit, $this->types($engine->act($state, CombatAction::attack(['e1']))));
+        $this->assertSame([], $state->effects);
+        $engine->act($state, CombatAction::attack(['p1']));
+        $this->assertContains(CombatEventType::AttackMissed, $this->types($engine->act($state, CombatAction::attack(['e1']))), '70%');
+        $this->assertSame(150, $state->combatant('p1')->stats->accuracy);
     }
 
     public function test_destroying_the_last_enemy_is_victory(): void

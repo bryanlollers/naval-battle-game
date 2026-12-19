@@ -48,7 +48,7 @@ final class CombatEngine
      * @param  array<string, list<BossSkill>>  $bossSkills  Boss skills by the flagship's combatant id.
      * @return array{BattleState, list<CombatEvent>}
      */
-    public function start(array $combatants, array $loadouts = [], array $bossSkills = []): array
+    public function start(array $combatants, array $loadouts = [], array $bossSkills = [], array $initialHull = []): array
     {
         usort($combatants, fn (Combatant $a, Combatant $b) => [$a->side !== Side::Player, $a->position] <=> [$b->side !== Side::Player, $b->position]);
 
@@ -73,7 +73,7 @@ final class CombatEngine
 
         $state = new BattleState(
             combatants: $byId,
-            hull: array_map(fn (Combatant $c) => $c->stats->hullPoints, $byId),
+            hull: array_map(fn (Combatant $c) => $this->initialHull($c, $initialHull), $byId),
             loadouts: $sides,
             bossSkills: $bossSkills,
         );
@@ -95,10 +95,25 @@ final class CombatEngine
             'combatants' => array_values(array_map(fn (Combatant $c) => $c->toArray(), $byId)),
             'loadouts' => $sides,
             'maxRounds' => self::MAX_ROUNDS,
+            'hull' => $state->hull,
         ]);
         $this->startRound($state);
 
         return [$state, $this->flush()];
+    }
+
+    private function initialHull(Combatant $combatant, array $initialHull): int
+    {
+        if (! array_key_exists($combatant->id, $initialHull)) {
+            return $combatant->stats->hullPoints;
+        }
+
+        $hull = $initialHull[$combatant->id];
+        if ($hull < 1 || $hull > $combatant->stats->hullPoints) {
+            throw new InvalidArgumentException("Combatant [{$combatant->id}] starting hull must be between 1 and its maximum.");
+        }
+
+        return $hull;
     }
 
     /**
@@ -266,8 +281,8 @@ final class CombatEngine
         $t = $target->stats;
         $hit = ['attacker' => $attacker->id, 'target' => $target->id, 'skill' => $skillId];
 
-        $accuracy = self::clamp($a->accuracy + $this->modifier($state, $attacker->id, SkillModifier::Accuracy), 0, Combatant::STAT_CAPS['accuracy']);
-        $evasion = self::clamp($t->evasion + $this->modifier($state, $target->id, SkillModifier::Evasion), 0, Combatant::STAT_CAPS['evasion']);
+        $accuracy = max(0, $a->accuracy + $this->modifier($state, $attacker->id, SkillModifier::Accuracy));
+        $evasion = max(0, $t->evasion + $this->modifier($state, $target->id, SkillModifier::Evasion));
         $levelPenalty = LevelGap::accuracyPenalty($attacker->level, $target->level);
         $hitChance = self::clamp($accuracy * $attacker->weapon->accuracy / 100 - $evasion - $levelPenalty, self::MIN_HIT_CHANCE, self::MAX_HIT_CHANCE) / 100;
 

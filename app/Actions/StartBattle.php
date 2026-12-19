@@ -151,14 +151,14 @@ final readonly class StartBattle
     private function begin(Player $lockedPlayer, int $fleetId, Collection $slots, array $enemies, array $bossSkills, string $missionId, array $enemySkills = []): Battle
     {
         $combatants = [
-            ...$slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer->level))->all(),
+            ...$slots->map(fn (FleetSlot $slot) => $this->playerCombatant($slot, $lockedPlayer))->all(),
             ...$enemies,
         ];
 
         return $this->beginBattle->execute($lockedPlayer, $fleetId, $combatants, $this->battleSkills($lockedPlayer), $bossSkills, $missionId, $enemySkills);
     }
 
-    private function playerCombatant(FleetSlot $slot, int $level): Combatant
+    private function playerCombatant(FleetSlot $slot, Player $player): Combatant
     {
         $ship = $slot->ship;
         $ship->ensureReadyToSail('fleetId');
@@ -174,8 +174,9 @@ final readonly class StartBattle
             upgrades: $ship->upgrades(),
             weapon: $weapon,
             enhancement: $ship->weapon->enhancement,
-            level: $level,
+            level: $player->level,
             shipId: $ship->id,
+            mastery: $player->mastery()->for($design->type),
         );
     }
 

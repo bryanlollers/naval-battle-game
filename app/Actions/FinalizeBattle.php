@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Actions\Expedition\FinalizeExpeditionBattle;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\ChallengeCatalog;
 use App\Catalogs\MissionCatalog;
@@ -35,6 +36,7 @@ final readonly class FinalizeBattle
         private BossCatalog $bosses,
         private ShipCatalog $ships,
         private ChallengeCatalog $challenges,
+        private FinalizeExpeditionBattle $finalizeExpedition,
     ) {}
 
     public function execute(Battle $battle): void
@@ -44,6 +46,12 @@ final readonly class FinalizeBattle
         }
 
         $outcome = $battle->battleState()->outcome ?? throw new LogicException('An unfinished battle cannot be finalized.');
+
+        if ($battle->expedition_id !== null) {
+            $this->finalizeExpedition->execute($battle, $outcome);
+
+            return;
+        }
 
         $destroyed = $battle->combatants()
             ->where('side', Side::Player->value)

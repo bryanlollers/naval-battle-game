@@ -1,6 +1,6 @@
 # Naval Battle Player Guide
 
-Naval Battle is a turn-based strategy game about building a fleet and commanding it ship by ship. You begin with one Sloop in The Lantern Sea. Win battles to gain experience, send fleets salvaging for gold, and spend that gold on ships, weapons, and captain skills. Defeat each sea’s boss to open the next sea. The Tavern offers a separate set of captain challenges.
+Naval Battle is a turn-based strategy game about building a fleet and commanding it ship by ship. You begin with one Sloop in The Lantern Sea. Win battles to gain experience, send fleets salvaging for gold, and spend that gold on ships, weapons, and captain skills. Defeat each sea’s boss to open the next sea. At the Tavern, challenge rival captains or build a separate fleet for The Endless Voyage.
 
 ## Contents
 
@@ -13,10 +13,12 @@ Naval Battle is a turn-based strategy game about building a fleet and commanding
 - [Managing fleets](#managing-fleets)
 - [Weapons and the Foundry](#weapons-and-the-foundry)
 - [Captain skills and loadouts](#captain-skills-and-loadouts)
+- [Mastery Points](#mastery-points)
 - [How battles work](#how-battles-work)
 - [Results and repairs](#results-and-repairs)
 - [Sea bosses](#sea-bosses)
 - [Tavern and Faction Challenge](#tavern-and-faction-challenge)
+- [The Endless Voyage](#the-endless-voyage)
 - [Settings and common questions](#settings-and-common-questions)
 
 ## Your first voyage
@@ -42,15 +44,15 @@ At level 6, Longwake Reach becomes available. At level 10 you can challenge The 
 | Fleet Management | Create, name, arrange, and disband fleets. |
 | Foundry | Buy weapons and see what later seas unlock. |
 | Weapons Management | Inspect owned weapons, equip them, and move spares to the stash or sell them. |
-| Captain’s Quarters | Research skills and prepare battle loadouts. |
-| Tavern | Enter Faction Challenge and work through captain rosters. |
+| Captain’s Quarters | Research skills, prepare loadouts, and spend Mastery Points. |
+| Tavern | Choose Faction Challenge or The Endless Voyage. |
 | Settings | Update your player name and adjust audio. |
 
 A typical visit begins by checking which fleets can sail. Fight with a ready fleet when you want experience, and send a spare fleet salvaging when you want gold. Between sorties, put earnings toward a ship, an upgrade, a weapon, or research. Construction, repairs, research, and salvage run on elapsed time, so you can return after a timer finishes. The game can announce completions that occur while you are playing. Check Docks after time away for the current status.
 
 ## Captains and factions
 
-Your faction gives your ships their appearance and determines your exclusive captain skill. The same ship class starts with the same base statistics across factions. For example, a Crimson Sloop and an Armada Sloop have the same base speed and evasion. The difference in battle comes from their outfitting and the faction skill you bring.
+Your faction gives your ships their appearance and determines your exclusive captain skill. The same ship class starts with the same base statistics across factions. For example, a Crimson Sloop and an Armada Sloop have the same base speed and evasion. The difference in battle comes from their outfitting, mastery bonuses, and the faction skill you bring.
 
 | Playable faction | Exclusive skill | Effect |
 | --- | --- | --- |
@@ -83,7 +85,7 @@ Regular battles can draw fleets of up to three ships. Enemy levels, classes, and
 
 ## Gold, experience, and salvage
 
-**Experience (XP)** raises your captain level, up to level 50. You need 300 XP to go from level 1 to level 2. Each successive level takes 100 more XP than the previous step. Your captain’s level also determines the level of each of your ships in battle. All ships you own benefit when your captain levels up.
+**Experience (XP)** raises your captain level, up to level 50. You need 300 XP to go from level 1 to level 2. Each successive level takes 100 more XP than the previous step. Outside The Endless Voyage, your captain’s level also determines the level of each of your ships in battle. All ships you own benefit when your captain levels up.
 
 **Gold** pays for construction, ship parts, Foundry purchases, weapon enhancements, and skill research. Regular battle victories pay both XP and gold. Deeper areas start with higher rewards, and extra enemy ships or higher enemy levels within an area increase the payout. Sea bosses have fixed first-victory rewards. Faction Challenge pays less for repeat wins against the same captain.
 
@@ -194,6 +196,16 @@ You have **three loadout presets**, each with room for **three universal skills*
 
 Most timed skills in the table last two turns of the affected ship. Emergency Repairs is immediate. Rapid Reload and Focused Assault apply to the acting ship’s next Attack. Check the target and requirements before committing. Expose Weakness can help several allied ships focus the same enemy. Emergency Repairs can keep one ship afloat long enough to act again. Focused Assault requires a weapon with a random targeting pattern, such as a Mortar or Scatter Cannon.
 
+## Mastery Points
+
+You earn **5 Mastery Points** each time your captain levels up, starting at level 2. Open **Captain’s Quarters** and select **Mastery Points**. All four ship classes share one pool. Points spent on a class benefit every ship of that class, including ships you build later.
+
+Assign up to **20 points per stat** for each class. Each point adds 5 Hull Points or 1 to any other stat. Spending your first five points on Sloop hull gives every Sloop 25 extra Hull Points.
+
+Check the warnings before choosing **Apply Changes**. After part upgrades and mastery, permanent Accuracy caps at 150%, Evasion and Critical Chance at 50% each, Critical Damage at 250%, and Critical Resistance at 30%. A point may help one ship while another of the same class is already at the cap.
+
+To redistribute saved points, reset one class or choose **Reset All**. Each point returned costs **200 gold**. Resetting five Sloop points costs 1,000 gold and leaves other classes unchanged.
+
 ## How battles work
 
 A battle begins with the fleet and active loadout you chose before departure. You command each allied ship individually, and enemy ships take their turns automatically. A fast opponent can act before your first move.
@@ -217,7 +229,9 @@ Each skill is shared by your side and can be used **once per battle**. Any of yo
 
 ### Hits, damage, and level differences
 
-Every shot can hit or miss. The firing ship’s accuracy and the weapon’s accuracy work together, and the defender’s evasion reduces the chance to hit. Final hit chance stays between **10% and 95%**. A successful hit can also be critical, dealing extra damage based on the attacker’s critical damage and the defender’s critical resistance reducing the chance of that critical hit. Armor, Defend, and active effects can change how much hull a successful hit removes.
+Apply skill effects to ship accuracy and target evasion, even if they push either stat above its permanent cap. Multiply ship accuracy by weapon accuracy, then subtract evasion and any level penalty. Final hit chance stays between **10% and 95%**. For example, 110% ship accuracy with an 80% accurate weapon gives 88% before deductions. Against 15% evasion with no level penalty, the shot has a **73%** chance to hit.
+
+Critical Resistance lowers the chance of a critical hit. The attacker’s Critical Damage determines how much extra damage a critical hit deals. Armor, Defend, and active effects can change how much hull a successful hit removes.
 
 An attacker can trail the target by up to three levels without a level penalty. For each level beyond that gap, the attacker loses **3 percentage points of hit chance** and **5% of damage**, up to losses of **30 percentage points** and **50%**. This applies to both sides. For example, your level 6 ships attacking a level 10 enemy take the first step of the penalty. A level 6 enemy attacking your level 10 ships faces the same penalty.
 
@@ -231,7 +245,7 @@ Regular battles can appear in daylight, at night, or in conditions such as fog, 
 
 You win by sinking every enemy ship. You lose when all your ships sink. If both sides still have ships afloat after **50 rounds**, the result is **Out of Time**. Choose **Escape Battle** and confirm to withdraw early. Escaping earns no rewards, and ships that already sank still need repairs. Gold and XP rewards are granted for victories. The result shows the outcome and any rewards or progression earned.
 
-A ship that sinks stays in your collection and starts a repair timer when the battle ends, including after a victory. A damaged ship that remains afloat avoids the repair timer and starts its next fight with full hull. Repairs finish automatically. Their duration depends on the ship class and its part upgrades. While a ship repairs, it cannot sail on a battle or salvage mission.
+In Exploration and Faction Challenge, a ship that sinks stays in your collection and starts a repair timer when the battle ends, including after a victory. A damaged ship that remains afloat avoids the repair timer and starts its next fight with full hull. Repairs finish automatically. Their duration depends on the ship class and its part upgrades. While a ship repairs, it cannot sail on a battle or salvage mission.
 
 Only one battle can be active at a time. Refreshing the battle screen resumes the fight. If a mission reports a battle in progress, finish that encounter before launching another.
 
@@ -256,6 +270,30 @@ Open **Tavern** and choose **Faction Challenge**. There are seven rosters, inclu
 Challenge fleets are fixed for each captain. There is no sea or minimum player level requirement, so you can attempt an unlocked captain whenever you have a ready fleet. Higher-level opponents still apply the same combat level penalties. Use the opponent’s lineup and level to decide whether to fight now or strengthen your fleet first.
 
 The first victory against a captain grants the full listed gold and XP. You can fight defeated captains again for **25%** of the original reward. Defeating a faction’s final opponent completes that roster. To open the next sea on the chart, defeat the boss listed under that sea in Exploration.
+
+## The Endless Voyage
+
+Choose **The Endless Voyage** in the **Tavern** to see how far you can sail with a separate fleet. **Damage carries over between battles, and sunken ships stay lost for the rest of the voyage.** Losing a battle ends the voyage. Your ships at home remain safe.
+
+### Build your starting fleet
+
+Spend up to **8 ship points** on two or three ships. A Sloop costs 2, a Brig 3, a Frigate 4, and a Galleon 5. Two ships start with 100 doubloons and three start with 50. Each unused ship point adds 25 doubloons. For example, a Frigate and a Brig cost 7 points and start with 125 doubloons.
+
+Arm each ship, distribute six starting upgrade points, and choose a starting skill that works with your weapons.
+
+### Choose a route
+
+Each act ends with a boss. Picking a destination closes the other choices at that step. Check the route ahead for places to repair before risking an elite fight.
+
+| Stop | What to expect |
+| --- | --- |
+| Battle or Elite | Win to choose a reward. A regular win grants one fleet level and an elite win grants two. |
+| Treasure or Event | Treasure gives doubloons and a reward choice. Events have a random outcome. |
+| Trading Post | Spend doubloons on supplies before leaving. The hold can store five spare weapons. |
+| Repair Harbor | Choose one service. Restore 40% of one ship’s maximum hull, restore 15% of each surviving ship’s maximum hull, or upgrade one ship part. |
+| Boss | Defeat the boss and choose your spoils to sail into the next act. Bosses return with stronger fleets as you progress. |
+
+Noncombat stops also grant one fleet level. Each level earned gives one upgrade point, even when the act’s boss level or the overall level limit of 50 prevents your fleet from leveling further. Choose **Spend Voyage Points** between battles to improve ship parts, weapons, or fleet stats. These upgrades last only for this voyage.
 
 ## Settings and common questions
 

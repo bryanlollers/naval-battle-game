@@ -12,7 +12,9 @@ import type { Weapon } from '../../shared/weaponData';
 import { isBuilt, isUnderRepair, parts, stats } from '../../shared/shipData';
 import { buildHoursOf, ConstructionProgress } from '../../shared/ConstructionProgress';
 import type { Ship } from '../../shared/shipData';
+import { masteryFor, type Mastery } from '../../shared/masteryData';
 import { Button, Details, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
+import { Tooltip } from '../../shared/Tooltip';
 
 /** A ship's fleet trip, while the fleet is away on salvage. */
 interface AwayTrip {
@@ -27,6 +29,7 @@ interface ShipsPageProps {
     locked: ReadonlyMap<number, string>;
     now: number;
     buildHours: { type: string; faction: string; buildHours: number }[];
+    mastery: Mastery;
     onRename: (id: number, name: string) => void;
     weapons: Weapon[];
     onEquip: (shipId: number, weaponId: number) => Promise<void>;
@@ -36,7 +39,7 @@ interface ShipsPageProps {
 
 export const underConstruction = 'Under construction';
 
-export function ShipsPage({ ships, away, locked, now, buildHours, weapons, onRename, onEquip, onUpgrade }: ShipsPageProps) {
+export function ShipsPage({ ships, away, locked, now, buildHours, mastery, weapons, onRename, onEquip, onUpgrade }: ShipsPageProps) {
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const selected = ships.find((ship) => ship.id === selectedId) ?? ships[0];
 
@@ -49,7 +52,7 @@ export function ShipsPage({ ships, away, locked, now, buildHours, weapons, onRen
                         <ShipPortrait faction={ship.faction} type={ship.type}
                             className={`w-12 shrink-0 ${locked.get(ship.id) === underConstruction ? 'opacity-40 grayscale' : ''}`} />
                         <span className="grid min-w-0 gap-0.5">
-                            <strong className="truncate" title={ship.name}>{ship.name}</strong>
+                            <Tooltip label={ship.name} overflowOnly className="flex min-w-0"><strong className="truncate">{ship.name}</strong></Tooltip>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
                             {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
@@ -58,7 +61,7 @@ export function ShipsPage({ ships, away, locked, now, buildHours, weapons, onRen
                 </li>)}
             </ul>
             <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
-                <ShipDetails key={selected.id} ship={selected} buildHours={buildHoursOf(selected, buildHours)} trip={away[selected.id]} ships={ships} lockedShips={locked} locked={locked.get(selected.id)} now={now} onRename={(name) => onRename(selected.id, name)}
+                <ShipDetails key={selected.id} ship={selected} buildHours={buildHoursOf(selected, buildHours)} trip={away[selected.id]} ships={ships} lockedShips={locked} locked={locked.get(selected.id)} now={now} mastery={mastery} onRename={(name) => onRename(selected.id, name)}
                     weapons={weapons} onEquip={(weaponId) => onEquip(selected.id, weaponId)}
                     onUpgrade={() => onUpgrade(selected.id)} />
             </div>
@@ -77,13 +80,14 @@ interface ShipDetailsProps {
     /** Why the ship cannot be upgraded right now, if it is at sea. */
     locked: string | undefined;
     now: number;
+    mastery: Mastery;
     onRename: (name: string) => void;
     weapons: Weapon[];
     onEquip: (weaponId: number) => Promise<void>;
     onUpgrade: () => void;
 }
 
-function ShipDetails({ ship, buildHours, trip, ships, lockedShips, locked, now, weapons, onRename, onEquip, onUpgrade }: ShipDetailsProps) {
+function ShipDetails({ ship, buildHours, trip, ships, lockedShips, locked, now, mastery, weapons, onRename, onEquip, onUpgrade }: ShipDetailsProps) {
     const [name, setName] = useState(ship.name);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -204,7 +208,14 @@ function ShipDetails({ ship, buildHours, trip, ships, lockedShips, locked, now, 
                 and the other ship gets <strong className="text-text">{weaponLabel(equipped)}</strong>.</p>
         </ConfirmDialog>}
         <h4 className={sectionHeading}>Ship Stats</h4>
-        <Details columns items={stats.map(([key, label, unit]) => [label, <>{ship.stats[key]}{unit}</>])} />
+        <Details columns items={stats.map(([key, label, unit]) => {
+            const bonus = masteryFor(mastery, ship.type).bonuses[key];
+            const applied = Math.max(0, Math.min(bonus, ship.stats[key] - ship.upgradedStats[key]));
+            return [label, <>
+                {ship.stats[key] - applied}{unit}
+                {applied > 0 && <span className="text-success"> +{applied}{unit}</span>}
+            </>];
+        })} />
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className={sectionHeading}>Part Upgrades</h4>
             <Button disabled={locked !== undefined} onClick={onUpgrade}>Upgrade in Shipyard</Button>

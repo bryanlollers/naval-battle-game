@@ -9,6 +9,7 @@ import { ShipPortrait } from '../../shared/ShipPortrait';
 import { isUnderRepair, type Ship } from '../../shared/shipData';
 import { Select } from '../../shared/Select';
 import { Button, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
+import { Tooltip } from '../../shared/Tooltip';
 
 interface FleetShip {
     id: number;
@@ -93,7 +94,7 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
                                 ? <ShipPortrait faction={flagship.faction} type={flagship.type} className="w-12 shrink-0" />
                                 : <span className="w-12 shrink-0" aria-hidden="true" />}
                             <span className="grid min-w-0 gap-0.5">
-                                <strong className="truncate" title={fleet.name}>{fleet.name}</strong>
+                                <Tooltip label={fleet.name} overflowOnly className="flex min-w-0"><strong className="truncate">{fleet.name}</strong></Tooltip>
                                 <span className="text-xs text-muted">{fleet.shipIds.length} of {maxShips} ships</span>
                                 {away && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
                             </span>
@@ -192,7 +193,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                         <span className="text-muted">{index + 1}.</span>
                         <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
                         <span className="grid min-w-0">
-                            <strong className="truncate" title={ship.name}>{ship.name}</strong>
+                            <Tooltip label={ship.name} overflowOnly className="flex min-w-0"><strong className="truncate">{ship.name}</strong></Tooltip>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
                             {ship.repair && isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy" role="status">
                                 Under repair · <span className="tabular-nums">{countdown(ship.repair.completesAt, now)}</span>

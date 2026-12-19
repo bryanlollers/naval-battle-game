@@ -24,12 +24,14 @@ final readonly class BuildChallengeFleet
     ) {}
 
     /** @return list<Combatant> In formation order; the flagship is last. */
-    public function execute(ChallengeDefinition $challenge): array
+    public function execute(ChallengeDefinition $challenge, int $escortsRemoved = 0): array
     {
+        $ships = array_slice($challenge->ships, $escortsRemoved);
+
         return array_map(
             fn (ChallengeShip $ship, int $index) => $this->combatant($challenge, $ship, $index + 1),
-            $challenge->ships,
-            array_keys($challenge->ships),
+            $ships,
+            array_keys($ships),
         );
     }
 

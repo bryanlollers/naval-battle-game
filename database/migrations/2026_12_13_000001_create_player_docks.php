@@ -20,6 +20,7 @@ return new class extends Migration
             $table->unsignedBigInteger('gold')->default(0);
             // Position of the skill loadout used in battle.
             $table->unsignedTinyInteger('active_skill_loadout')->default(1);
+            $table->json('mastery_allocations');
             $table->timestamps();
         });
 

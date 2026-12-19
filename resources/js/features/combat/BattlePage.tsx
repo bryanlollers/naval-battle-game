@@ -18,6 +18,7 @@ import { SkillPopup } from './SkillPopup';
 import { playFire, playShot, playSkill } from './sounds';
 import { beats, describeAll, openingBattle, outcomeLabels, playBeat, timeline, toBattle, withBossSkills } from './serverBattle';
 import type { ActionType, ServerBattle, Volley } from './serverBattle';
+import { Tooltip } from '../../shared/Tooltip';
 
 const actionButton = 'w-full justify-start! gap-1.5 rounded-none! pl-1 pr-2 py-0! min-h-0 text-left text-xs uppercase tracking-wide max-[510px]:text-[.7rem] flex-1 aria-pressed:bg-[color-mix(in_srgb,var(--color-gold)_15%,var(--color-raised))]!';
 const label = 'text-[.72rem] font-bold uppercase tracking-[.12em]';
@@ -41,7 +42,7 @@ function actionId(): string {
  * How the player left the battle screen: after a finished battle (won or not), or with no battle to show.
  * challengeFaction: the faction of the Faction Challenge fought, so the player returns to its roster; null otherwise.
  */
-export type BattleExit = { victory: boolean; challengeFaction: string | null } | null;
+export type BattleExit = { victory: boolean; challengeFaction: string | null; expedition: boolean } | null;
 
 /**
  * The player's battle, resolved by the server. Loads the battle just started when given its id, so one that ended on
@@ -85,7 +86,7 @@ export function BattlePage({ battleId = null, onExit }: { battleId?: number | nu
     }
 
     return <Encounter key={loaded.battle.id} catalog={loaded.catalog} initial={loaded.battle} url={`/api/battles/${loaded.battle.id}`}
-        onExit={(battle) => onExit({ victory: battle.outcome === 'victory', challengeFaction: battle.challenge?.faction ?? null })} />;
+        onExit={(battle) => onExit({ victory: battle.outcome === 'victory', challengeFaction: battle.challenge?.faction ?? null, expedition: battle.expedition !== null })} />;
 }
 
 interface EncounterProps {
@@ -319,10 +320,12 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                             {display.queue.map((id, index) => {
                                 const unit = unitById(display, id);
                                 if (!unit) return null;
-                                return <li key={id} aria-current={index === 0 ? 'step' : undefined} title={unit.name}
+                                return <li key={id} aria-current={index === 0 ? 'step' : undefined}
                                     className={`grid size-9 shrink-0 place-items-center overflow-hidden rounded border border-line p-0.5 aria-[current]:border-gold max-[510px]:size-7 ${unit.side === 'enemy' ? 'bg-enemy-deep' : 'bg-raised'}`}>
-                                    <ShipPortrait faction={unit.faction} type={unit.type} className="h-full max-w-full" />
-                                    <span className="sr-only">{unit.name}</span>
+                                    <Tooltip label={unit.name} className="grid size-full place-items-center">
+                                        <ShipPortrait faction={unit.faction} type={unit.type} className="h-full max-w-full" />
+                                        <span className="sr-only">{unit.name}</span>
+                                    </Tooltip>
                                 </li>;
                             })}
                         </ol>}
@@ -342,7 +345,6 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                                     aria-pressed={playerTurn && controls.attackTargets > 0 ? targeting?.kind === 'attack' : undefined}
                                     onClick={startAttack}><Swords className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Attack</Button>}
                                 <Button className={actionButton} disabled={!playerTurn || !skillUsable}
-                                    title={skillOptions.length === 0 ? 'No skills in the loadout' : !skillUsable ? 'No usable skills now' : undefined}
                                     aria-haspopup="dialog" aria-expanded={skillsOpen || targeting?.kind === 'skill'}
                                     onClick={() => { const open = !skillsOpen; cancelTargeting(); setSkillsOpen(open); }}>
                                     <BookOpen className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Skill</Button>
@@ -366,21 +368,28 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                         <h2 className="text-[clamp(1.8rem,5vw,3.6rem)] font-bold text-gold">
                             {server.boss?.defeated ? 'Boss Defeated' : server.challenge && outcome === 'victory' ? 'Captain Defeated' : outcomeLabels[outcome]}
                         </h2>
-                        {outcome === 'victory' && !practice && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
+                        {server.expedition && outcome === 'victory' && <p className="font-semibold">+{server.expedition.currencyGained.toLocaleString()} doubloons</p>}
+                        {server.expedition && server.expedition.sunkShips.length > 0 && <p className="text-sm text-muted">Lost for the voyage: {server.expedition.sunkShips.join(', ')}.</p>}
+                        {server.expedition?.actCleared && <p className="font-semibold text-gold">Act {server.expedition.actCleared} cleared. Claim your spoils and sail on.</p>}
+                        {server.expedition?.runStatus === 'lost' && <p className="text-sm text-muted">The voyage has ended.</p>}
+                        {outcome === 'victory' && !practice && !server.expedition && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
                             <li>+{server.rewards.xp.toLocaleString()} XP</li>
                             <li>+{server.rewards.gold.toLocaleString()} gold</li>
                             {server.rewards.levelsGained > 0 && <li className="text-gold">
                                 {server.rewards.levelsGained === 1 ? 'Level up!' : `${server.rewards.levelsGained} levels gained!`}
+                            </li>}
+                            {server.rewards.masteryPoints > 0 && <li className="text-gold">
+                                +{server.rewards.masteryPoints} Mastery {server.rewards.masteryPoints === 1 ? 'Point' : 'Points'}
                             </li>}
                         </ul>}
                         {server.boss?.unlockedSea && <p className="font-semibold text-gold">{server.boss.unlockedSea.name} is now open.</p>}
                         {server.challenge?.firstVictory && !server.challenge.boss && <p className="font-semibold text-gold">The next captain is revealed.</p>}
                         {server.challenge?.firstVictory && server.challenge.boss && <p className="font-semibold text-gold">The faction's flagship has been conquered.</p>}
                         {server.boss?.gameCompleted && <p className="font-semibold text-gold">Every sea boss has fallen. You have conquered the known world.</p>}
-                        {outcome !== 'victory' && !practice && <p className="text-sm text-muted">No experience or gold is earned.</p>}
+                        {outcome !== 'victory' && !practice && !server.expedition && <p className="text-sm text-muted">No experience or gold is earned.</p>}
                         {destroyed > 0 && <p className="text-sm text-muted">{destroyed === 1 ? 'One ship was' : `${destroyed} ships were`} sent for repairs.</p>}
                         <Button variant="primary" onClick={() => onExit(server)}>
-                            {practice ? 'Play Again' : server.challenge ? 'Return to Challenges' : outcome === 'victory' ? 'Return to Exploration' : 'Return to Docks'}
+                            {practice ? 'Play Again' : server.expedition ? 'Return to Voyage' : server.challenge ? 'Return to Challenges' : outcome === 'victory' ? 'Return to Exploration' : 'Return to Docks'}
                         </Button>
                     </div>}
                 </div>

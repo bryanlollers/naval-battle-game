@@ -27,7 +27,7 @@ const server: ServerBattle = {
     combatants: [combatant('p1', 'player', 1), combatant('e1', 'enemy', 1)],
     skills: [{ id: 'full-broadside', used: false, blocker: null }],
     controls: { attackTargets: 1, canWait: true, skillUsedThisTurn: false },
-    repairs: [], rewards: { xp: 0, gold: 0, levelsGained: 0 }, boss: null, lastSequence: 3, events: [],
+    repairs: [], rewards: { xp: 0, gold: 0, levelsGained: 0, masteryPoints: 0 }, boss: null, lastSequence: 3, events: [],
 };
 
 let sequence = 3;
@@ -104,6 +104,12 @@ describe('opening enemy turns', () => {
         const start = openingBattle(opening([...started, ...enemyTurn]), catalog);
         assert.deepEqual(start?.hp, { p1: 100, e1: 100 });
         assert.deepEqual(start?.queue, ['e1', 'p1']);
+    });
+
+    test('a battle opened with damaged ships replays from their starting hull', () => {
+        const damaged = [{ ...started[0], payload: { hull: { p1: 70, e1: 100 } } }, ...started.slice(1)];
+        const start = openingBattle(opening([...damaged, ...enemyTurn]), catalog);
+        assert.deepEqual(start?.hp, { p1: 70, e1: 100 });
     });
 
     test('nothing is replayed when the player moves first or has already acted', () => {

@@ -1,5 +1,6 @@
 import { countdown } from './countdown';
 import { ProgressBar } from './ui';
+import { Tooltip } from './Tooltip';
 
 /** A fleet's salvage trip, as the server sends it. */
 export interface Salvage {
@@ -20,7 +21,7 @@ export function SalvageProgress({ fleetName, salvage, now, label }: { fleetName:
 
     return <div className="grid gap-1" role="status">
         <div className="flex justify-between gap-3 text-sm">
-            <span className="flex min-w-0 text-gold"><span className="truncate" title={label ?? fleetName}>{label ?? fleetName}</span><span className="shrink-0 whitespace-pre"> · {salvage.gold.toLocaleString()} gold</span></span>
+            <span className="flex min-w-0 text-gold"><Tooltip label={label ?? fleetName} overflowOnly className="flex min-w-0"><span className="truncate">{label ?? fleetName}</span></Tooltip><span className="shrink-0 whitespace-pre"> · {salvage.gold.toLocaleString()} gold</span></span>
             <span className="tabular-nums text-muted">{countdown(salvage.completesAt, now)}</span>
         </div>
         <ProgressBar value={percent} max={100} label={`${fleetName} salvage progress`} />

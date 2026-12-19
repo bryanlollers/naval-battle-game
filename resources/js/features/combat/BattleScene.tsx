@@ -15,6 +15,7 @@ import type { Volley } from './serverBattle';
 import { VolleyLayer } from './VolleyLayer';
 import { shipSheetUrl, shipSprites } from '../../shared/shipSprites';
 import { waterShip } from './water';
+import { Tooltip } from '../../shared/Tooltip';
 
 // Square battlefield. gridOffsetY centers the formation (grid plus the tallest sprites) vertically.
 const width = 1440;
@@ -346,7 +347,8 @@ function ShipStatus({ battle, unit }: { battle: Battle; unit: BattleUnit }) {
         <div className={`flex items-baseline gap-[1em] py-px group-first:pt-0 ${enemy ? 'justify-center' : 'justify-between'}`}>
             <span className={`${enemy ? 'shrink-0' : 'truncate text-left'} [text-shadow:0_1px_2px_var(--color-abyss)] ${battle.queue[0] === unit.id ? 'text-gold' : ''}`}>
                 {unit.name}
-                {enemy && unit.level !== undefined && <LevelBadge level={unit.level} summary={levelGapSummary(battle, unit)} />}
+                {enemy && unit.level !== undefined && <LevelBadge level={unit.level} summary={levelGapSummary(battle, unit)}
+                    outranks={battle.units.some((other) => other.side === 'player' && other.levelPenalties?.[unit.id] !== undefined)} />}
             </span>
             {!enemy && <span className="shrink-0 [text-shadow:0_1px_2px_var(--color-abyss)]" aria-hidden="true">
                 <span className="mr-[.4em] text-[max(8px,.8em)]">HP</span>
@@ -374,7 +376,7 @@ function HullBar({ hp, max, enemy, label }: { hp: number; max: number; enemy: bo
     const percent = max > 0 ? Math.min(100, Math.max(0, hp / max * 100)) : 0;
 
     return <div className="h-[clamp(3px,.3vw,4px)] w-full overflow-hidden bg-abyss/60" role="meter" aria-label={label}
-        aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
+        aria-valuemin={0} aria-valuemax={enemy ? 100 : max} aria-valuenow={enemy ? Math.round(percent) : hp} aria-valuetext={enemy ? `${Math.round(percent)}%` : undefined}>
         <div className={`h-full transition-[width] duration-300 bg-linear-to-b ${enemy
             ? 'from-hull-enemy to-[color-mix(in_srgb,var(--color-hull-enemy),black_45%)]'
             : 'from-hull-ally to-[color-mix(in_srgb,var(--color-hull-ally),black_45%)]'}`} style={{ width: `${percent}%` }} />
@@ -382,9 +384,10 @@ function HullBar({ hp, max, enemy, label }: { hp: number; max: number; enemy: bo
 }
 
 /** A ship's level. Hovering it lists the level-gap penalties on that ship's attacks. */
-function LevelBadge({ level, summary }: { level: number; summary: string }) {
-    return <span className={`ml-1 font-semibold ${summary ? 'pointer-events-auto cursor-help text-enemy' : 'text-muted'}`}
-        title={summary || undefined}>
-        Lv {level}{summary && <span className="sr-only">. {summary}</span>}
-    </span>;
+function LevelBadge({ level, summary, outranks }: { level: number; summary: string; outranks: boolean }) {
+    return <Tooltip label={summary} className={summary ? 'pointer-events-auto inline' : 'inline'}>
+        <span className={`ml-1 font-semibold ${summary ? 'cursor-help' : ''} ${outranks ? 'text-enemy' : 'text-muted'}`}>
+            Lv {level}{summary && <span className="sr-only">. {summary}</span>}
+        </span>
+    </Tooltip>;
 }

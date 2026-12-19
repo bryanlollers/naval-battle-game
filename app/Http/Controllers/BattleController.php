@@ -13,6 +13,8 @@ use App\Combat\BattleState;
 use App\Combat\BattleView;
 use App\Combat\CombatAction;
 use App\Combat\Side;
+use App\Data\ShipTypeMastery;
+use App\Enums\ExpeditionNodeType;
 use App\Models\Battle;
 use App\Models\BattleCombatant;
 use App\Models\BattleEvent;
@@ -105,11 +107,12 @@ class BattleController extends Controller
             'finishedAt' => $battle->finished_at?->toIso8601String(),
             ...$this->view->present($state),
             // Paid when the battle was won; zero otherwise.
-            'rewards' => ['xp' => $battle->xp_reward, 'gold' => $battle->gold_reward, 'levelsGained' => $battle->levels_gained],
+            'rewards' => ['xp' => $battle->xp_reward, 'gold' => $battle->gold_reward, 'levelsGained' => $battle->levels_gained, 'masteryPoints' => $battle->levels_gained * ShipTypeMastery::POINTS_PER_LEVEL],
             // Boss encounters only: the boss's skills, and what its defeat in this battle opened.
             'boss' => $this->boss($battle, $state),
             // Faction Challenge only: the captain fought, so the client can show them and return to their faction.
             'challenge' => $this->challenge($battle),
+            'expedition' => $this->expedition($battle),
             'repairs' => $battle->isActive() ? [] : $this->repairs($battle),
             'lastSequence' => (int) $battle->events()->max('sequence'),
             'events' => $battle->events()->where('sequence', '>', $afterSequence)->get()
@@ -120,13 +123,14 @@ class BattleController extends Controller
     /** @return ?array<string, mixed> */
     private function boss(Battle $battle, BattleState $state): ?array
     {
-        $boss = $this->bosses->forMission($battle->mission_id);
+        $expeditionBossId = $battle->expedition_id === null ? null : ($battle->expeditionNode?->contents['bossId'] ?? null);
+        $boss = $expeditionBossId === null ? $this->bosses->forMission($battle->mission_id) : $this->bosses->find($expeditionBossId);
 
         if ($boss === null) {
             return null;
         }
 
-        $defeated = ! $battle->isActive() && BossVictory::query()->where('battle_id', $battle->id)->exists();
+        $defeated = $expeditionBossId === null && ! $battle->isActive() && BossVictory::query()->where('battle_id', $battle->id)->exists();
         $next = $this->world->successorOf($boss->seaId);
 
         return [
@@ -137,6 +141,26 @@ class BattleController extends Controller
             'defeated' => $defeated,
             'unlockedSea' => $defeated && $next !== null ? ['id' => $next->id, 'name' => $next->name] : null,
             'gameCompleted' => $defeated && $next === null,
+        ];
+    }
+
+    private function expedition(Battle $battle): ?array
+    {
+        if ($battle->expedition_id === null) {
+            return null;
+        }
+
+        $expedition = $battle->expedition;
+        $node = $battle->expeditionNode;
+        $players = $battle->combatants()->where('side', Side::Player->value)->get();
+
+        return [
+            'expeditionId' => $expedition->id,
+            'nodeType' => $node?->type->value,
+            'currencyGained' => $battle->isActive() ? 0 : (int) $node?->currency_reward,
+            'sunkShips' => $battle->isActive() ? [] : $players->where('hull', 0)->map(fn (BattleCombatant $combatant) => $combatant->snapshot['name'])->values()->all(),
+            'runStatus' => $expedition->status->value,
+            'actCleared' => ! $battle->isActive() && $node?->type === ExpeditionNodeType::Boss && $expedition->isActive() ? $node->act : null,
         ];
     }
 

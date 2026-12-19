@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
 use App\Combat\Combatant;
@@ -9,6 +10,7 @@ use App\Combat\CombatWeapon;
 use App\Combat\Side;
 use App\Data\BossCombatant;
 use App\Data\BossDefinition;
+use App\Data\ShipUpgrades;
 use App\Enums\BossRole;
 use App\Enums\ShipFaction;
 use LogicException;
@@ -26,23 +28,24 @@ final readonly class BuildBossFleet
     ) {}
 
     /** @return list<Combatant> In formation order; the flagship is last. */
-    public function execute(BossDefinition $boss, ShipFaction $playerFaction): array
+    public function execute(BossDefinition $boss, ShipFaction $playerFaction, int $levelBonus = 0, ?ShipUpgrades $upgrades = null): array
     {
         return array_map(
-            fn (BossCombatant $ship, int $index) => $this->combatant($boss, $ship, $index + 1, $playerFaction),
+            fn (BossCombatant $ship, int $index) => $this->combatant($boss, $ship, $index + 1, $playerFaction, $levelBonus, $upgrades),
             $boss->combatants,
             array_keys($boss->combatants),
         );
     }
 
-    private function combatant(BossDefinition $boss, BossCombatant $ship, int $position, ShipFaction $playerFaction): Combatant
+    private function combatant(BossDefinition $boss, BossCombatant $ship, int $position, ShipFaction $playerFaction, int $levelBonus, ?ShipUpgrades $upgrades): Combatant
     {
         $faction = $boss->faction === $playerFaction ? $playerFaction->rivals()[0] : $boss->faction;
         $designId = $faction->value.'-'.$ship->shipType->value;
         $design = $this->ships->find($designId) ?? throw new LogicException("Unknown boss ship design [{$designId}].");
         $weapon = $this->weapons->find($ship->weaponDesignId) ?? throw new LogicException("Unknown boss weapon [{$ship->weaponDesignId}].");
 
-        $stats = RollEnemyShip::upgradesFor($ship->level)->applyTo($design->baseStats);
+        $level = max(PlayerProgressionCatalog::MIN_LEVEL, min(PlayerProgressionCatalog::MAX_LEVEL, $ship->level + $levelBonus));
+        $stats = ($upgrades ?? RollEnemyShip::upgradesFor($level))->applyTo($design->baseStats);
         if ($ship->role === BossRole::Flagship) {
             $stats = $stats->withFlagshipBonus($boss->hullPercent, $boss->attackPercent, $boss->defensePercent);
         }
@@ -54,7 +57,7 @@ final readonly class BuildBossFleet
             name: $ship->name,
             designId: $design->id,
             shipType: $design->type,
-            level: $ship->level,
+            level: $level,
             stats: Combatant::capped($stats),
             weapon: CombatWeapon::fromDesign($weapon, $ship->weaponEnhancement),
             role: $ship->role,
