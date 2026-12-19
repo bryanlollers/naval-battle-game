@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BattleController;
 use App\Http\Controllers\ChallengeController;
+use App\Http\Controllers\ExpeditionController;
 use App\Http\Controllers\ExplorationController;
 use App\Http\Controllers\GameController;
 use App\Http\Controllers\OnboardingController;
@@ -19,6 +20,19 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/player', [SettingsController::class, 'renamePlayer']);
         Route::get('/challenges', [ChallengeController::class, 'index']);
         Route::get('/challenges/roster', [ChallengeController::class, 'roster']);
+        Route::get('/expedition', [ExpeditionController::class, 'show']);
+        Route::post('/expedition', [ExpeditionController::class, 'store']);
+        Route::delete('/expedition', [ExpeditionController::class, 'destroy']);
+        Route::post('/expedition/nodes/{key}', [ExpeditionController::class, 'selectNode'])->where('key', '[a-z0-9]{1,16}');
+        Route::post('/expedition/battle', [ExpeditionController::class, 'startBattle']);
+        Route::post('/expedition/offer', [ExpeditionController::class, 'resolveOffer']);
+        Route::post('/expedition/shop', [ExpeditionController::class, 'buy']);
+        Route::post('/expedition/shop/leave', [ExpeditionController::class, 'leaveShop']);
+        Route::post('/expedition/harbor', [ExpeditionController::class, 'harbor']);
+        Route::post('/expedition/upgrades', [ExpeditionController::class, 'upgrades']);
+        Route::put('/expedition/loadout', [ExpeditionController::class, 'loadout']);
+        Route::put('/expedition/ships/{ship}/weapon', [ExpeditionController::class, 'swapWeapon'])->whereNumber('ship');
+        Route::delete('/expedition/weapons/{weapon}', [ExpeditionController::class, 'discardWeapon'])->whereNumber('weapon');
         Route::get('/world', [ExplorationController::class, 'world']);
         Route::get('/exploration', [ExplorationController::class, 'show']);
         Route::post('/salvage', [ExplorationController::class, 'startSalvage']);
@@ -40,6 +54,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/fleets/{fleet}', [GameController::class, 'deleteFleet'])->whereNumber('fleet');
         Route::post('/skills/research', [GameController::class, 'researchSkill']);
         Route::put('/skill-loadouts/active', [GameController::class, 'activateLoadout']);
+        Route::put('/mastery', [GameController::class, 'allocateMastery']);
+        Route::post('/mastery/reset', [GameController::class, 'resetMastery']);
         Route::put('/skill-loadouts/{position}', [GameController::class, 'saveLoadout'])->whereNumber('position');
     });
 });

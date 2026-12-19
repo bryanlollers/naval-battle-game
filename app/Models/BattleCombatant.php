@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A ship snapshotted at battle start (Combatant::toArray), with its current hull. */
-#[Fillable(['combatant_key', 'side', 'position', 'owned_ship_id', 'snapshot', 'hull'])]
+#[Fillable(['combatant_key', 'side', 'position', 'owned_ship_id', 'expedition_ship_id', 'snapshot', 'hull'])]
 class BattleCombatant extends Model
 {
     public $timestamps = false;
@@ -20,6 +20,6 @@ class BattleCombatant extends Model
 
     protected function casts(): array
     {
-        return ['side' => Side::class, 'position' => 'integer', 'owned_ship_id' => 'integer', 'snapshot' => 'array', 'hull' => 'integer'];
+        return ['side' => Side::class, 'position' => 'integer', 'owned_ship_id' => 'integer', 'expedition_ship_id' => 'integer', 'snapshot' => 'array', 'hull' => 'integer'];
     }
 }

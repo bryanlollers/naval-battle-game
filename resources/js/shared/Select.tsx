@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 export interface SelectOption {
     value: string;
@@ -12,6 +12,7 @@ export interface SelectOption {
 }
 
 interface SelectProps {
+    autoPlacement?: boolean;
     value: string;
     options: SelectOption[];
     onChange: (value: string) => void;
@@ -25,7 +26,7 @@ interface SelectProps {
 }
 
 /** Themed dropdown in place of the native <select>: a button that opens a listbox. Works with mouse and keyboard. */
-export function Select({ value, options, onChange, placeholder = 'Choose…', disabled = false, className = '', ...props }: SelectProps) {
+export function Select({ value, options, onChange, placeholder = 'Choose…', disabled = false, className = '', autoPlacement = false, ...props }: SelectProps) {
     const listId = useId();
     const root = useRef<HTMLDivElement>(null);
     const button = useRef<HTMLButtonElement>(null);
@@ -33,6 +34,33 @@ export function Select({ value, options, onChange, placeholder = 'Choose…', di
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const selected = options.find((option) => option.value === value);
+
+    useLayoutEffect(() => {
+        const trigger = button.current;
+        const menu = list.current;
+        if (!open || !autoPlacement || !trigger || !menu) return;
+
+        const place = (event?: Event) => {
+            if (event?.target === menu) return;
+            const rect = trigger.getBoundingClientRect();
+            const above = rect.top - 8;
+            const below = window.innerHeight - rect.bottom - 8;
+            menu.style.maxHeight = '';
+            const height = menu.offsetHeight;
+            const upward = height > below && above > below;
+            menu.style.top = upward ? 'auto' : '';
+            menu.style.bottom = upward ? 'calc(100% + 4px)' : '';
+            menu.style.maxHeight = `${Math.max(0, Math.min(height, upward ? above : below))}px`;
+        };
+
+        place();
+        window.addEventListener('resize', place);
+        window.addEventListener('scroll', place, true);
+        return () => {
+            window.removeEventListener('resize', place);
+            window.removeEventListener('scroll', place, true);
+        };
+    }, [open, autoPlacement]);
 
     // Close when clicking anywhere else.
     useEffect(() => {
@@ -46,9 +74,9 @@ export function Select({ value, options, onChange, placeholder = 'Choose…', di
 
     useEffect(() => {
         if (!open) return;
-        list.current?.focus();
+        list.current?.focus({ preventScroll: autoPlacement });
         list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-    }, [open, active]);
+    }, [open, active, autoPlacement]);
 
     function show() {
         if (disabled || options.length === 0) return;

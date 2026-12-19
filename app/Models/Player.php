@@ -7,6 +7,7 @@ use App\Catalogs\PlayerProgressionCatalog;
 use App\Data\BossDefinition;
 use App\Data\ChallengeDefinition;
 use App\Data\SeaDefinition;
+use App\Data\ShipTypeMastery;
 use App\Enums\ShipFaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,9 +16,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['name', 'name_key', 'faction', 'level', 'experience', 'gold', 'active_skill_loadout'])]
+#[Fillable(['name', 'name_key', 'faction', 'level', 'experience', 'gold', 'active_skill_loadout', 'mastery_allocations'])]
 class Player extends Model
 {
+    protected $attributes = ['mastery_allocations' => '{}'];
+
     /** Validation for a player name, shared by onboarding and renaming. */
     public const NAME_RULES = ['required', 'string', 'min:3', 'max:24', 'regex:/\A[A-Za-z0-9][A-Za-z0-9 _-]*[A-Za-z0-9]\z/'];
 
@@ -111,6 +114,16 @@ class Player extends Model
         return $previous === null || $this->hasDefeatedCaptain($previous);
     }
 
+    public function expeditions(): HasMany
+    {
+        return $this->hasMany(Expedition::class)->orderBy('id');
+    }
+
+    public function activeExpedition(): HasOne
+    {
+        return $this->hasOne(Expedition::class, 'active_player_id');
+    }
+
     /** The unfinished battle, if any. A player has at most one. */
     public function activeBattle(): HasOne
     {
@@ -194,6 +207,16 @@ class Player extends Model
         return $levels;
     }
 
+    public function masteryEarned(): int
+    {
+        return ShipTypeMastery::earnedAt($this->level);
+    }
+
+    public function mastery(): ShipTypeMastery
+    {
+        return new ShipTypeMastery($this->mastery_allocations ?? []);
+    }
+
     /** Whether the player may sail this sea: the starting sea always, every other once its predecessor's boss is defeated. */
     public function hasOpenedSea(SeaDefinition $sea): bool
     {
@@ -208,6 +231,6 @@ class Player extends Model
 
     protected function casts(): array
     {
-        return ['faction' => ShipFaction::class, 'level' => 'integer', 'experience' => 'integer', 'gold' => 'integer', 'active_skill_loadout' => 'integer'];
+        return ['faction' => ShipFaction::class, 'level' => 'integer', 'experience' => 'integer', 'gold' => 'integer', 'active_skill_loadout' => 'integer', 'mastery_allocations' => 'array'];
     }
 }

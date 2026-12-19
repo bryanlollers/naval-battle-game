@@ -27,8 +27,13 @@ final class FixedRolls implements Engine
         return new self("\x80");
     }
 
+    public static function at(float $roll): self
+    {
+        return new self(pack('P', ((int) floor($roll * 2 ** 53)) << 11));
+    }
+
     public function generate(): string
     {
-        return str_repeat($this->byte, 8);
+        return strlen($this->byte) === 8 ? $this->byte : str_repeat($this->byte, 8);
     }
 }

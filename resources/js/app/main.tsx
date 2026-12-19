@@ -9,7 +9,7 @@ import { errorMessage, onSessionChange, prefetch, request } from '../shared/requ
 import { clearChallengesCache } from '../features/challenges/ChallengesPage';
 import { clearExplorationCache } from '../features/exploration/ExplorationPage';
 import { TavernPage } from '../features/tavern/TavernPage';
-import { BattleRoute, ChallengesRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { BattleRoute, ChallengesRoute, ExpeditionRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
 import { AccountLayout } from './AccountLayout';
 import { ErrorPage } from './ErrorPage';
 import { MainLayout } from './MainLayout';
@@ -49,6 +49,7 @@ const titles: Record<string, string> = {
     '/exploration': 'Exploration',
     '/tavern': 'Tavern',
     '/challenges': 'Faction challenge',
+    '/expedition': 'The Endless Voyage',
     '/battle': 'Battle',
     '/settings': 'Settings',
 };
@@ -120,6 +121,7 @@ function App() {
             <Route path="/exploration" element={<ExplorationRoute />} />
             <Route path="/tavern" element={<TavernPage />} />
             <Route path="/challenges" element={<ChallengesRoute />} />
+            <Route path="/expedition" element={<ExpeditionRoute />} />
             <Route path="/battle" element={<BattleRoute />} />
             <Route path="/settings" element={<SettingsRoute />} />
         </Route>

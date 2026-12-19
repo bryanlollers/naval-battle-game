@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Combat\Combatant;
 use App\Combat\CombatEngine;
 use App\Data\BossSkill;
+use App\Data\ExpeditionBattleContext;
 use App\Models\Battle;
 use App\Models\Player;
 
@@ -24,14 +25,16 @@ final readonly class BeginBattle
      * @param  list<string>  $playerSkills  Skill ids the player may activate.
      * @param  array<string, list<BossSkill>>  $bossSkills  Boss skills by the flagship's combatant id.
      */
-    public function execute(Player $lockedPlayer, ?int $fleetId, array $combatants, array $playerSkills, array $bossSkills, string $missionId, array $enemySkills = []): Battle
+    public function execute(Player $lockedPlayer, ?int $fleetId, array $combatants, array $playerSkills, array $bossSkills, string $missionId, array $enemySkills = [], ?ExpeditionBattleContext $expedition = null): Battle
     {
-        [$state, $events] = $this->engine->start($combatants, ['player' => $playerSkills, 'enemy' => $enemySkills], $bossSkills);
+        [$state, $events] = $this->engine->start($combatants, ['player' => $playerSkills, 'enemy' => $enemySkills], $bossSkills, $expedition?->initialHull ?? []);
         $resolved = $this->engine->resolveEnemyTurns($state);
 
         $battle = $lockedPlayer->battles()->create([
             'active_player_id' => $lockedPlayer->id,
             'fleet_id' => $fleetId,
+            'expedition_id' => $expedition?->expeditionId,
+            'expedition_node_id' => $expedition?->nodeId,
             'mission_id' => $missionId,
             'rules_version' => CombatEngine::RULES_VERSION,
             'version' => 0,
@@ -44,8 +47,9 @@ final readonly class BeginBattle
                 'side' => $combatant->side,
                 'position' => $combatant->position,
                 'owned_ship_id' => $combatant->shipId,
+                'expedition_ship_id' => $expedition?->shipIds[$combatant->id] ?? null,
                 'snapshot' => $combatant->toArray(),
-                'hull' => $combatant->stats->hullPoints,
+                'hull' => $state->hull[$combatant->id],
             ]);
         }
 

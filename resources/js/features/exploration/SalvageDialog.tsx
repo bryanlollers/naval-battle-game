@@ -3,7 +3,7 @@ import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { Modal } from '../../shared/Modal';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText } from '../../shared/ui';
+import { Button, ErrorText, SwapLabel } from '../../shared/ui';
 import { canSail, repairedAt } from '../../shared/sailing';
 import type { SailingFleet } from '../../shared/sailing';
 import type { Mission } from './explorationData';
@@ -90,7 +90,7 @@ export function SalvageDialog({ mission, fleets, now, onConfirm, onClose }: Salv
         <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={onClose}>Cancel</Button>
             <Button variant="primary" disabled={pending || !selectedFleet} onClick={() => void confirm()}>
-                {pending ? 'Setting Sail…' : 'Confirm'}
+                <SwapLabel current={pending ? 'Setting Sail…' : 'Confirm'} labels={['Confirm', 'Setting Sail…']} />
             </Button>
         </div>
     </Modal>;

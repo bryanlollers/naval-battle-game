@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router';
 import { errorMessage, post } from '../../shared/request';
-import { AccountPanel, Button, ErrorText, Field } from '../../shared/ui';
+import { AccountPanel, Button, ErrorText, Field, SwapLabel } from '../../shared/ui';
 
 export function Account({ page, onComplete }: { page: 'sign-in' | 'sign-up'; onComplete: () => Promise<void> }) {
     const signup = page === 'sign-up';
@@ -35,7 +35,7 @@ export function Account({ page, onComplete }: { page: 'sign-in' | 'sign-up'; onC
                     minLength={signup ? 8 : undefined} required />
                 {signup && <Field label="Confirm password" name="password_confirmation" type="password" autoComplete="new-password" required />}
                 {error && <ErrorText>{error}</ErrorText>}
-                <Button type="submit" variant="primary" disabled={pending}>{pending ? 'Please Wait…' : title}</Button>
+                <Button type="submit" variant="primary" disabled={pending}><SwapLabel current={pending ? 'Please Wait…' : title} labels={[title, 'Please Wait…']} /></Button>
             </form>
             {signup ? <p className="text-sm text-muted">Already have an account? <Link to="/sign-in">Sign in</Link></p> : <p className="text-sm text-muted">New to Naval Battle? <Link to="/sign-up">Sign up</Link></p>}
         </AccountPanel>

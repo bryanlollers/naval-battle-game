@@ -1,6 +1,7 @@
 import { countdown } from './countdown';
 import type { Ship } from './shipData';
 import { ProgressBar } from './ui';
+import { Tooltip } from './Tooltip';
 
 export function ConstructionProgress({ ship, buildHours, now, label }: { ship: Ship; buildHours: number; now: number; label?: string }) {
     const end = Date.parse(ship.completesAt);
@@ -8,7 +9,7 @@ export function ConstructionProgress({ ship, buildHours, now, label }: { ship: S
 
     return <div className="grid gap-1" role="status">
         <div className="flex justify-between gap-3 text-sm">
-            <span className="min-w-0 truncate text-gold" title={label ?? ship.name}>{label ?? `${ship.name} · Under construction`}</span>
+            <Tooltip label={label ?? ship.name} overflowOnly className="flex min-w-0"><span className="min-w-0 truncate text-gold">{label ?? `${ship.name} · Under construction`}</span></Tooltip>
             <span className="tabular-nums text-muted">{countdown(ship.completesAt, now)}</span>
         </div>
         <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${ship.name} construction progress`} />

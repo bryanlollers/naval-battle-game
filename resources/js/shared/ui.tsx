@@ -137,8 +137,8 @@ export function ErrorText({ children }: { children: ReactNode }) {
     return <p className="text-sm text-danger" role="alert">{children}</p>;
 }
 
-export function Details({ items, columns = false }: { items: [string, ReactNode][]; columns?: boolean }) {
-    return <dl className={columns ? 'grid grid-cols-2 gap-2 sm:grid-cols-3' : 'grid gap-2'}>
+export function Details({ items, columns = false }: { items: [string, ReactNode][]; columns?: boolean | 4 }) {
+    return <dl className={columns === 4 ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : columns ? 'grid grid-cols-2 gap-2 sm:grid-cols-3' : 'grid gap-2'}>
         {items.map(([label, value]) => <div key={label} className="rounded-md border border-line bg-ink px-3 py-2">
             <dt className="text-xs uppercase tracking-wider text-muted">{label}</dt>
             <dd className="font-semibold">{value}</dd>

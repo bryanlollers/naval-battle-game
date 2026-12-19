@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ActivateSkillLoadout;
+use App\Actions\AllocateMasteryPoints;
 use App\Actions\BuildShip;
 use App\Actions\BuyWeapon;
 use App\Actions\CollectSalvage;
@@ -10,6 +11,7 @@ use App\Actions\CreateFleet;
 use App\Actions\DeleteFleet;
 use App\Actions\EnhanceWeapon;
 use App\Actions\EquipWeapon;
+use App\Actions\ResetMasteryPoints;
 use App\Actions\SaveFleet;
 use App\Actions\SaveSkillLoadout;
 use App\Actions\SellWeapon;
@@ -24,8 +26,11 @@ use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
 use App\Catalogs\WorldCatalog;
+use App\Combat\Combatant;
 use App\Data\CaptainSkill;
+use App\Data\MasteryAllocations;
 use App\Data\ShipDesign;
+use App\Data\ShipTypeMastery;
 use App\Data\ShipUpgrades;
 use App\Data\WeaponDesign;
 use App\Data\WeaponType;
@@ -205,6 +210,41 @@ class GameController extends Controller
         return response()->json(['skills' => $this->skills($player->refresh())]);
     }
 
+    public function allocateMastery(Request $request, AllocateMasteryPoints $allocate): JsonResponse
+    {
+        $stats = array_keys(MasteryAllocations::BONUS_PER_POINT);
+        $types = array_map(fn (ShipType $type) => $type->value, ShipType::cases());
+        $rules = ['allocations' => ['required', 'array:'.implode(',', $types)]];
+
+        foreach ($types as $type) {
+            $rules["allocations.{$type}"] = ['required', 'array:'.implode(',', $stats)];
+
+            foreach ($stats as $stat) {
+                $rules["allocations.{$type}.{$stat}"] = ['required', 'integer', 'min:0', 'max:'.ShipTypeMastery::MAX_POINTS_PER_STAT];
+            }
+        }
+
+        $data = $request->validate($rules);
+        $player = $request->user()->player;
+        $allocate->execute($player, array_map(fn (array $points) => array_map(intval(...), $points), $data['allocations']));
+
+        return response()->json($this->masteryUpdate($player->refresh()));
+    }
+
+    public function resetMastery(Request $request, ResetMasteryPoints $reset): JsonResponse
+    {
+        $data = $request->validate(['shipType' => ['required', 'string', 'in:all,'.implode(',', array_map(fn (ShipType $type) => $type->value, ShipType::cases()))]]);
+        $player = $request->user()->player;
+        $reset->execute($player, ShipType::tryFrom($data['shipType']));
+
+        return response()->json($this->masteryUpdate($player->refresh()));
+    }
+
+    private function masteryUpdate(Player $player): array
+    {
+        return ['player' => $this->player($player), ...$this->ships($player, $player->ships()->orderBy('id')->get(), $player->weapons()->with('ship')->whereHas('ship')->orderBy('id')->get())];
+    }
+
     /** @return array<string, mixed> */
     private function skills(Player $player): array
     {
@@ -266,7 +306,7 @@ class GameController extends Controller
 
         return [
             'player' => $this->player($player),
-            ...$this->ships($player->ships()->orderBy('id')->get(), $player->weapons()->with('ship')->orderBy('id')->get()),
+            ...$this->ships($player, $player->ships()->orderBy('id')->get(), $player->weapons()->with('ship')->orderBy('id')->get()),
             'fleets' => $this->fleets($player),
             // Ships in the active battle: they cannot be upgraded or change weapons until it ends.
             'battleShipIds' => $player->battleShipIds(),
@@ -320,7 +360,7 @@ class GameController extends Controller
         $ships = $player->ships()->whereIn('owned_weapon_id', $weaponIds)->orderBy('id')->get();
         $weapons = $player->weapons()->with('ship')->whereIn('id', [...$weaponIds, ...$ships->pluck('owned_weapon_id')])->orderBy('id')->get();
 
-        return ['player' => $this->player($player), ...$this->ships($ships, $weapons)];
+        return ['player' => $this->player($player), ...$this->ships($player, $ships, $weapons)];
     }
 
     /** @return array<string, mixed> */
@@ -334,6 +374,29 @@ class GameController extends Controller
             'experience' => $player->experience,
             'experienceToNextLevel' => $this->progression->xpToNextLevel($player->level),
             'gold' => $player->gold,
+            'mastery' => $this->mastery($player),
+        ];
+    }
+
+    private function mastery(Player $player): array
+    {
+        $mastery = $player->mastery();
+
+        return [
+            'earned' => $player->masteryEarned(),
+            'allocated' => $mastery->total(),
+            'available' => $player->masteryEarned() - $mastery->total(),
+            'resetCost' => $mastery->resetCost(),
+            'perPoint' => MasteryAllocations::BONUS_PER_POINT,
+            'maxPerStat' => ShipTypeMastery::MAX_POINTS_PER_STAT,
+            'caps' => Combatant::STAT_CAPS,
+            'shipTypes' => array_map(fn (ShipType $type) => [
+                'type' => $type->value,
+                'allocations' => $mastery->for($type)->all(),
+                'bonuses' => $mastery->for($type)->bonuses(),
+                'allocated' => $mastery->for($type)->total(),
+                'resetCost' => $mastery->resetCost($type),
+            ], ShipType::cases()),
         ];
     }
 
@@ -344,12 +407,13 @@ class GameController extends Controller
      * @param  Collection<int, OwnedWeapon>  $weapons
      * @return array{ships: list<array<string, mixed>>, weapons: list<array<string, mixed>>}
      */
-    private function ships(Collection $ships, Collection $weapons): array
+    private function ships(Player $player, Collection $ships, Collection $weapons): array
     {
         $summaries = $weapons->mapWithKeys(fn (OwnedWeapon $weapon) => [$weapon->id => $this->weapon($weapon)]);
+        $mastery = $player->mastery();
 
         return [
-            'ships' => $ships->map(function (OwnedShip $ship) use ($summaries): array {
+            'ships' => $ships->map(function (OwnedShip $ship) use ($summaries, $mastery): array {
                 $design = $this->shipCatalog->find($ship->design_id)
                     ?? throw new LogicException('Unknown owned ship design.');
                 $upgrades = $ship->upgrades();
@@ -359,7 +423,8 @@ class GameController extends Controller
                     'name' => $ship->name,
                     'type' => $design->type->value,
                     'faction' => $design->faction->value,
-                    'stats' => $upgrades->applyTo($design->baseStats),
+                    'stats' => Combatant::effectiveStats($design->baseStats, $upgrades, $mastery->for($design->type)),
+                    'upgradedStats' => $upgrades->applyTo($design->baseStats),
                     'upgrades' => $upgrades,
                     'upgradeCosts' => array_combine(
                         array_map(fn (ShipPart $part) => $part->value, ShipPart::cases()),

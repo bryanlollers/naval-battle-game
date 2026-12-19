@@ -5,6 +5,7 @@ import { buildHoursOf, ConstructionProgress } from '../../shared/ConstructionPro
 import { RepairProgress } from '../../shared/RepairProgress';
 import { SalvageProgress, type Salvage } from '../../shared/salvage';
 import { isBuilt, isUnderRepair, type Ship, type ShipyardDesign } from '../../shared/shipData';
+import type { Mastery } from '../../shared/masteryData';
 import { insetPanel, Panel, ProgressBar, woodTexture } from '../../shared/ui';
 
 export interface DockPlayer {
@@ -17,6 +18,7 @@ export interface DockPlayer {
     /** Experience the next level needs, or null at the maximum level. */
     experienceToNextLevel: number | null;
     gold: number;
+    mastery: Mastery;
 }
 
 /** A fleet, as far as the docks need it. */

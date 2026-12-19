@@ -4,8 +4,10 @@ import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { isUnderRepair, parts, stats } from '../../shared/shipData';
+import { capped, masteryFor, type Mastery } from '../../shared/masteryData';
 import type { Ship, Shipyard, ShipyardDesign } from '../../shared/shipData';
 import { Button, Details, ErrorText, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
+import { Tooltip } from '../../shared/Tooltip';
 
 interface ShipyardPageProps {
     /** Ships that have finished construction. */
@@ -13,6 +15,7 @@ interface ShipyardPageProps {
     underConstruction: Ship[];
     now: number;
     shipyard: Shipyard;
+    mastery: Mastery;
     gold: number;
     /** Ships at sea (in battle or away on salvage), by id, with the reason: their parts cannot be upgraded. */
     locked: ReadonlyMap<number, string>;
@@ -30,7 +33,7 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 const listButton = 'flex h-full w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
     + 'hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10';
 
-export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, locked, inventoryFull, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
+export function ShipyardPage({ ships, underConstruction, now, shipyard, mastery, gold, locked, inventoryFull, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
     const [tab, setTab] = useState<Tab>(initialUpgradeShipId === null ? 'build' : 'upgrade');
 
     return <Panel>
@@ -41,7 +44,7 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, gold, lo
         <div role="tabpanel" id={`shipyard-panel-${tab}`} aria-labelledby={`shipyard-tab-${tab}`}>
             {tab === 'build'
                 ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} now={now} gold={gold} inventoryFull={inventoryFull} onBuild={onBuild} />
-                : <UpgradeTab ships={ships} locked={locked} now={now} shipyard={shipyard} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
+                : <UpgradeTab ships={ships} locked={locked} now={now} shipyard={shipyard} mastery={mastery} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
         </div>
     </Panel>;
 }
@@ -119,7 +122,7 @@ function BuildTab({ designs, underConstruction, now, gold, inventoryFull, onBuil
                 <ul className="grid gap-2" aria-label="Ships under construction">
                     {underConstruction.map((ship) => <li key={ship.id} className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
                         <ShipPortrait faction={ship.faction} type={ship.type} className="w-10 shrink-0 opacity-60" />
-                        <span className="min-w-0 flex-1 truncate" title={ship.name}>{ship.name}</span>
+                        <Tooltip label={ship.name} overflowOnly className="flex min-w-0 flex-1"><span className="min-w-0 truncate">{ship.name}</span></Tooltip>
                         <span className="text-sm tabular-nums text-gold">
                             <span className="sr-only">Ready in </span>{countdown(ship.completesAt, now)}
                         </span>
@@ -135,12 +138,13 @@ interface UpgradeTabProps {
     locked: ReadonlyMap<number, string>;
     now: number;
     shipyard: Shipyard;
+    mastery: Mastery;
     gold: number;
     onUpgrade: (shipId: number, part: string) => Promise<void>;
     initialShipId: number | null;
 }
 
-function UpgradeTab({ ships, locked, now, shipyard, gold, onUpgrade, initialShipId }: UpgradeTabProps) {
+function UpgradeTab({ ships, locked, now, shipyard, mastery, gold, onUpgrade, initialShipId }: UpgradeTabProps) {
     const [selectedId, setSelectedId] = useState<number | null>(initialShipId);
     const [pendingPart, setPendingPart] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -172,7 +176,7 @@ function UpgradeTab({ ships, locked, now, shipyard, gold, onUpgrade, initialShip
                     onClick={() => { setSelectedId(ship.id); setError(''); }}>
                     <ShipPortrait faction={ship.faction} type={ship.type} className="w-12 shrink-0" />
                     <span className="grid min-w-0 gap-0.5">
-                        <strong className="truncate" title={ship.name}>{ship.name}</strong>
+                        <Tooltip label={ship.name} overflowOnly className="flex min-w-0"><strong className="truncate">{ship.name}</strong></Tooltip>
                         <span className="text-xs capitalize text-muted">{ship.type}</span>
                         {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
                         {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
@@ -202,7 +206,7 @@ function UpgradeTab({ ships, locked, now, shipyard, gold, onUpgrade, initialShip
                     const maxed = cost === null;
                     const bonus = shipyard.upgradeBonusPercent[part];
                     const unit = stats.find(([statKey]) => statKey === stat)?.[2] ?? '';
-                    const next = design && Math.round(design.stats[stat] * (100 + (level + 1) * bonus) / 100);
+                    const next = design && capped(Math.round(design.stats[stat] * (100 + (level + 1) * bonus) / 100) + masteryFor(mastery, selected.type).bonuses[stat], mastery.caps[stat]);
 
                     return <li key={key} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-ink px-3 py-2">
                         <div className="grid gap-0.5">

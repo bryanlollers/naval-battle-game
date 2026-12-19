@@ -14,6 +14,8 @@ return new class extends Migration
             // Set to player_id while the battle is active, null once finalized: at most one active battle per player.
             $table->foreignId('active_player_id')->nullable()->unique()->constrained('players')->cascadeOnDelete();
             $table->foreignId('fleet_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('expedition_id')->nullable()->constrained()->cascadeOnDelete();
+            $table->foreignId('expedition_node_id')->nullable()->unique()->constrained()->cascadeOnDelete();
             $table->string('mission_id', 60);
             $table->unsignedSmallInteger('rules_version');
             // Bumped on every accepted submission; clients send the version they acted on.
@@ -37,6 +39,7 @@ return new class extends Migration
             $table->string('side', 8);
             $table->unsignedTinyInteger('position');
             $table->foreignId('owned_ship_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('expedition_ship_id')->nullable()->constrained()->nullOnDelete();
             $table->json('snapshot');
             $table->unsignedInteger('hull');
             $table->unique(['battle_id', 'combatant_key']);
