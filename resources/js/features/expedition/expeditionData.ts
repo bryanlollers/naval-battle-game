@@ -1,6 +1,6 @@
 import type { Allocations, Mastery, StatKey } from '../../shared/masteryData';
 import type { ShipStats } from '../../shared/shipData';
-import type { Rarity } from '../../shared/weaponData';
+import { weaponLabel, type Rarity } from '../../shared/weaponData';
 
 export type NodeType = 'battle' | 'elite' | 'repair' | 'boss' | 'treasure' | 'event' | 'shop';
 export type EventOutcome = 'windfall' | 'storm' | 'salvage';
@@ -64,13 +64,13 @@ export interface Encounter {
 }
 
 export const phaseLabels: Record<VoyagePhase, string> = {
-    'fleet-assembly': 'Fleet Assembly',
-    'build-development': 'Build Development',
-    'build-validation': 'Build Validation',
-    endgame: 'Endgame',
-    survival: 'Survival',
-    nightmare: 'Nightmare',
-    'infinite-abyss': 'Infinite Abyss',
+    'fleet-assembly': 'Fair Winds',
+    'build-development': 'Open Waters',
+    'build-validation': 'Razor Reef',
+    endgame: 'Storm Strait',
+    survival: 'Wreck Coast',
+    nightmare: 'Black Tide',
+    'infinite-abyss': 'The Abyss',
 };
 
 export const enemyBonusLabels: Record<string, string> = {
@@ -164,15 +164,14 @@ export interface WeaponInfo {
     type: string;
     icon: string;
     targeting: string;
-    baseDamage: number;
+    damageByEnhancement: number[];
 }
 
 export interface ExpeditionState {
     construction: FleetConstruction;
     maxUpgradeLevel: number;
     maxEnhancement: number;
-    enhancementDamagePercent: number;
-    partBonusPercent: Record<PartId, number>;
+    partGains: Record<string, Record<PartId, number>>;
     faction: string;
     maxShips: number;
     inventoryLimit: number;
@@ -224,7 +223,6 @@ export const partStatKeys: Record<PartId, StatKey> = {
     bulkheads: 'criticalResistance',
 };
 
-export const upgradedStat = (base: number, level: number, percent: number) => Math.round(base * (100 + level * percent) / 100);
 
 export const skillSupported = (requiredTargeting: string | null, weaponIds: string[], state: ExpeditionState) =>
     requiredTargeting === null || weaponIds.some((id) => state.weapons[id]?.targeting === requiredTargeting);
@@ -244,7 +242,7 @@ export function describeChoice(choice: RewardChoice, state: ExpeditionState): { 
         case 'weapon': {
             const weapon = state.weapons[choice.weaponDesignId ?? ''];
             const enhanced = choice.enhancement ? `, already enhanced to +${choice.enhancement}` : '';
-            return { title: `${weapon?.name ?? 'Weapon'}${choice.enhancement ? ` +${choice.enhancement}` : ''}`, detail: `${/^[aeiou]/i.test(weapon?.rarity ?? '') ? 'An' : 'A'} ${weapon?.rarity ?? ''} ${weapon?.type ?? 'weapon'}${enhanced}, for the hold or a ship.` };
+            return { title: weaponLabel(weapon?.name ?? 'Weapon', choice.enhancement), detail: `${/^[aeiou]/i.test(weapon?.rarity ?? '') ? 'An' : 'A'} ${weapon?.rarity ?? ''} ${weapon?.type ?? 'weapon'}${enhanced}, for the hold or a ship.` };
         }
         case 'enhancement':
             return { title: 'Weapon Enhancement', detail: `+${choice.amount ?? 1} enhancement for one ship's weapon.` };

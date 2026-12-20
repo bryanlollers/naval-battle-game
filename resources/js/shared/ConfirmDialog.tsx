@@ -37,7 +37,7 @@ export function ConfirmDialog({ title, confirmLabel, pendingLabel, destructive =
 
     return <Modal labelledBy={headingId} onCancel={() => { if (!pending) onClose(); }}>
         <h2 id={headingId} className="font-display text-xl font-bold text-gold">{title}</h2>
-        <div className="text-muted">{children}</div>
+        <div className="font-body text-muted">{children}</div>
         {error && <ErrorText>{error}</ErrorText>}
         <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={onClose}>Cancel</Button>

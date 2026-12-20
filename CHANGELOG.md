@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0
+
+### Breaking changes
+
+- The original migrations now store campaign days, ship and research completion days, dedicated salvage ships and dispatches, and battle repair costs. Existing development databases require a fresh schema. Back up any data you need before running `php artisan migrate:fresh`, which drops all tables.
+- The home route moved from `/docks` to `/port`. Clients now use `player.currentDay` and `completesOnDay` for progress. The server clock and repair countdowns were removed.
+- `POST /api/salvage` takes `salvageShipId`, `missionId` and `days`. Ship management adds `POST /api/salvage-ships`, `DELETE /api/salvage-ships/{ship}` and `DELETE /api/ships/{ship}`. Battle snapshots expose signed `levelModifiers` in place of `levelPenalties`.
+
+### Port and campaign progression
+
+- Port shows campaign progress and work in progress. Exploration and Faction Challenge battles advance one day on victory, defeat or timeout. Escapes and The Endless Voyage leave the calendar unchanged. Day reports group completed construction, research, salvage and unlocks.
+- Start with a Skiff and build up to four dedicated salvage ships. Dispatch them for 2, 4, 6 or 8 days while combat fleets remain available.
+- Sell ships for 25% of build and part upgrade costs. Equipped weapons return to inventory. Keep at least one completed combat ship.
+- Sunk campaign ships return immediately for 1% of their build price each, limited to available gold. Repairs apply even after escape.
+
+### Combat and rewards
+
+- Rebalanced ship stats, weapon damage and accuracy. Part upgrades grant fixed gains by class and weapon damage rounds up after scaling.
+- Level gaps beyond three now benefit the higher-level attacker as well as penalizing the lower-level attacker. Evasion caps at 70% and Critical Resistance at 50%. Resistance reduces critical chance proportionally.
+- Regular enemies gain mastery by sea. Sea bosses, escorts and challenge fleets have their own mastery bonuses. Faction Challenge pays gold only, with 25% on repeat wins.
+
 ## 1.4.0
 
 ### Mastery Points

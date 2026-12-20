@@ -9,6 +9,8 @@ use InvalidArgumentException;
 /** One Faction Challenge: a captain of CharacterCatalog, their preset fleet, and the reward for beating it. */
 final readonly class ChallengeDefinition
 {
+    private const MASTERY_PER_TIER = 2;
+
     /** Replays pay this percent of the first-win reward. */
     public const REPLAY_REWARD_PERCENT = 25;
 
@@ -22,7 +24,6 @@ final readonly class ChallengeDefinition
      * @param  int  $hullPercent  Flagship hull, in percent of its upgraded value.
      * @param  int  $attackPercent  Flagship attack, in percent of its upgraded value.
      * @param  int  $defensePercent  Flagship defense, in percent of its upgraded value.
-     * @param  int  $xp  First-win XP.
      * @param  int  $gold  First-win gold.
      */
     public function __construct(
@@ -36,7 +37,6 @@ final readonly class ChallengeDefinition
         public int $hullPercent,
         public int $attackPercent,
         public int $defensePercent,
-        public int $xp,
         public int $gold,
     ) {
         $count = count($ships);
@@ -59,9 +59,14 @@ final readonly class ChallengeDefinition
             }
         }
 
-        if ($xp < 0 || $gold < 0) {
+        if ($gold < 0) {
             throw new InvalidArgumentException("Challenge [{$captainId}] rewards must not be negative.");
         }
+    }
+
+    public function mastery(): MasteryAllocations
+    {
+        return new MasteryAllocations(array_fill_keys(array_keys(MasteryAllocations::BONUS_PER_POINT), $this->tier * self::MASTERY_PER_TIER));
     }
 
     public function missionId(): string
@@ -90,11 +95,6 @@ final readonly class ChallengeDefinition
     public function levels(): array
     {
         return array_map(fn (ChallengeShip $ship) => $ship->loadout->level, $this->ships);
-    }
-
-    public function replayXp(): int
-    {
-        return intdiv($this->xp * self::REPLAY_REWARD_PERCENT, 100);
     }
 
     public function replayGold(): int

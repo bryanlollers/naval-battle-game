@@ -5,13 +5,13 @@ import {
     type CapWarning, type Mastery, type MasteryDraft, type MasteryShipType, type StatKey,
 } from '../../shared/masteryData';
 import { showNotice } from '../../shared/notice';
-import { stats, type Ship, type ShipyardDesign } from '../../shared/shipData';
+import { stats, type CombatShipDesign, type Ship } from '../../shared/shipData';
 import { Button, Details, insetPanel, woodTexture } from '../../shared/ui';
 
 interface MasteryTabProps {
     mastery: Mastery;
     ships: Ship[];
-    designs: ShipyardDesign[];
+    designs: CombatShipDesign[];
     gold: number;
     onAllocate: (allocations: MasteryDraft) => Promise<void>;
     onReset: (shipType: MasteryShipType | 'all') => Promise<void>;
@@ -19,7 +19,7 @@ interface MasteryTabProps {
 
 const warningText: Record<Exclude<CapWarning, 'none'>, string> = {
     partial: 'Exceeds the combat cap on some of your ships of this type.',
-    wasted: 'No owned ship of this type benefits from more points here.',
+    wasted: 'Already at the cap for your ships.',
 };
 
 function amount(value: number, unit?: string) {

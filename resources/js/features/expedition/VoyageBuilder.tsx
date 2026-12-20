@@ -4,8 +4,9 @@ import { Select } from '../../shared/Select';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { Button, SwapLabel, insetPanel } from '../../shared/ui';
 import { rarityText } from '../../shared/WeaponName';
+import { upgradedStat } from '../../shared/shipData';
 import type { ExpeditionState, PartId, UpgradeId } from './expeditionData';
-import { partIds, partStatLabels, shipTypeLabel, skillSupported, upgradedStat, upgradeIds, upgradeLabels } from './expeditionData';
+import { partIds, partStatLabels, shipTypeLabel, skillSupported, upgradeIds, upgradeLabels } from './expeditionData';
 
 export interface StartingShip {
     shipType: string;
@@ -86,7 +87,7 @@ export function VoyageBuilder({ state, pending, onStart }: {
                     <div className="flex items-start justify-between gap-2">
                         <div>
                             <h3 className="font-display text-lg text-gold">{shipTypeLabel(ship.shipType)}</h3>
-                            <p className="min-h-[2lh] text-xs text-muted">{info?.role} · {info?.cost} ship points</p>
+                            <div className="min-h-[2lh] text-xs text-muted">{info?.role} · {info?.cost} ship points</div>
                         </div>
                         <div className="flex gap-1">
                             <Button aria-label={`Move ${name} left`} disabled={pending || index === 0} onClick={() => move(index, -1)}>
@@ -115,7 +116,7 @@ export function VoyageBuilder({ state, pending, onStart }: {
                                 <span className="grid">
                                     <span>{upgradeLabels[upgrade]} <span className="text-gold">+{level}</span></span>
                                     {upgrade !== 'weapon-enhancement' && info?.stats && <span className="text-xs text-muted">
-                                        {partStatLabels[upgrade]} {upgradedStat(info.stats[upgrade as PartId], level, state.partBonusPercent[upgrade as PartId])}
+                                        {partStatLabels[upgrade]} {upgradedStat(info.stats[upgrade as PartId], level, state.partGains[ship.shipType][upgrade as PartId])}
                                     </span>}
                                 </span>
                                 <span className="flex gap-1">

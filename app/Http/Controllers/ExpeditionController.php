@@ -223,8 +223,7 @@ class ExpeditionController extends Controller
             ],
             'maxUpgradeLevel' => ShipUpgrades::MAX_LEVEL,
             'maxEnhancement' => WeaponDesign::MAX_ENHANCEMENT,
-            'enhancementDamagePercent' => WeaponDesign::ENHANCEMENT_DAMAGE_PERCENT_PER_LEVEL,
-            'partBonusPercent' => collect(ShipPart::cases())->mapWithKeys(fn (ShipPart $part) => [$part->value => $part->bonusPercentPerLevel()])->all(),
+            'partGains' => ShipUpgrades::gainsByType(),
             'faction' => $player->faction->value,
             'maxShips' => ExpeditionCatalog::MAX_SHIPS,
             'inventoryLimit' => ExpeditionCatalog::INVENTORY_LIMIT,
@@ -236,7 +235,7 @@ class ExpeditionController extends Controller
                 'type' => $design->type->name,
                 'icon' => $design->icon(),
                 'targeting' => $design->type->targeting->value,
-                'baseDamage' => $design->baseDamage(0),
+                'damageByEnhancement' => array_map($design->baseDamage(...), range(0, WeaponDesign::MAX_ENHANCEMENT)),
             ]])->all(),
             'skills' => collect($this->skills->availableTo($player->faction))->mapWithKeys(fn (CaptainSkill $skill) => [$skill->id => [
                 'name' => $skill->name,
@@ -284,7 +283,7 @@ class ExpeditionController extends Controller
                 'position' => $ship->position,
                 'hull' => $ship->hull,
                 'maxHull' => $ship->maxHull(),
-                'stats' => get_object_vars(Combatant::effectiveStats($ship->design()->baseStats, $ship->upgrades())),
+                'stats' => get_object_vars(Combatant::effectiveStats($ship->design()->type, $ship->upgrades())),
                 'sunk' => $ship->sunk,
                 'upgrades' => array_combine(
                     array_map(fn (ShipPart $part) => $part->value, ShipPart::cases()),

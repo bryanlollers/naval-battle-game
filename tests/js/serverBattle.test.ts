@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import type { Catalog } from '../../resources/js/features/combat/catalog.ts';
-import { beats, describeAll, openingBattle, playBeat, timeline, toBattle, withBossSkills } from '../../resources/js/features/combat/serverBattle.ts';
+import { automaticAttackTargets, beats, describeAll, openingBattle, playBeat, timeline, toBattle, withBossSkills } from '../../resources/js/features/combat/serverBattle.ts';
 import type { BattleEvent, ServerBattle, ServerCombatant } from '../../resources/js/features/combat/serverBattle.ts';
 
 const stats = { hullPoints: 100, attack: 10, defense: 0, accuracy: 90, evasion: 0, speed: 10, criticalChance: 0, criticalDamage: 150, criticalResistance: 0 };
@@ -27,11 +27,30 @@ const server: ServerBattle = {
     combatants: [combatant('p1', 'player', 1), combatant('e1', 'enemy', 1)],
     skills: [{ id: 'full-broadside', used: false, blocker: null }],
     controls: { attackTargets: 1, canWait: true, skillUsedThisTurn: false },
-    repairs: [], rewards: { xp: 0, gold: 0, levelsGained: 0, masteryPoints: 0 }, boss: null, lastSequence: 3, events: [],
+    repairCost: 0, rewards: { xp: 0, gold: 0, levelsGained: 0, masteryPoints: 0 }, boss: null, lastSequence: 3, events: [],
 };
 
 let sequence = 3;
 const event = (type: string, payload: Record<string, unknown> = {}): BattleEvent => ({ sequence: ++sequence, type, payload });
+
+describe('automatic attack targets', () => {
+    const enemy = combatant('e2', 'enemy', 2);
+
+    test('fires at the sole survivor and ignores sunk enemies and allies', () => {
+        assert.deepEqual(automaticAttackTargets(server.combatants, 1), ['e1']);
+        assert.deepEqual(automaticAttackTargets([...server.combatants, { ...enemy, hull: 0 }], 1), ['e1']);
+    });
+
+    test('keeps manual selection with multiple enemies even when both must be targeted', () => {
+        const ships = [...server.combatants, enemy];
+        assert.equal(automaticAttackTargets(ships, 1), null);
+        assert.equal(automaticAttackTargets(ships, 2), null);
+    });
+
+    test('leaves untargeted weapons to the engine', () => {
+        assert.deepEqual(automaticAttackTargets(server.combatants, 0), []);
+    });
+});
 
 describe('server battle playback', () => {
     test('the scene state mirrors the server snapshot', () => {

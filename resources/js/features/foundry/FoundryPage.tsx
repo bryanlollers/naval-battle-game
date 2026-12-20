@@ -58,8 +58,10 @@ function BuyTab({ foundry, gold, inventoryFull, onBuy }: { foundry: Foundry; gol
     const [error, setError] = useState('');
     // The server sends only unlocked designs. Filters only choose among them; every design keeps its own rarity and price.
     const availableRarities = rarities.filter((rarity) => foundry.designs.some((design) => design.rarity === rarity));
-    const shown = foundry.designs.filter((design) => (typeFilter === allFilter || design.typeId === typeFilter)
-        && (rarityFilter === allFilter || design.rarity === rarityFilter));
+    const shown = foundry.designs
+        .filter((design) => (typeFilter === allFilter || design.typeId === typeFilter)
+            && (rarityFilter === allFilter || design.rarity === rarityFilter))
+        .sort((a, b) => rarities.indexOf(a.rarity) - rarities.indexOf(b.rarity));
     const selected = shown.find((design) => design.designId === selectedId) ?? shown[0];
 
     function select(designId: string | null) {
@@ -100,17 +102,17 @@ function BuyTab({ foundry, gold, inventoryFull, onBuy }: { foundry: Foundry; gol
                         <Tooltip label={`${design.name} · ${design.price.toLocaleString()} gold`} className="flex size-full"><button type="button" aria-label={`${design.name}, ${design.price.toLocaleString()} gold`}
                             aria-pressed={selected?.designId === design.designId} onClick={() => select(design.designId)}
                             className="grid size-full cursor-pointer place-items-center rounded-md border border-line bg-deep p-1 hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10">
-                            <WeaponIcon icon={design.icon} className="size-full" />
+                            <WeaponIcon icon={design.icon} rarity={design.rarity} className="size-full" />
                         </button></Tooltip>
                     </li>)}
                 </ul>}
         </section>
         {selected && <>
-            <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+            <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
                 <div className="grid justify-items-center gap-2 text-center">
-                    <WeaponIcon icon={selected.icon} className="h-32 w-40" />
+                    <WeaponIcon icon={selected.icon} rarity={selected.rarity} className="h-32 w-40" />
                     <h3 className="text-xl font-bold wrap-anywhere"><WeaponName name={selected.name} rarity={selected.rarity} /></h3>
-                    <p className="text-sm text-muted"><span className="capitalize">{selected.rarity}</span> {typeName(foundry, selected)}</p>
+                    <div className="text-sm text-muted"><span className="capitalize">{selected.rarity}</span> {typeName(foundry, selected)}</div>
                 </div>
                 <h4 className={sectionHeading}>Weapon Stats</h4>
                 <Details items={[
@@ -177,13 +179,13 @@ function UpgradeTab({ foundry, weapons, capacity, ships, locked, gold, onEnhance
             onSelect={(weaponId) => { setSelectedId(weaponId); setError(''); }}
             isDisabled={(weapon) => !usable.includes(weapon)}
             holderName={(weapon) => ships.find((ship) => ship.id === weapon.shipId)?.name} />
-        <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+        <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="grid justify-items-center gap-3 text-center">
-                <WeaponIcon icon={selected.icon} className="h-32 w-40" />
+                <WeaponIcon icon={selected.icon} rarity={selected.rarity} className="h-32 w-40" />
                 <div className="min-w-0">
-                    <p className="text-sm capitalize text-muted">{selected.rarity} · {carrier ? <span className="normal-case">on {carrier.name}</span> : 'not equipped'}</p>
+                    <div className="text-sm capitalize text-muted">{selected.rarity} · {carrier ? <span className="normal-case">on {carrier.name}</span> : 'not equipped'}</div>
                     <h3 className="text-xl font-bold wrap-anywhere"><WeaponName name={selected.name} rarity={selected.rarity} enhancement={selected.enhancement} /></h3>
-                    <p className="text-sm text-muted">Enhancement +{selected.enhancement} / {foundry.maxEnhancement}</p>
+                    <div className="text-sm text-muted">Enhancement +{selected.enhancement} / {foundry.maxEnhancement}</div>
                 </div>
             </div>
             <h4 className={sectionHeading}>Weapon Stats</h4>

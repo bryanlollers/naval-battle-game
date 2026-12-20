@@ -17,11 +17,7 @@ final class SaveFleet
             $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
             $ships = $lockedPlayer->ships()->whereKey($shipIds)->get();
             abort_unless($ships->count() === count($shipIds), 404);
-            $ships->each->ensureBuilt('shipIds');
-
-            if ($fleet->isAway()) {
-                throw ValidationException::withMessages(['shipIds' => "{$fleet->name} is away on salvage."]);
-            }
+            $ships->each->ensureBuilt($lockedPlayer->current_day, 'shipIds');
 
             if ($lockedPlayer->fleetInBattle($fleet->id)) {
                 throw ValidationException::withMessages(['shipIds' => "{$fleet->name} is in battle."]);

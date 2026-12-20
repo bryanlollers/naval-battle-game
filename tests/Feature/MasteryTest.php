@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\RollEnemyShip;
+use App\Catalogs\BossCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Combat\Combatant;
@@ -115,7 +117,7 @@ class MasteryTest extends TestCase
         $ship = $player->ships()->sole();
         $ship->forceFill(['hull' => 5])->save();
         $base = $this->base($player);
-        $upgraded = (new ShipUpgrades(hull: 5))->applyTo($base);
+        $upgraded = (new ShipUpgrades(hull: 5))->applyTo(ShipType::from($type));
 
         $this->putJson('/api/mastery', ['allocations' => $this->allocations([$type => [
             'hullPoints' => 10, 'defense' => 3, 'accuracy' => 20, 'evasion' => 2, 'speed' => 2,
@@ -135,14 +137,14 @@ class MasteryTest extends TestCase
 
     public function test_permanent_accuracy_and_evasion_cap_after_upgrades_and_mastery(): void
     {
-        $base = new ShipStats(1000, 20, 0, 100, 30, 10, 0, 150, 0);
-        $upgrades = new ShipUpgrades;
+        $base = ShipType::Sloop;
+        $upgrades = new ShipUpgrades(rudder: 10);
 
-        foreach ([19 => 119, 20 => 120] as $points => $accuracy) {
+        foreach ([19 => 108, 20 => 109] as $points => $accuracy) {
             $this->assertSame($accuracy, Combatant::effectiveStats($base, $upgrades, new MasteryAllocations(['accuracy' => $points]))->accuracy);
         }
 
-        foreach ([19 => 49, 20 => 50] as $points => $evasion) {
+        foreach ([19 => 69, 20 => 70] as $points => $evasion) {
             $this->assertSame($evasion, Combatant::effectiveStats($base, $upgrades, new MasteryAllocations(['evasion' => $points]))->evasion);
         }
 
@@ -277,6 +279,41 @@ class MasteryTest extends TestCase
         $this->postJson('/api/mastery/reset', ['shipType' => 'all'])->assertOk();
         $this->assertSame($base->attack + 5, BattleCombatant::query()->where('combatant_key', 'p1')->sole()->snapshot['stats']['attack']);
         $this->assertSame($enemy, BattleCombatant::query()->where('combatant_key', 'e1')->sole()->snapshot);
+    }
+
+    public function test_battle_enemies_receive_their_seas_mastery_in_both_subareas(): void
+    {
+        $player = $this->onboardPlayer(level: 50);
+        foreach ((new BossCatalog)->all() as $boss) {
+            $player->bossVictories()->create(['boss_id' => $boss->id]);
+        }
+
+        $ships = new ShipCatalog;
+        $fleetId = $player->fleets()->sole()->id;
+        foreach ([
+            0 => ['beacon-roads', 'longwake-reach'],
+            5 => ['whitecap-banks', 'crosswind-passage'],
+            10 => ['black-current', 'the-wreckfields'],
+            15 => ['squall-line', 'thunderhead-reach'],
+            20 => ['the-last-soundings', 'the-uncharted-deep'],
+        ] as $points => $subareas) {
+            $mastery = new MasteryAllocations(array_fill_keys(array_keys(MasteryAllocations::BONUS_PER_POINT), $points));
+            foreach ($subareas as $subarea) {
+                $this->postJson('/api/battles', ['fleetId' => $fleetId, 'missionId' => $subarea.'-battle'])->assertCreated();
+                $enemies = BattleCombatant::query()->where('combatant_key', 'like', 'e%')->get();
+                $this->assertNotEmpty($enemies);
+                foreach ($enemies as $enemy) {
+                    $snapshot = $enemy->snapshot;
+                    $base = $ships->find($snapshot['designId'])->type;
+                    $upgrades = $subarea === 'beacon-roads' ? new ShipUpgrades : RollEnemyShip::upgradesFor($snapshot['level']);
+                    $expected = Combatant::effectiveStats($base, $upgrades, $mastery);
+                    $this->assertEquals(get_object_vars($expected), $snapshot['stats'], $subarea);
+                }
+
+                BattleCombatant::query()->delete();
+                Battle::query()->delete();
+            }
+        }
     }
 
     public function test_challenges_and_bosses_use_type_mastery_stats(): void

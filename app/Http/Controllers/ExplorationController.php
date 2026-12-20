@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\CollectSalvage;
 use App\Actions\StartSalvage;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\MissionCatalog;
@@ -11,8 +10,10 @@ use App\Data\MissionDefinition;
 use App\Data\SeaDefinition;
 use App\Data\SubareaDefinition;
 use App\Enums\MissionType;
+use App\Enums\SalvageShipSize;
 use App\Models\Fleet;
 use App\Models\Player;
+use App\Models\SalvageShip;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,7 +22,6 @@ class ExplorationController extends Controller
     public function __construct(
         private WorldCatalog $world,
         private MissionCatalog $missions,
-        private CollectSalvage $collect,
         private StartSalvage $salvageAction,
         private BossCatalog $bosses,
     ) {}
@@ -65,21 +65,19 @@ class ExplorationController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        $player = $request->user()->player;
-        $this->collect->execute($player);
-
-        return response()->json($this->exploration($player));
+        return response()->json($this->exploration($request->user()->player));
     }
 
     public function startSalvage(Request $request, StartSalvage $salvage): JsonResponse
     {
         $data = $request->validate([
-            'fleetId' => ['required', 'integer', 'min:1'],
+            'salvageShipId' => ['required', 'integer', 'min:1'],
             'missionId' => ['required', 'string', 'max:60'],
-            'hours' => ['required', 'integer'],
+            'days' => ['required', 'integer'],
+            'fleetId' => ['prohibited'],
         ]);
         $player = $request->user()->player;
-        $salvage->execute($player, (int) $data['fleetId'], $data['missionId'], (int) $data['hours']);
+        $salvage->execute($player, (int) $data['salvageShipId'], $data['missionId'], (int) $data['days']);
 
         return response()->json($this->exploration($player->refresh()), 201);
     }
@@ -97,8 +95,11 @@ class ExplorationController extends Controller
             'gameCompleted' => in_array($finalBoss->id, $defeated, true),
             // The unfinished battle to return to; a player has at most one.
             'activeBattleId' => $player->activeBattle()->value('id'),
-            'fleets' => $player->fleets()->with(['slots.ship', 'salvageDispatch'])->get()
-                ->map(fn (Fleet $fleet): array => $fleet->sailingSummary($this->missions, $this->world)),
+            'currentDay' => $player->current_day,
+            'fleets' => $player->fleets()->with('slots.ship')->get()
+                ->map(fn (Fleet $fleet): array => $fleet->sailingSummary()),
+            'salvageShips' => $player->salvageShips()->with('dispatch')->get()
+                ->map(fn (SalvageShip $ship): array => $ship->summary($this->missions, $this->world)),
             'unlockedSeaIds' => array_values(array_map(
                 fn (SeaDefinition $sea): string => $sea->id,
                 array_filter($this->world->seas(), fn (SeaDefinition $sea): bool => $player->hasOpenedSea($sea)),
@@ -119,11 +120,12 @@ class ExplorationController extends Controller
             'minEnemyLevel' => $salvage ? null : $mission->minEnemyLevel,
             'maxEnemyLevel' => $salvage ? null : $mission->maxEnemyLevel,
             'minLevel' => $this->salvageAction->minLevel($mission),
-            // Salvage only: each dispatch duration and the gold it pays.
-            'durations' => $salvage ? array_map(fn (int $hours): array => [
-                'hours' => $hours,
-                'gold' => $mission->salvageGold($hours),
-            ], MissionDefinition::SALVAGE_HOURS) : [],
+            // Salvage only: the gold each salvage ship size pays for each dispatch duration.
+            'rewards' => $salvage ? array_merge(...array_map(fn (SalvageShipSize $size): array => array_map(fn (int $days): array => [
+                'size' => $size->value,
+                'days' => $days,
+                'gold' => $mission->salvageGold($days, $size),
+            ], MissionDefinition::SALVAGE_DAYS), SalvageShipSize::cases())) : [],
         ];
     }
 }

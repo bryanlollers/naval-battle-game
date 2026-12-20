@@ -1,10 +1,12 @@
 import type { SailingFleet } from '../../shared/sailing';
+import type { SalvageShip } from '../../shared/salvage';
 
 export type MissionType = 'salvage' | 'battle';
 export type SeaDanger = 'low' | 'moderate' | 'high' | 'very-high' | 'extreme';
 
-export interface SalvageDuration {
-    hours: number;
+export interface SalvageReward {
+    size: string;
+    days: number;
     gold: number;
 }
 
@@ -20,8 +22,8 @@ export interface Mission {
     minLevel: number;
     /** Whether the player's level allows starting this mission. */
     levelReached: boolean;
-    /** Salvage only: each dispatch duration and the gold it pays; empty for other missions. */
-    durations: SalvageDuration[];
+    /** Salvage only: the gold each salvage ship size pays for each duration; empty for other missions. */
+    rewards: SalvageReward[];
 }
 
 export interface Subarea {
@@ -69,7 +71,9 @@ export interface Exploration {
     gameCompleted: boolean;
     /** The unfinished battle to return to; a player has at most one. */
     activeBattleId: number | null;
+    currentDay: number;
     fleets: SailingFleet[];
+    salvageShips: SalvageShip[];
     seas: Sea[];
 }
 
@@ -91,7 +95,9 @@ export interface ExplorationState {
     level: number;
     gameCompleted: boolean;
     activeBattleId: number | null;
+    currentDay: number;
     fleets: SailingFleet[];
+    salvageShips: SalvageShip[];
     unlockedSeaIds: string[];
     defeatedBossIds: string[];
 }
@@ -103,7 +109,9 @@ export function composeExploration(world: World, state: ExplorationState): Explo
         gold: state.gold,
         gameCompleted: state.gameCompleted,
         activeBattleId: state.activeBattleId,
+        currentDay: state.currentDay,
         fleets: state.fleets,
+        salvageShips: state.salvageShips,
         seas: world.seas.map(({ missions, boss, ...sea }) => ({
             ...sea,
             unlocked: unlocked.has(sea.id),

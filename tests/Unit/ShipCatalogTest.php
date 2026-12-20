@@ -46,10 +46,10 @@ class ShipCatalogTest extends TestCase
     public function test_each_ship_type_has_a_shared_base_profile_across_factions(): void
     {
         $expectedProfiles = [
-            'sloop' => ['Evasive skirmisher', 85, 25, 10, 90, 40, 120, 15, 150, 5],
-            'brig' => ['Precision attacker', 115, 35, 20, 95, 30, 100, 25, 175, 10],
-            'frigate' => ['Balanced heavy warship', 155, 45, 35, 85, 15, 80, 15, 150, 15],
-            'galleon' => ['Heavy assault ship', 200, 55, 50, 85, 5, 60, 10, 200, 20],
+            'sloop' => ['Evasive skirmisher', 131, 25, 6, 89, 40, 120, 15, 150, 5],
+            'brig' => ['Precision attacker', 139, 35, 24, 97, 20, 100, 25, 175, 10],
+            'frigate' => ['Balanced heavy warship', 148, 45, 34, 90, 17, 80, 15, 150, 15],
+            'galleon' => ['Heavy assault ship', 165, 49, 35, 90, 5, 60, 10, 200, 20],
         ];
 
         foreach ((new ShipCatalog)->all() as $design) {

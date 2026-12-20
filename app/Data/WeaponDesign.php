@@ -78,9 +78,11 @@ final readonly class WeaponDesign
     }
 
     /** Base damage per hit: the reference damage scaled by the weapon's damage percentage, rarity and enhancement. */
-    public function baseDamage(int $enhancementLevel): float
+    public function baseDamage(int $enhancementLevel): int
     {
-        return self::REFERENCE_DAMAGE * $this->scaledDamagePercent($enhancementLevel) / 100;
+        $damage = self::REFERENCE_DAMAGE * $this->scaledDamagePercent($enhancementLevel) / 100;
+
+        return (int) ceil(round($damage, 8));
     }
 
     private static function assertEnhancement(int $level): void

@@ -16,15 +16,15 @@ class WeaponCatalogTest extends TestCase
     {
         $expected = [
             ['standard-cannon', 'Standard Cannon', 100, 90, WeaponTargeting::SingleTarget, 1, 10_000],
-            ['long-gun', 'Long Gun', 90, 100, WeaponTargeting::SingleTarget, 1, 12_000],
-            ['heavy-cannon', 'Heavy Cannon', 180, 65, WeaponTargeting::SingleTarget, 1, 16_000],
+            ['long-gun', 'Long Gun', 90, 120, WeaponTargeting::SingleTarget, 1, 12_000],
+            ['heavy-cannon', 'Heavy Cannon', 275, 75, WeaponTargeting::SingleTarget, 1, 16_000],
             ['twin-cannon', 'Twin Cannon', 65, 85, WeaponTargeting::SingleTarget, 2, 15_000],
-            ['carronade', 'Carronade', 85, 80, WeaponTargeting::DistinctTargets, 2, 18_000],
+            ['carronade', 'Carronade', 130, 80, WeaponTargeting::DistinctTargets, 2, 18_000],
             ['swivel-gun', 'Swivel Gun', 55, 100, WeaponTargeting::DistinctTargets, 2, 14_000],
-            ['mortar', 'Mortar', 200, 55, WeaponTargeting::RandomTargets, 1, 20_000],
+            ['mortar', 'Mortar', 375, 70, WeaponTargeting::RandomTargets, 1, 20_000],
             ['bombard', 'Bombard', 65, 80, WeaponTargeting::AllEnemies, null, 25_000],
-            ['scatter-cannon', 'Scatter Cannon', 50, 80, WeaponTargeting::RandomTargets, 3, 22_000],
-            ['volley-cannon', 'Volley Cannon', 90, 60, WeaponTargeting::AllEnemies, null, 30_000],
+            ['scatter-cannon', 'Scatter Cannon', 25, 70, WeaponTargeting::RandomTargets, 3, 22_000],
+            ['volley-cannon', 'Volley Cannon', 110, 70, WeaponTargeting::AllEnemies, null, 30_000],
         ];
 
         $actual = array_map(fn ($type) => [
@@ -102,9 +102,26 @@ class WeaponCatalogTest extends TestCase
     public function test_base_damage_scales_the_reference_damage(): void
     {
         $catalog = new WeaponCatalog;
-        $this->assertEqualsWithDelta(36.0, $catalog->find('heavy-cannon')->baseDamage(0), 0.000001);
-        // 90% × 1.30 (rare) × 1.5 (+10) × 20
-        $this->assertEqualsWithDelta(35.1, $catalog->find('farshot')->baseDamage(10), 0.000001);
+        $damage = [
+            'scatter-cannon' => [5, 14],
+            'heavy-cannon' => [55, 145],
+            'mortar' => [75, 197],
+            'volley-cannon' => [22, 58],
+            'carronade' => [26, 69],
+            'long-gun' => [18, 48],
+        ];
+
+        foreach ($damage as $id => [$base, $maximum]) {
+            $common = $catalog->find($id);
+            $legendary = $catalog->design($common->type, WeaponRarity::Legendary);
+            $this->assertSame($base, $common->baseDamage(0), $id);
+            $this->assertSame($maximum, $legendary->baseDamage(WeaponDesign::MAX_ENHANCEMENT), $id);
+        }
+
+        $this->assertSame(36, $catalog->find('farshot')->baseDamage(10));
+        $this->assertSame(32, $catalog->find('heavens-reach')->baseDamage(0));
+        $this->assertSame(34, $catalog->find('heavens-reach')->baseDamage(1));
+        $this->assertSame(28, $catalog->find('standard-cannon')->baseDamage(8));
     }
 
     #[DataProvider('invalidEnhancementLevels')]

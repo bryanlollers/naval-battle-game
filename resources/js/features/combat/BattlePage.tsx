@@ -16,7 +16,7 @@ import { loadCatalog } from './catalog';
 import type { CaptainSkill, Catalog } from './catalog';
 import { SkillPopup } from './SkillPopup';
 import { playFire, playShot, playSkill } from './sounds';
-import { beats, describeAll, openingBattle, outcomeLabels, playBeat, timeline, toBattle, withBossSkills } from './serverBattle';
+import { automaticAttackTargets, beats, describeAll, openingBattle, outcomeLabels, playBeat, timeline, toBattle, withBossSkills } from './serverBattle';
 import type { ActionType, ServerBattle, Volley } from './serverBattle';
 import { Tooltip } from '../../shared/Tooltip';
 
@@ -42,7 +42,7 @@ function actionId(): string {
  * How the player left the battle screen: after a finished battle (won or not), or with no battle to show.
  * challengeFaction: the faction of the Faction Challenge fought, so the player returns to its roster; null otherwise.
  */
-export type BattleExit = { victory: boolean; challengeFaction: string | null; expedition: boolean } | null;
+export type BattleExit = { outcome: ServerBattle['outcome']; challengeFaction: string | null; expedition: boolean } | null;
 
 /**
  * The player's battle, resolved by the server. Loads the battle just started when given its id, so one that ended on
@@ -86,7 +86,7 @@ export function BattlePage({ battleId = null, onExit }: { battleId?: number | nu
     }
 
     return <Encounter key={loaded.battle.id} catalog={loaded.catalog} initial={loaded.battle} url={`/api/battles/${loaded.battle.id}`}
-        onExit={(battle) => onExit({ victory: battle.outcome === 'victory', challengeFaction: battle.challenge?.faction ?? null, expedition: battle.expedition !== null })} />;
+        onExit={(battle) => onExit({ outcome: battle.outcome, challengeFaction: battle.challenge?.faction ?? null, expedition: battle.expedition !== null })} />;
 }
 
 interface EncounterProps {
@@ -155,6 +155,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
     const turnOf = active ?? (display.outcome || (!animating && server.outcome) ? null : lastActive.current);
     const controls = animating || pending ? null : server.controls;
     const playerTurn = controls !== null && active?.side === 'player';
+    const automaticTargets = playerTurn ? automaticAttackTargets(server.combatants, controls.attackTargets) : null;
     const needed = !targeting ? 0 : targeting.kind === 'skill' ? (targeting.skill.target === 'enemy' ? 1 : 0) : controls?.attackTargets ?? 0;
     const selecting = targeting !== null && playerTurn;
     const ready = selecting && selected.length === needed;
@@ -255,7 +256,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
 
     function startAttack() {
         if (!playerTurn) return;
-        if (controls.attackTargets === 0) submit('attack');
+        if (automaticTargets !== null) submit('attack', automaticTargets);
         else if (targeting?.kind === 'attack') cancelTargeting();
         else { cancelTargeting(); setTargeting({ kind: 'attack' }); }
     }
@@ -281,12 +282,12 @@ export function Encounter({ catalog, initial, url, practice = false, background,
         : playerTurn ? selecting ? (needed > 1 ? `${selected.length}/${needed}` : 'Choose a target')
             : controls.skillUsedThisTurn ? 'Skill used: Attack or Defend' : 'Choose an action'
         : 'Encounter ended';
-    const destroyed = server.repairs.length;
+    const repairCost = server.repairCost;
 
     return <>
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 max-[510px]:px-1">
             <div>
-                <p className={`${label} mb-1 text-gold`}>{server.challenge ? 'Challenge' : enemies.length === 1 ? 'Single enemy' : 'Fleet encounter'}</p>
+                <p className={`${label} mb-1 font-display text-gold`}>{server.challenge ? 'Challenge' : enemies.length === 1 ? 'Single enemy' : 'Fleet encounter'}</p>
                 <h1 className="text-3xl font-bold">{server.challenge ? server.challenge.name : enemies.length === 1 ? enemies[0].name : `${enemies.length} Enemy Ships`}</h1>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -342,7 +343,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                                 {ready ? <Button ref={attackButton} variant="confirm" className={actionButton} onClick={confirmTargets}>
                                     <LocateFixed className="size-4 shrink-0 max-[510px]:size-3.5" aria-hidden="true" /> Confirm</Button>
                                 : <Button ref={attackButton} className={actionButton} disabled={!playerTurn}
-                                    aria-pressed={playerTurn && controls.attackTargets > 0 ? targeting?.kind === 'attack' : undefined}
+                                    aria-pressed={playerTurn && automaticTargets === null ? targeting?.kind === 'attack' : undefined}
                                     onClick={startAttack}><Swords className="size-4 shrink-0 text-gold max-[510px]:size-3.5" aria-hidden="true" /> Attack</Button>}
                                 <Button className={actionButton} disabled={!playerTurn || !skillUsable}
                                     aria-haspopup="dialog" aria-expanded={skillsOpen || targeting?.kind === 'skill'}
@@ -368,13 +369,17 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                         <h2 className="text-[clamp(1.8rem,5vw,3.6rem)] font-bold text-gold">
                             {server.boss?.defeated ? 'Boss Defeated' : server.challenge && outcome === 'victory' ? 'Captain Defeated' : outcomeLabels[outcome]}
                         </h2>
-                        {server.expedition && outcome === 'victory' && <p className="font-semibold">+{server.expedition.currencyGained.toLocaleString()} doubloons</p>}
+                        {server.expedition && outcome === 'victory' && <div className="font-semibold">+{server.expedition.currencyGained.toLocaleString()} doubloons</div>}
                         {server.expedition && server.expedition.sunkShips.length > 0 && <p className="text-sm text-muted">Lost for the voyage: {server.expedition.sunkShips.join(', ')}.</p>}
                         {server.expedition?.actCleared && <p className="font-semibold text-gold">Act {server.expedition.actCleared} cleared. Claim your spoils and sail on.</p>}
                         {server.expedition?.runStatus === 'lost' && <p className="text-sm text-muted">The voyage has ended.</p>}
                         {outcome === 'victory' && !practice && !server.expedition && <ul className="grid justify-items-center gap-0.5 font-semibold" aria-label="Rewards">
-                            <li>+{server.rewards.xp.toLocaleString()} XP</li>
+                            {!server.challenge && <li>+{server.rewards.xp.toLocaleString()} XP</li>}
                             <li>+{server.rewards.gold.toLocaleString()} gold</li>
+                            {repairCost > 0 && <>
+                                <li className="text-enemy">−{repairCost.toLocaleString()} gold repairs</li>
+                                <li>Net {(server.rewards.gold - repairCost).toLocaleString()} gold</li>
+                            </>}
                             {server.rewards.levelsGained > 0 && <li className="text-gold">
                                 {server.rewards.levelsGained === 1 ? 'Level up!' : `${server.rewards.levelsGained} levels gained!`}
                             </li>}
@@ -386,10 +391,10 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                         {server.challenge?.firstVictory && !server.challenge.boss && <p className="font-semibold text-gold">The next captain is revealed.</p>}
                         {server.challenge?.firstVictory && server.challenge.boss && <p className="font-semibold text-gold">The faction's flagship has been conquered.</p>}
                         {server.boss?.gameCompleted && <p className="font-semibold text-gold">Every sea boss has fallen. You have conquered the known world.</p>}
-                        {outcome !== 'victory' && !practice && !server.expedition && <p className="text-sm text-muted">No experience or gold is earned.</p>}
-                        {destroyed > 0 && <p className="text-sm text-muted">{destroyed === 1 ? 'One ship was' : `${destroyed} ships were`} sent for repairs.</p>}
+                        {outcome !== 'victory' && !practice && !server.expedition && <p className="text-sm text-muted">{server.challenge ? 'No gold is earned.' : 'No experience or gold is earned.'}</p>}
+                        {outcome !== 'victory' && repairCost > 0 && <p className="text-sm font-semibold text-enemy">Repairs to sunk ships cost {repairCost.toLocaleString()} gold.</p>}
                         <Button variant="primary" onClick={() => onExit(server)}>
-                            {practice ? 'Play Again' : server.expedition ? 'Return to Voyage' : server.challenge ? 'Return to Challenges' : outcome === 'victory' ? 'Return to Exploration' : 'Return to Docks'}
+                            {practice ? 'Play Again' : server.expedition ? 'Return to Voyage' : server.challenge ? 'Return to Challenges' : outcome === 'victory' ? 'Return to Exploration' : 'Return to Port'}
                         </Button>
                     </div>}
                 </div>
@@ -399,7 +404,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
                 <section className={`${parchment} flex flex-col text-ink lg:absolute lg:inset-0`} aria-labelledby="battle-log-heading">
                     <ParchmentEdge />
                     <h2 id="battle-log-heading" className="text-lg font-bold">Battle Log</h2>
-                    <ol className="grid max-h-[min(60svh,32rem)] min-h-0 flex-1 content-start gap-[3px] overflow-y-auto pt-1.5 pr-1 text-[.8rem] text-ink/80 [scrollbar-color:var(--color-line)_transparent] lg:max-h-none [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb]:bg-line [&::-webkit-scrollbar-track]:bg-transparent" aria-live="polite">
+                    <ol className="grid max-h-[min(60svh,32rem)] min-h-0 flex-1 content-start gap-[3px] overflow-y-auto pt-1.5 pr-1 font-body text-[.8rem] text-ink/80 [scrollbar-color:var(--color-line)_transparent] lg:max-h-none [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb]:bg-line [&::-webkit-scrollbar-track]:bg-transparent" aria-live="polite">
                         {display.log.slice().reverse().map((entry, index) => <li key={display.log.length - index}>{entry}</li>)}
                     </ol>
                 </section>
@@ -408,7 +413,7 @@ export function Encounter({ catalog, initial, url, practice = false, background,
 
         {escaping && <ConfirmDialog title="Escape the Battle?" confirmLabel="Escape" pendingLabel="Escaping…" destructive
             onConfirm={async () => { setEscaping(false); submit('escape'); }} onClose={() => setEscaping(false)}>
-            Your fleet withdraws and earns nothing from this battle. Ships already sunk still go for repairs.
+            Your fleet withdraws and earns nothing from this battle. Ships already sunk are still repaired for a fee.
         </ConfirmDialog>}
     </>;
 }

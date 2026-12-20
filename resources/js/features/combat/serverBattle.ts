@@ -1,6 +1,6 @@
 import type { ShipSpriteId } from '../../shared/shipSprites';
-import type { Rarity } from '../../shared/weaponData';
-import type { Battle, Effect, Hit, LevelPenalty, Unit } from './battle';
+import { weaponLabel, type Rarity } from '../../shared/weaponData';
+import type { Battle, Effect, Hit, LevelModifier, Unit } from './battle';
 import type { BackgroundId } from './backgrounds';
 import type { CaptainSkill, Catalog, ShipStats, ShipType, SkillModifier, Targeting } from './catalog';
 import { placement } from './config';
@@ -37,7 +37,7 @@ export interface ServerCombatant {
     waited: boolean;
     effects: { skillId: string; modifiers: Partial<Record<SkillModifier, number>>; turnsLeft: number | null }[];
     /** Penalties on this ship's attacks by target id; targets without one are left out (an empty list when none). */
-    levelPenalties: Record<string, LevelPenalty> | [];
+    levelModifiers: Record<string, LevelModifier> | [];
 }
 
 /** A boss encounter (BattleController::boss). */
@@ -100,7 +100,7 @@ export interface ServerBattle {
     skills: { id: string; used: boolean; blocker: string | null }[];
     /** What the active player ship may do; null while no player ship is active. */
     controls: { attackTargets: number; canWait: boolean; skillUsedThisTurn: boolean } | null;
-    repairs: { shipId: number; repairCompletesAt: string | null }[];
+    repairCost: number;
     /** Paid when the battle was won; zero otherwise. */
     rewards: { xp: number; gold: number; levelsGained: number; masteryPoints: number };
     /** Boss encounters only. */
@@ -142,7 +142,7 @@ export function toBattle(server: ServerBattle, catalog: Catalog, log: string[]):
             stats: combatant.stats,
             weapon: { ...combatant.weapon, icon: weapon?.icon ?? combatant.weapon.designId },
             level: combatant.level,
-            levelPenalties: Array.isArray(combatant.levelPenalties) ? {} : combatant.levelPenalties,
+            levelModifiers: Array.isArray(combatant.levelModifiers) ? {} : combatant.levelModifiers,
             flagship: combatant.role === 'flagship',
         };
     });
@@ -394,7 +394,8 @@ function describe(event: BattleEvent, battle: Battle, catalog: Catalog): string 
         case 'round_started': return `Round ${p.round} begins.`;
         case 'skill_activated': return `${name('combatant')} activates ${skill('skill')}.`;
         case 'attack_started': {
-            const weapon = battle.units.find((unit) => unit.id === p.attacker)?.weapon.name ?? 'weapon';
+            const equipped = battle.units.find((unit) => unit.id === p.attacker)?.weapon;
+            const weapon = equipped ? weaponLabel(equipped.name, equipped.enhancement) : 'weapon';
             return p.skill
                 ? `${name('attacker')} fires the ${weapon} again (${skill('skill')}, ${p.damagePercent}% damage).`
                 : `${name('attacker')} fires the ${weapon}.`;
@@ -410,4 +411,10 @@ function describe(event: BattleEvent, battle: Battle, catalog: Catalog): string 
         case 'battle_ended': return `The battle ends: ${outcomeLabels[p.outcome as Outcome] ?? String(p.outcome)}.`;
         default: return null;
     }
+}
+
+export function automaticAttackTargets(combatants: ServerCombatant[], required: number): string[] | null {
+    if (required === 0) return [];
+    const enemies = combatants.filter((ship) => ship.side === 'enemy' && ship.hull > 0);
+    return required === 1 && enemies.length === 1 ? [enemies[0].id] : null;
 }

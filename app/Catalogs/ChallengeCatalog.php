@@ -6,6 +6,7 @@ use App\Actions\RollEnemyShip;
 use App\Data\ChallengeDefinition;
 use App\Data\ChallengeShip;
 use App\Data\EnemyShip;
+use App\Data\ShipUpgrades;
 use App\Data\WeaponDesign;
 use App\Data\WeaponType;
 use App\Enums\BossRole;
@@ -43,14 +44,9 @@ final readonly class ChallengeCatalog
 
     public const BOSS_DEFENSE_PERCENT = 115;
 
-    /** The faction boss's flagship carries a legendary weapon at maximum enhancement, whatever its level gives. */
     public const BOSS_WEAPON_RARITY = WeaponRarity::Legendary;
 
-    public const BOSS_WEAPON_ENHANCEMENT = WeaponDesign::MAX_ENHANCEMENT;
-
     /** First-win rewards per tier. */
-    public const XP_PER_TIER = 250;
-
     public const GOLD_PER_TIER = 3_000;
 
     /** The faction boss's first-win reward, in percent of the per-tier reward for their tier. */
@@ -104,12 +100,18 @@ final readonly class ChallengeCatalog
     }
 
     /** @param  array{id: string, faction: string, name: string, position: int, boss: bool}  $captain */
-    private function definition(array $captain): ChallengeDefinition
+    private function definition(array $captain, bool $ensureAccurateEscort = true): ChallengeDefinition
     {
         $tier = $captain['position'] + 1;
         $level = $captain['boss'] ? self::BOSS_LEVEL : $tier * self::LEVELS_PER_TIER;
         $types = self::fleetFor($tier);
-        $weaponTypes = $this->weaponTypesFor($tier);
+        $weaponTypes = $this->presetWeapons($tier);
+        if ($ensureAccurateEscort && max($weaponTypes[0]->baseAccuracy, $weaponTypes[1]->baseAccuracy) < 100) {
+            $weakerEscort = $weaponTypes[0]->baseAccuracy <= $weaponTypes[1]->baseAccuracy ? 0 : 1;
+            $targeting = $tier <= self::SINGLE_TARGET_MAX_TIER ? WeaponTargeting::SingleTarget : WeaponTargeting::DistinctTargets;
+            $weaponTypes[$weakerEscort] = collect($this->weapons->types())->first(fn (WeaponType $type) => $type->baseAccuracy >= 100 && $type->targeting === $targeting)
+                ?? throw new LogicException("No high-accuracy escort weapon for tier {$tier}.");
+        }
         $rewardPercent = $captain['boss'] ? self::BOSS_REWARD_PERCENT : 100;
 
         $ships = array_map(function (ShipType $type, int $index) use ($captain, $level, $tier, $weaponTypes) {
@@ -117,9 +119,7 @@ final readonly class ChallengeCatalog
                 ?? throw new LogicException("Faction [{$captain['faction']}] has no {$type->value} design.");
             $flagship = $index === self::FLEET_SIZE - 1;
             $shipLevel = $flagship ? $level : max(1, $level - self::ESCORT_LEVEL_GAP);
-            // Fixed, but varied across the fleet and the roster.
-            $weaponType = $weaponTypes[($tier + $index) % count($weaponTypes)];
-            $bossFlagship = $flagship && $captain['boss'];
+            $weaponType = $weaponTypes[$index];
 
             return new ChallengeShip(
                 name: $flagship ? $captain['name'] : $design->name,
@@ -128,12 +128,12 @@ final readonly class ChallengeCatalog
                 loadout: new EnemyShip(
                     designId: $design->id,
                     level: $shipLevel,
-                    upgrades: RollEnemyShip::upgradesFor($shipLevel),
+                    upgrades: $captain['boss'] ? ShipUpgrades::max() : RollEnemyShip::upgradesFor($shipLevel),
                     weaponDesignId: $this->weapons->design(
                         $weaponType,
-                        $bossFlagship ? self::BOSS_WEAPON_RARITY : RollEnemyShip::rarityFor($shipLevel),
+                        $captain['boss'] ? self::BOSS_WEAPON_RARITY : RollEnemyShip::rarityFor($shipLevel),
                     )->id,
-                    weaponEnhancement: $bossFlagship ? self::BOSS_WEAPON_ENHANCEMENT : RollEnemyShip::enhancementFor($shipLevel),
+                    weaponEnhancement: min($tier, WeaponDesign::MAX_ENHANCEMENT),
                 ),
             );
         }, $types, array_keys($types));
@@ -149,9 +149,20 @@ final readonly class ChallengeCatalog
             hullPercent: $captain['boss'] ? self::BOSS_HULL_PERCENT : 100,
             attackPercent: $captain['boss'] ? self::BOSS_ATTACK_PERCENT : 100,
             defensePercent: $captain['boss'] ? self::BOSS_DEFENSE_PERCENT : 100,
-            xp: intdiv(self::XP_PER_TIER * $tier * $rewardPercent, 100),
             gold: intdiv(self::GOLD_PER_TIER * $tier * $rewardPercent, 100),
         );
+    }
+
+    public function forExpedition(string $captainId): ChallengeDefinition
+    {
+        return $this->definition($this->characters->find($captainId), ensureAccurateEscort: false);
+    }
+
+    private function presetWeapons(int $tier): array
+    {
+        $types = $this->weaponTypesFor($tier);
+
+        return array_map(fn (int $index) => $types[($tier + $index) % count($types)], range(0, self::FLEET_SIZE - 1));
     }
 
     /** @return list<WeaponType> */

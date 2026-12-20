@@ -1,10 +1,17 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 import { allocatedTotal, bonusesOf, capped, capWarning, draftOf, draftTotal, masteryFor, type Mastery } from '../../resources/js/shared/masteryData.ts';
+import { upgradedStat } from '../../resources/js/shared/shipData.ts';
+
+test('part previews add fixed gains before mastery and caps', () => {
+    assert.equal(upgradedStat(131, 0, 3), 131);
+    assert.equal(upgradedStat(165, 10, 11), 275);
+    assert.equal(capped(upgradedStat(40, 10, 1) + 20, 70), 70);
+});
 
 const zero = { hullPoints: 0, attack: 0, defense: 0, accuracy: 0, evasion: 0, speed: 0, criticalChance: 0, criticalDamage: 0, criticalResistance: 0 };
 const perPoint = { ...zero, hullPoints: 5, attack: 1, defense: 1, accuracy: 1, evasion: 1, speed: 1, criticalChance: 1, criticalDamage: 1, criticalResistance: 1 };
-const mastery = { perPoint, caps: { accuracy: 150, evasion: 50, criticalChance: 50, criticalDamage: 250, criticalResistance: 30 } };
+const mastery = { perPoint, caps: { accuracy: 150, evasion: 70, criticalChance: 50, criticalDamage: 250, criticalResistance: 50 } };
 const saved = (allocations: Partial<typeof zero> = {}) => ({ ...zero, ...allocations });
 const ship = (accuracy: number) => ({ ...zero, hullPoints: 100, accuracy });
 

@@ -63,6 +63,8 @@ class ChallengeBattleTest extends TestCase
         $this->assertSame($challenge->name, $enemies->last()->snapshot['name']);
         $this->assertSame('flagship', $enemies->last()->snapshot['role']);
         $this->assertSame(ChallengeCatalog::BOSS_LEVEL, $enemies->last()->snapshot['level']);
+        $this->assertSame([140, 110, 110], $enemies->map(fn ($enemy) => $enemy->snapshot['stats']['speed'])->all());
+        $this->assertSame([10, 10, 10], $enemies->map(fn ($enemy) => $enemy->snapshot['weapon']['enhancement'])->all());
         $this->assertSame(['soul-harvest'], Battle::query()->findOrFail($response->json('id'))->state['loadouts']['enemy']);
     }
 
@@ -85,19 +87,23 @@ class ChallengeBattleTest extends TestCase
         $player = $this->onboardPlayer();
         $challenge = $this->challenge('crimson-corsairs-1');
         $gold = $player->gold;
+        $experience = $player->experience;
+        $level = $player->level;
 
         $this->winChallenge($player, 'crimson-corsairs-1', 'first')
-            ->assertJsonPath('rewards.xp', $challenge->xp)
+            ->assertJsonPath('rewards.xp', 0)
             ->assertJsonPath('rewards.gold', $challenge->gold)
             ->assertJsonPath('challenge.firstVictory', true);
         $this->assertSame($gold + $challenge->gold, $player->refresh()->gold);
+        $this->assertSame($experience, $player->experience);
+        $this->assertSame($level, $player->level);
         $this->assertSame(1, ChallengeVictory::query()->where('captain_id', 'crimson-corsairs-1')->count());
 
+        $this->actingAs(User::findOrFail($player->user_id));
         $this->getJson('/api/challenges')->assertOk()
             ->assertJsonPath('activeBattleId', null)
             ->assertJsonPath('gold', $player->gold)
             ->assertJsonPath('fleets.0.id', $player->fleets()->sole()->id)
-            ->assertJsonPath('fleets.0.salvage', null)
             ->assertJsonPath('defeatedCaptainIds', ['crimson-corsairs-1'])
             ->assertJsonFragment(['unlockedCaptainIds' => [
                 'crimson-corsairs-1', 'crimson-corsairs-2', 'royal-lion-armada-1', 'sapphire-marauders-1',
@@ -105,10 +111,12 @@ class ChallengeBattleTest extends TestCase
             ]]);
 
         $this->winChallenge($player, 'crimson-corsairs-1', 'replay')
-            ->assertJsonPath('rewards.xp', $challenge->replayXp())
+            ->assertJsonPath('rewards.xp', 0)
             ->assertJsonPath('rewards.gold', $challenge->replayGold())
             ->assertJsonPath('challenge.firstVictory', false);
         $this->assertSame($gold + $challenge->gold + $challenge->replayGold(), $player->refresh()->gold);
+        $this->assertSame($experience, $player->experience);
+        $this->assertSame($level, $player->level);
         $this->assertSame(1, ChallengeVictory::query()->count());
 
         $this->assertSame(

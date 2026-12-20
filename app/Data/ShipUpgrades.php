@@ -13,9 +13,6 @@ final readonly class ShipUpgrades
     /** Each part level costs this percent of the ship type's build cost, times the level being reached. */
     public const COST_PERCENT_PER_LEVEL = 5;
 
-    /** Each total part level lengthens the base repair duration by this percent (5 parts × 10 levels = +100%). */
-    public const REPAIR_PERCENT_PER_LEVEL = 2;
-
     /** Gold to raise a part of a ship of this type from $currentLevel to the next level, or null at the maximum. */
     public static function cost(ShipType $type, int $currentLevel): ?int
     {
@@ -28,6 +25,19 @@ final readonly class ShipUpgrades
         }
 
         return intdiv($type->buildCost() * self::COST_PERCENT_PER_LEVEL * ($currentLevel + 1), 100);
+    }
+
+    public function invested(ShipType $type): int
+    {
+        $total = 0;
+
+        foreach (ShipPart::cases() as $part) {
+            for ($level = 0; $level < $this->level($part); $level++) {
+                $total += self::cost($type, $level);
+            }
+        }
+
+        return $total;
     }
 
     public static function max(): self
@@ -68,30 +78,27 @@ final readonly class ShipUpgrades
         return array_sum(array_map($this->level(...), ShipPart::cases()));
     }
 
-    /**
-     * Seconds a ship of this type with these upgrades spends under repair: the type's base duration, lengthened by
-     * REPAIR_PERCENT_PER_LEVEL for each total part level. A fully upgraded ship takes twice the base duration.
-     */
-    public function repairSeconds(ShipType $type): int
+    public static function gainsByType(): array
     {
-        return intdiv($type->baseRepairMinutes() * 60 * (100 + $this->totalLevel() * self::REPAIR_PERCENT_PER_LEVEL), 100);
+        $gains = [];
+
+        foreach (ShipType::cases() as $type) {
+            foreach (ShipPart::cases() as $part) {
+                $gains[$type->value][$part->value] = $part->gainPerLevel($type);
+            }
+        }
+
+        return $gains;
     }
 
-    public function applyTo(ShipStats $baseStats): ShipStats
+    public function applyTo(ShipType $type): ShipStats
     {
-        $stats = get_object_vars($baseStats);
+        $stats = get_object_vars($type->baseStats());
 
         foreach (ShipPart::cases() as $part) {
-            $stats[$part->stat()] = $this->scale($stats[$part->stat()], $part);
+            $stats[$part->stat()] += $this->level($part) * $part->gainPerLevel($type);
         }
 
         return new ShipStats(...$stats);
-    }
-
-    private function scale(int $baseValue, ShipPart $part): int
-    {
-        $multiplierPercent = 100 + $this->level($part) * $part->bonusPercentPerLevel();
-
-        return (int) round($baseValue * $multiplierPercent / 100, 0, PHP_ROUND_HALF_UP);
     }
 }

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
-/** Starts researching a skill: pays its gold cost and runs its timer. One research at a time per player. */
+/** Starts researching a skill: pays its gold cost and runs for its research days. One research at a time per player. */
 final readonly class StartSkillResearch
 {
     public function __construct(private CaptainSkillCatalog $skills, private WorldCatalog $world) {}
@@ -48,7 +48,7 @@ final readonly class StartSkillResearch
                 throw ValidationException::withMessages(['skillId' => "{$skill->name} has already been researched."]);
             }
 
-            if ($lockedPlayer->skillResearch()->where('completes_at', '>', now())->exists()) {
+            if ($lockedPlayer->skillResearch()->where('completes_on_day', '>', $lockedPlayer->current_day)->exists()) {
                 throw ValidationException::withMessages(['skillId' => 'Another research is in progress.']);
             }
 
@@ -59,7 +59,7 @@ final readonly class StartSkillResearch
             $lockedPlayer->decrement('gold', $skill->researchCost);
             $lockedPlayer->skillResearch()->create([
                 'skill_id' => $skill->id,
-                'completes_at' => now()->addHours($skill->researchHours),
+                'completes_on_day' => $lockedPlayer->current_day + $skill->researchDays,
             ]);
         }, 3);
     }
