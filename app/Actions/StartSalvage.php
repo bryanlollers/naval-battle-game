@@ -11,16 +11,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
-/** Sends one of the player's fleets on a salvage mission. The fleet is away until the timer ends, then pays its gold. */
+/** Sends one of the player's salvage ships on a salvage mission. It is away for the chosen days, then pays its gold. */
 final readonly class StartSalvage
 {
+    public const OCCUPIED_MESSAGE = 'A salvage ship is already operating at this location.';
+
     public function __construct(
         private MissionCatalog $missions,
         private WorldCatalog $world,
-        private CollectSalvage $collect,
     ) {}
 
-    public function execute(Player $player, int $fleetId, string $missionId, int $hours): void
+    public function execute(Player $player, int $salvageShipId, string $missionId, int $days): void
     {
         $mission = $this->missions->find($missionId);
 
@@ -28,50 +29,44 @@ final readonly class StartSalvage
             throw ValidationException::withMessages(['missionId' => 'Unknown salvage mission.']);
         }
 
-        if (! in_array($hours, MissionDefinition::SALVAGE_HOURS, true)) {
-            throw ValidationException::withMessages(['hours' => 'Choose one of the listed durations.']);
+        if (! in_array($days, MissionDefinition::SALVAGE_DAYS, true)) {
+            throw ValidationException::withMessages(['days' => 'Choose one of the listed durations.']);
         }
 
         $sea = $this->world->findSea($mission->seaId) ?? throw new LogicException('Unknown mission sea.');
 
-        if (! $player->hasOpenedSea($sea)) {
-            throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
-        }
-
-        $this->collect->execute($player);
-
-        DB::transaction(function () use ($player, $fleetId, $mission, $hours): void {
+        DB::transaction(function () use ($player, $salvageShipId, $mission, $sea, $days): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
+            $ship = $lockedPlayer->salvageShips()->findOrFail($salvageShipId);
+
+            if (! $lockedPlayer->hasOpenedSea($sea)) {
+                throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
+            }
+
             $minLevel = $this->minLevel($mission);
 
             if ($lockedPlayer->level < $minLevel) {
                 throw ValidationException::withMessages(['missionId' => "This salvage requires level {$minLevel}."]);
             }
 
-            $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
-
-            if ($fleet->salvageDispatch()->exists()) {
-                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is already away."]);
+            if (! $ship->isBuilt($lockedPlayer->current_day)) {
+                throw ValidationException::withMessages(['salvageShipId' => "The {$ship->size->shipName()} is still under construction."]);
             }
 
-            if ($lockedPlayer->fleetInBattle($fleet->id)) {
-                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is in battle."]);
+            if ($ship->dispatch()->exists()) {
+                throw ValidationException::withMessages(['salvageShipId' => "The {$ship->size->shipName()} is already away."]);
             }
 
-            $ships = $fleet->slots()->with('ship')->get()->pluck('ship');
-
-            if ($ships->isEmpty()) {
-                throw ValidationException::withMessages(['fleetId' => "{$fleet->name} has no ships."]);
+            if ($lockedPlayer->salvageDispatches()->where('mission_id', $mission->id)->exists()) {
+                throw ValidationException::withMessages(['missionId' => self::OCCUPIED_MESSAGE]);
             }
 
-            $ships->each->ensureReadyToSail('fleetId');
-
-            $fleet->salvageDispatch()->create([
-                'player_id' => $lockedPlayer->id,
+            $lockedPlayer->salvageDispatches()->create([
+                'salvage_ship_id' => $ship->id,
                 'mission_id' => $mission->id,
-                'hours' => $hours,
-                'gold' => $mission->salvageGold($hours),
-                'completes_at' => now()->addHours($hours),
+                'days' => $days,
+                'gold' => $mission->salvageGold($days, $ship->size),
+                'completes_on_day' => $lockedPlayer->current_day + $days,
             ]);
         }, 3);
     }

@@ -47,7 +47,7 @@ class CaptainSkillCatalogTest extends TestCase
             $this->assertSame($skill, $catalog->find($skill->id));
             $this->assertNotSame('', $skill->name);
             $this->assertNotSame('', $skill->description);
-            $this->assertSame(CaptainSkillCatalog::RESEARCH[$skill->seaId], [$skill->researchCost, $skill->researchHours]);
+            $this->assertSame(CaptainSkillCatalog::RESEARCH[$skill->seaId], [$skill->researchCost, $skill->researchDays]);
         }
 
         $this->assertSame($expected, $actual);
@@ -109,7 +109,7 @@ class CaptainSkillCatalogTest extends TestCase
             $this->assertSame($expected[$faction->value], [$skill->id, $skill->target, $skill->modifiers, $skill->healPercent]);
             $this->assertSame($faction, $skill->faction);
             $this->assertNull($skill->seaId);
-            $this->assertSame([0, 0, CaptainSkillCatalog::EFFECT_TURNS], [$skill->researchCost, $skill->researchHours, $skill->duration]);
+            $this->assertSame([0, 0, CaptainSkillCatalog::EFFECT_TURNS], [$skill->researchCost, $skill->researchDays, $skill->duration]);
 
             $available = $catalog->availableTo($faction);
             $this->assertCount(14, $available);

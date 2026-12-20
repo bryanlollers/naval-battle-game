@@ -20,7 +20,6 @@ use App\Models\BattleCombatant;
 use App\Models\BattleEvent;
 use App\Models\BossVictory;
 use App\Models\ChallengeVictory;
-use App\Models\OwnedShip;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -113,7 +112,7 @@ class BattleController extends Controller
             // Faction Challenge only: the captain fought, so the client can show them and return to their faction.
             'challenge' => $this->challenge($battle),
             'expedition' => $this->expedition($battle),
-            'repairs' => $battle->isActive() ? [] : $this->repairs($battle),
+            'repairCost' => $battle->repair_cost,
             'lastSequence' => (int) $battle->events()->max('sequence'),
             'events' => $battle->events()->where('sequence', '>', $afterSequence)->get()
                 ->map(fn (BattleEvent $event): array => $event->toPresentation())->all(),
@@ -182,21 +181,5 @@ class BattleController extends Controller
             // This battle beat the captain for the first time.
             'firstVictory' => ! $battle->isActive() && ChallengeVictory::query()->where('battle_id', $battle->id)->exists(),
         ];
-    }
-
-    /**
-     * The player's ships destroyed in a finished battle, with their repair completion.
-     *
-     * @return list<array{shipId: int, repairCompletesAt: ?string}>
-     */
-    private function repairs(Battle $battle): array
-    {
-        $destroyed = $battle->combatants()->where('side', Side::Player->value)->where('hull', 0)->whereNotNull('owned_ship_id')->get();
-        $ships = OwnedShip::query()->whereKey($destroyed->pluck('owned_ship_id'))->get()->keyBy('id');
-
-        return $destroyed->map(fn (BattleCombatant $combatant): array => [
-            'shipId' => $combatant->owned_ship_id,
-            'repairCompletesAt' => $ships->get($combatant->owned_ship_id)?->repair_completes_at?->toIso8601String(),
-        ])->values()->all();
     }
 }

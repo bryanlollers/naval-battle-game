@@ -44,7 +44,7 @@ class CombatSimulatorTest extends TestCase
             ->assertJsonPath('boss', null)
             ->assertJsonPath('events.0.type', 'battle_started')
             // Nine levels below its target, six beyond the free three: the engine's level-gap penalty applies.
-            ->assertJsonPath('combatants.0.levelPenalties.e1.accuracy', 18)
+            ->assertJsonPath('combatants.0.levelModifiers.e1.accuracy', -18)
             ->json();
 
         // Opening enemy turns are already resolved: the player acts next.
@@ -109,7 +109,7 @@ class CombatSimulatorTest extends TestCase
     {
         config(['app.combat_simulator' => true]);
         $design = (new ShipCatalog)->find('royal-lion-armada-sloop');
-        $expected = Combatant::capped((new ShipUpgrades(hull: 2))->applyTo($design->baseStats));
+        $expected = Combatant::capped((new ShipUpgrades(hull: 2))->applyTo($design->type));
 
         $this->postJson('/combat/preview', [
             'player' => [$this->ship('royal-lion-armada-sloop')],

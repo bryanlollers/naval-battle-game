@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Combat\Combatant;
 use App\Data\TargetCandidate;
 use App\Enums\WeaponTargeting;
 use InvalidArgumentException;
@@ -13,7 +14,7 @@ use Random\Randomizer;
 class SelectEnemyTargets
 {
     /** Effective evasion cap, in percentage points. Proposed balancing value. */
-    public const EVASION_CAP = 50;
+    public const EVASION_CAP = Combatant::STAT_CAPS['evasion'];
 
     /** Extra weight for a ship at 0% hull compared with a ship at full hull. Proposed balancing value. */
     public const MISSING_HULL_WEIGHT = 1.0;

@@ -9,7 +9,7 @@ Route::view('/', 'spa')->name('home');
 Route::view('/sign-in', 'spa')->name('login');
 Route::view('/sign-up', 'spa')->name('register');
 Route::view('/onboarding', 'spa')->name('onboarding');
-Route::view('/docks', 'spa')->name('docks');
+Route::view('/port', 'spa')->name('port');
 Route::view('/ships', 'spa');
 Route::view('/fleet', 'spa');
 Route::view('/weapons', 'spa');

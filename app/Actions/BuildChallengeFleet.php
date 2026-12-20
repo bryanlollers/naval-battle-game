@@ -9,6 +9,7 @@ use App\Combat\CombatWeapon;
 use App\Combat\Side;
 use App\Data\ChallengeDefinition;
 use App\Data\ChallengeShip;
+use App\Data\MasteryAllocations;
 use LogicException;
 
 /**
@@ -24,24 +25,24 @@ final readonly class BuildChallengeFleet
     ) {}
 
     /** @return list<Combatant> In formation order; the flagship is last. */
-    public function execute(ChallengeDefinition $challenge, int $escortsRemoved = 0): array
+    public function execute(ChallengeDefinition $challenge, int $escortsRemoved = 0, MasteryAllocations $mastery = new MasteryAllocations): array
     {
         $ships = array_slice($challenge->ships, $escortsRemoved);
 
         return array_map(
-            fn (ChallengeShip $ship, int $index) => $this->combatant($challenge, $ship, $index + 1),
+            fn (ChallengeShip $ship, int $index) => $this->combatant($challenge, $ship, $index + 1, $mastery),
             $ships,
             array_keys($ships),
         );
     }
 
-    private function combatant(ChallengeDefinition $challenge, ChallengeShip $ship, int $position): Combatant
+    private function combatant(ChallengeDefinition $challenge, ChallengeShip $ship, int $position, MasteryAllocations $mastery): Combatant
     {
         $loadout = $ship->loadout;
         $design = $this->ships->find($loadout->designId) ?? throw new LogicException("Unknown challenge ship design [{$loadout->designId}].");
         $weapon = $this->weapons->find($loadout->weaponDesignId) ?? throw new LogicException("Unknown challenge weapon [{$loadout->weaponDesignId}].");
 
-        $stats = $loadout->upgrades->applyTo($design->baseStats);
+        $stats = $loadout->upgrades->applyTo($design->type);
         if ($ship === $challenge->flagship()) {
             $stats = $stats->withFlagshipBonus($challenge->hullPercent, $challenge->attackPercent, $challenge->defensePercent);
         }
@@ -54,7 +55,7 @@ final readonly class BuildChallengeFleet
             designId: $design->id,
             shipType: $design->type,
             level: $loadout->level,
-            stats: Combatant::capped($stats),
+            stats: Combatant::capped($mastery->applyTo($stats)),
             weapon: CombatWeapon::fromDesign($weapon, $loadout->weaponEnhancement),
             role: $ship->role,
         );

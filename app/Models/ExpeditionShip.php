@@ -41,7 +41,7 @@ class ExpeditionShip extends Model
 
     public function maxHull(): int
     {
-        return Combatant::effectiveStats($this->design()->baseStats, $this->upgrades(), $this->expedition->mastery())->hullPoints;
+        return Combatant::effectiveStats($this->design()->type, $this->upgrades(), $this->expedition->mastery())->hullPoints;
     }
 
     public function canUpgrade(ShipPart $part): bool

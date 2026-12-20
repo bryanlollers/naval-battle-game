@@ -6,7 +6,7 @@ import { SettingsButton } from '../shared/SettingsButton';
 import { SignOut } from '../shared/SignOut';
 
 interface MainLayoutProps {
-    /** Show the links to the docks pages. */
+    /** Show the links to the port pages. */
     showNavigation: boolean;
     /** Show the sign-out button; called after signing out. */
     onSignOut?: () => Promise<void>;
@@ -14,8 +14,8 @@ interface MainLayoutProps {
     contentRef: Ref<HTMLElement>;
 }
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) => 'rounded-md px-3 py-2 text-sm font-semibold no-underline hover:no-underline '
-    + (isActive ? 'bg-gold/15 text-gold' : 'text-muted hover:bg-raised hover:text-text');
+const navLinkClass = ({ isActive }: { isActive: boolean }) => 'border-b border-brass/40 px-3 py-2.5 font-display text-sm font-semibold uppercase tracking-[0.12em] no-underline transition-colors last:border-b-0 hover:no-underline '
+    + (isActive ? 'bg-gold/12 text-gold-light shadow-[inset_3px_0_0_var(--color-gold)]' : 'text-text/85 hover:bg-gold/6 hover:text-gold');
 
 /** Pages of the game modes reached from the Tavern. */
 const tavernModePaths = ['/challenges'];
@@ -37,9 +37,9 @@ export function MainLayout({ showNavigation, onSignOut, children, contentRef }: 
         </div>;
     }
 
-    return <div className="grid md:grid-cols-[14.5rem_minmax(0,1fr)]">
+    return <div className="grid md:grid-cols-[16.25rem_minmax(0,1fr)]">
         {menuOpen && <div className="fixed inset-0 z-[5] bg-black/50 md:hidden" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-        <aside className="sticky top-0 z-10 flex flex-col gap-3 bg-[linear-gradient(rgba(0,0,0,0.45),rgba(0,0,0,0.45)),url('/textures/sidebar-wood.jpg')] bg-cover bg-center px-4 py-4 shadow-[6px_0_10px_rgba(0,0,0,0.5),16px_0_40px_rgba(0,0,0,0.55)] md:sticky md:top-0 md:h-screen md:self-start md:py-6">
+        <aside className="sticky top-0 z-10 flex border-0 border-transparent [border-image:var(--frame-panel)_200_round] md:border-r-[28px] flex-col gap-3 bg-[linear-gradient(rgba(0,0,0,0.45),rgba(0,0,0,0.45)),url('/textures/sidebar-wood.jpg')] bg-cover bg-center px-4 py-4 shadow-[6px_0_10px_rgba(0,0,0,0.5),16px_0_40px_rgba(0,0,0,0.55)] md:sticky md:top-0 md:h-screen md:self-start md:py-6">
             <div className="flex items-center justify-between gap-4">
                 <Link className="flex items-center gap-2 whitespace-nowrap font-display text-lg font-bold text-gold no-underline hover:no-underline" to="/">
                     <img src="/brand/logo.webp" alt="" className="size-10 shrink-0 object-contain" />Naval Battle
@@ -63,8 +63,8 @@ export function MainLayout({ showNavigation, onSignOut, children, contentRef }: 
                 id="main-menu"
                 className={`absolute inset-x-0 top-full flex flex-col gap-3 bg-[linear-gradient(rgba(0,0,0,0.6),rgba(0,0,0,0.6)),url('/textures/sidebar-wood.jpg')] bg-cover bg-center px-4 pt-3 pb-4 shadow-[0_12px_24px_rgba(0,0,0,0.6)] transition duration-200 ease-out md:visible md:static md:translate-y-0 md:bg-none md:p-0 md:opacity-100 md:flex-1 md:shadow-none ${menuOpen ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-2 opacity-0'}`}
             >
-                {showNavigation && <nav className="flex flex-col gap-2" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
-                    <NavLink to="/docks" end className={navLinkClass}>Docks</NavLink>
+                {showNavigation && <nav className="-mx-4 flex flex-col md:-mr-[calc(1rem+22px)]" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
+                    <NavLink to="/port" end className={navLinkClass}>Port</NavLink>
                     <NavLink to="/exploration" end className={navLinkClass}>Exploration</NavLink>
                     <NavLink to="/ships" end className={navLinkClass}>Ships</NavLink>
                     <NavLink to="/fleet" end className={navLinkClass}>Fleet</NavLink>

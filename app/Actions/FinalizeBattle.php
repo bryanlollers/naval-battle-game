@@ -8,19 +8,19 @@ use App\Catalogs\ChallengeCatalog;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
 use App\Catalogs\ShipCatalog;
+use App\Combat\BattleOutcome;
 use App\Combat\Side;
 use App\Enums\MissionType;
 use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use App\Models\Battle;
 use App\Models\BattleCombatant;
-use App\Models\OwnedShip;
 use App\Models\Player;
 use LogicException;
 
 /**
- * Closes a battle whose engine state has an outcome: pays victory rewards (XP and gold) and sends the player's
- * destroyed ships to repair. A boss's first defeat pays its fixed reward and records the victory, which opens the next
+ * Closes a battle whose engine state has an outcome: pays victory rewards (XP and gold), charges for restoring the
+ * player's sunk ships up to the gold on hand, and advances the day unless the fleet escaped. A boss's first defeat pays its fixed reward and records the victory, which opens the next
  * sea. A Faction Challenge pays in full on the first win, recording it to unlock the next captain, and a reduced
  * reward on replays. Idempotent: a finalized battle is left unchanged, so rewards are paid once. Callers run it inside the
  * transaction that recorded the final action.
@@ -37,6 +37,7 @@ final readonly class FinalizeBattle
         private ShipCatalog $ships,
         private ChallengeCatalog $challenges,
         private FinalizeExpeditionBattle $finalizeExpedition,
+        private AdvanceDay $advanceDay,
     ) {}
 
     public function execute(Battle $battle): void
@@ -53,28 +54,10 @@ final readonly class FinalizeBattle
             return;
         }
 
-        $destroyed = $battle->combatants()
-            ->where('side', Side::Player->value)
-            ->where('hull', 0)
-            ->whereNotNull('owned_ship_id')
-            ->get();
-        $ships = OwnedShip::query()->whereKey($destroyed->pluck('owned_ship_id'))->get()->keyBy('id');
-
-        $destroyed->each(function (BattleCombatant $combatant) use ($ships): void {
-            $ship = $ships->get($combatant->owned_ship_id);
-
-            if ($ship === null) {
-                return;
-            }
-
-            $seconds = $ship->upgrades()->repairSeconds(ShipType::from($combatant->snapshot['shipType']));
-            $ship->update(['repair_started_at' => now(), 'repair_completes_at' => now()->addSeconds($seconds)]);
-        });
-
+        $player = Player::query()->lockForUpdate()->findOrFail($battle->player_id);
         $rewards = ['xp_reward' => 0, 'gold_reward' => 0, 'levels_gained' => 0];
 
         if ($outcome->isVictory()) {
-            $player = Player::query()->lockForUpdate()->findOrFail($battle->player_id);
             [$xp, $gold] = $this->victoryRewards($battle, $player);
             $rewards = [
                 'xp_reward' => $xp,
@@ -82,14 +65,31 @@ final readonly class FinalizeBattle
                 'levels_gained' => $player->gainExperience($xp, $this->progression),
             ];
             $player->gold += $rewards['gold_reward'];
-            $player->save();
         }
 
-        $battle->update(['active_player_id' => null, 'outcome' => $outcome, 'finished_at' => now(), ...$rewards]);
+        $repairCost = min($player->gold, $this->repairCost($battle));
+        $player->gold -= $repairCost;
+        $player->save();
+
+        if ($outcome !== BattleOutcome::Escaped) {
+            $this->advanceDay->execute($player);
+        }
+
+        $battle->update(['active_player_id' => null, 'outcome' => $outcome, 'finished_at' => now(), 'repair_cost' => $repairCost, ...$rewards]);
+    }
+
+    private function repairCost(Battle $battle): int
+    {
+        return (int) $battle->combatants()
+            ->where('side', Side::Player->value)
+            ->where('hull', 0)
+            ->whereNotNull('owned_ship_id')
+            ->get()
+            ->sum(fn (BattleCombatant $combatant): int => ShipType::from($combatant->snapshot['shipType'])->repairCost());
     }
 
     /**
-     * XP and gold for a victory. A challenge pays in full on its first win and reduced on replays. A boss pays its fixed reward on its first defeat only, recording that defeat; regular
+     * XP and gold for a victory. A challenge pays gold only, reduced on replays. A boss pays its fixed reward on its first defeat only, recording that defeat; regular
      * battles pay by tier and enemy bonus, multiplied against the Dreadtide Legion.
      *
      * @return array{int, int}
@@ -99,12 +99,12 @@ final readonly class FinalizeBattle
         $challenge = $this->challenges->forMission($battle->mission_id);
         if ($challenge !== null) {
             if ($player->hasDefeatedCaptain($challenge->captainId)) {
-                return [$challenge->replayXp(), $challenge->replayGold()];
+                return [0, $challenge->replayGold()];
             }
 
             $player->challengeVictories()->create(['captain_id' => $challenge->captainId, 'battle_id' => $battle->id]);
 
-            return [$challenge->xp, $challenge->gold];
+            return [0, $challenge->gold];
         }
 
         $mission = $this->missions->find($battle->mission_id) ?? throw new LogicException('Unknown battle mission.');

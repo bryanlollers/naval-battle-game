@@ -3,6 +3,10 @@ export type Targeting = 'single-target' | 'distinct-targets' | 'random-targets' 
 export const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 export type Rarity = (typeof rarities)[number];
 
+export function weaponLabel(name: string, enhancement = 0): string {
+    return enhancement > 0 ? `+${enhancement} ${name}` : name;
+}
+
 /** A catalog weapon design: a weapon type at a fixed rarity, with the type's mechanics. */
 export interface WeaponDesignInfo {
     designId: string;

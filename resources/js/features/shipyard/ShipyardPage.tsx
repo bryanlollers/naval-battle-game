@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { countdown } from '../../shared/countdown';
+import { DayProgress, daysLabel } from '../../shared/DayProgress';
 import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
+import { isSalvageShipBuilt, SalvagePortrait, type SalvageShip } from '../../shared/salvage';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { isUnderRepair, parts, stats } from '../../shared/shipData';
+import { isCombatDesign, parts, stats, upgradedStat } from '../../shared/shipData';
 import { capped, masteryFor, type Mastery } from '../../shared/masteryData';
 import type { Ship, Shipyard, ShipyardDesign } from '../../shared/shipData';
 import { Button, Details, ErrorText, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
@@ -13,17 +14,21 @@ interface ShipyardPageProps {
     /** Ships that have finished construction. */
     ships: Ship[];
     underConstruction: Ship[];
-    now: number;
+    salvageShips: SalvageShip[];
+    maxSalvageShips: number;
+    currentDay: number;
     shipyard: Shipyard;
     mastery: Mastery;
     gold: number;
-    /** Ships at sea (in battle or away on salvage), by id, with the reason: their parts cannot be upgraded. */
+    /** Ships in battle, by id, with the reason: their parts cannot be upgraded. */
     locked: ReadonlyMap<number, string>;
     inventoryFull: boolean;
     onBuild: (type: string) => Promise<void>;
+    onBuildSalvage: (size: string) => Promise<void>;
     onUpgrade: (shipId: number, part: string) => Promise<void>;
     /** Open on the Upgrade tab with this ship selected, e.g. when sent from Ship Management. */
     initialUpgradeShipId?: number | null;
+    initialBuildDesign?: string | null;
 }
 
 const tabs = [['build', 'Build Ships'], ['upgrade', 'Upgrade Ships']] as const;
@@ -33,7 +38,9 @@ const sectionHeading = 'text-sm font-semibold uppercase tracking-wider text-gold
 const listButton = 'flex h-full w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-deep px-3 py-2 text-left '
     + 'hover:border-gold aria-pressed:border-gold aria-pressed:bg-gold/10';
 
-export function ShipyardPage({ ships, underConstruction, now, shipyard, mastery, gold, locked, inventoryFull, onBuild, onUpgrade, initialUpgradeShipId = null }: ShipyardPageProps) {
+const designKey = (design: Pick<ShipyardDesign, 'category' | 'type'>) => `${design.category}:${design.type}`;
+
+export function ShipyardPage({ ships, underConstruction, salvageShips, maxSalvageShips, currentDay, shipyard, mastery, gold, locked, inventoryFull, onBuild, onBuildSalvage, onUpgrade, initialUpgradeShipId = null, initialBuildDesign = null }: ShipyardPageProps) {
     const [tab, setTab] = useState<Tab>(initialUpgradeShipId === null ? 'build' : 'upgrade');
 
     return <Panel>
@@ -43,8 +50,9 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, mastery,
         </div>
         <div role="tabpanel" id={`shipyard-panel-${tab}`} aria-labelledby={`shipyard-tab-${tab}`}>
             {tab === 'build'
-                ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} now={now} gold={gold} inventoryFull={inventoryFull} onBuild={onBuild} />
-                : <UpgradeTab ships={ships} locked={locked} now={now} shipyard={shipyard} mastery={mastery} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
+                ? <BuildTab designs={shipyard.designs} underConstruction={underConstruction} salvageShips={salvageShips} maxSalvageShips={maxSalvageShips} currentDay={currentDay} gold={gold}
+                    inventoryFull={inventoryFull} onBuild={onBuild} onBuildSalvage={onBuildSalvage} initialDesign={initialBuildDesign} />
+                : <UpgradeTab ships={ships} locked={locked} shipyard={shipyard} mastery={mastery} gold={gold} onUpgrade={onUpgrade} initialShipId={initialUpgradeShipId} />}
         </div>
     </Panel>;
 }
@@ -52,26 +60,39 @@ export function ShipyardPage({ ships, underConstruction, now, shipyard, mastery,
 interface BuildTabProps {
     designs: ShipyardDesign[];
     underConstruction: Ship[];
-    now: number;
+    salvageShips: SalvageShip[];
+    maxSalvageShips: number;
+    currentDay: number;
     gold: number;
     inventoryFull: boolean;
     onBuild: (type: string) => Promise<void>;
+    onBuildSalvage: (size: string) => Promise<void>;
+    initialDesign: string | null;
 }
 
-function BuildTab({ designs, underConstruction, now, gold, inventoryFull, onBuild }: BuildTabProps) {
-    const [selectedType, setSelectedType] = useState<string | null>(null);
+function DesignPortrait({ design, className }: { design: ShipyardDesign; className: string }) {
+    return isCombatDesign(design)
+        ? <ShipPortrait faction={design.faction} type={design.type} className={className} />
+        : <SalvagePortrait size={design.type} className={className} />;
+}
+
+function BuildTab({ designs, underConstruction, salvageShips, maxSalvageShips, currentDay, gold, inventoryFull, onBuild, onBuildSalvage, initialDesign }: BuildTabProps) {
+    const [selectedKey, setSelectedKey] = useState<string | null>(initialDesign);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
-    const selected = designs.find((design) => design.type === selectedType) ?? designs[0];
-    const inProgress = selected && underConstruction.some((ship) => ship.type === selected.type);
+    const selected = designs.find((design) => designKey(design) === selectedKey) ?? designs[0];
+    const groups = [
+        ['combat', 'Combat Ships', designs.filter((design) => design.category === 'combat')],
+        ['salvage', 'Salvage Ships', designs.filter((design) => design.category === 'salvage')],
+    ] as const;
 
     async function build(design: ShipyardDesign) {
         setPending(true);
         setError('');
 
         try {
-            await onBuild(design.type);
-            showNotice(`${design.name} is under construction. It will be ready in ${design.buildHours} hours.`);
+            await (isCombatDesign(design) ? onBuild(design.type) : onBuildSalvage(design.type));
+            showNotice(`${design.name} is under construction. It will be ready in ${daysLabel(design.buildDays)}.`);
         } catch (failure) {
             setError(errorMessage(failure));
         } finally {
@@ -81,51 +102,79 @@ function BuildTab({ designs, underConstruction, now, gold, inventoryFull, onBuil
 
     if (!selected) return <p className="text-muted">No ship designs available.</p>;
 
+    const owned = isCombatDesign(selected) ? [] : salvageShips.filter((ship) => ship.size === selected.type);
+    const salvageFull = salvageShips.length >= maxSalvageShips;
+    const combatInProgress = isCombatDesign(selected) && underConstruction.some((ship) => ship.type === selected.type);
+    const blocked = isCombatDesign(selected) ? combatInProgress || inventoryFull : salvageFull;
+
     return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <ul className="grid content-start gap-2" aria-label="Ship types">
-            {designs.map((design) => <li key={design.type}>
-                <button type="button" aria-pressed={selected.type === design.type} className={listButton}
-                    onClick={() => { setSelectedType(design.type); setError(''); }}>
-                    <ShipPortrait faction={design.faction} type={design.type} className="w-12 shrink-0" />
-                    <span className="grid min-w-0 gap-0.5">
-                        <strong className="capitalize">{design.type}</strong>
-                        <span className="text-xs text-muted">{design.role}</span>
-                        <span className="text-xs text-gold">{design.cost.toLocaleString()} gold · {design.buildHours} hr</span>
-                    </span>
-                </button>
-            </li>)}
-        </ul>
-        <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+        <div className="grid content-start gap-4">
+            {groups.map(([category, heading, entries]) => entries.length > 0 && <section key={category} className="grid gap-2" aria-labelledby={`shipyard-${category}-heading`}>
+                <h3 id={`shipyard-${category}-heading`} className={sectionHeading}>{heading}</h3>
+                <ul className="grid content-start gap-2" aria-label={heading}>
+                    {entries.map((design) => <li key={designKey(design)}>
+                        <button type="button" aria-pressed={designKey(selected) === designKey(design)} className={listButton}
+                            onClick={() => { setSelectedKey(designKey(design)); setError(''); }}>
+                            <DesignPortrait design={design} className="w-12 shrink-0" />
+                            <span className="grid min-w-0 gap-0.5">
+                                <strong className={isCombatDesign(design) ? 'capitalize' : ''}>{isCombatDesign(design) ? design.type : design.name}</strong>
+                                <span className="text-xs text-muted">{design.role}</span>
+                                <span className="text-xs text-gold">{design.cost.toLocaleString()} gold · {daysLabel(design.buildDays)}</span>
+                            </span>
+                        </button>
+                    </li>)}
+                </ul>
+            </section>)}
+        </div>
+        <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="grid justify-items-center gap-3 text-center">
                 <div className="grid h-40 w-full place-items-center">
-                    <ShipPortrait faction={selected.faction} type={selected.type} className="h-full max-w-full" />
+                    <DesignPortrait design={selected} className="h-full max-w-full" />
                 </div>
                 <div className="min-w-0">
-                    <p className="text-sm text-muted">{selected.role}</p>
+                    <p className="font-display text-sm text-muted">{selected.role}</p>
                     <h3 className="text-xl font-bold">{selected.name}</h3>
                     <p className="mt-1 min-h-[3lh] text-sm text-text/80">{selected.description}</p>
                 </div>
             </div>
-            <h4 className={sectionHeading}>Base Stats</h4>
-            <Details columns items={stats.map(([key, label, unit]) => [label, <>{selected.stats[key]}{unit}</>])} />
+            {isCombatDesign(selected)
+                ? <>
+                    <h4 className={sectionHeading}>Base Stats</h4>
+                    <Details columns items={stats.map(([key, label, unit]) => [label, <>{selected.stats[key]}{unit}</>])} />
+                </>
+                : <>
+                    <h4 className={sectionHeading}>Salvage</h4>
+                    <Details columns items={[
+                        ['Reward multiplier', `${selected.goldMultiplier}×`],
+                        ['Owned', `${owned.length}`],
+                        ['Salvage fleet', `${salvageShips.length} / ${maxSalvageShips}`],
+                    ]} />
+                </>}
             <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" disabled={pending || inProgress || inventoryFull || gold < selected.cost} onClick={() => build(selected)}>
+                <Button variant="primary" disabled={pending || blocked || gold < selected.cost} onClick={() => build(selected)}>
                     <SwapLabel current={pending ? 'Building…' : 'Build'} labels={['Build', 'Building…']} />
                 </Button>
-                <span className="text-sm text-muted"><span className="font-semibold text-gold">{selected.cost.toLocaleString()} gold</span> · {selected.buildHours} hr</span>
-                {inProgress && <p className="text-sm text-muted">A {selected.type} is already under construction.</p>}
-                {inventoryFull && <p className="text-sm text-gold" role="status">The weapon inventory is full. Move weapons to the stash to make room for the new ship's weapon.</p>}
+                <span className="text-sm text-muted"><span className="font-semibold text-gold">{selected.cost.toLocaleString()} gold</span> · {daysLabel(selected.buildDays)}</span>
+                {combatInProgress && <p className="text-sm text-muted">A {selected.type} is already under construction.</p>}
+                {!isCombatDesign(selected) && salvageFull && <p className="text-sm text-muted">You own the maximum of {maxSalvageShips} salvage ships. Sell one in Ship Management to make room.</p>}
+                {isCombatDesign(selected) && inventoryFull && <p className="text-sm text-gold" role="status">The weapon inventory is full. Move weapons to the stash to make room for the new ship's weapon.</p>}
                 {error && <ErrorText>{error}</ErrorText>}
             </div>
-            {underConstruction.length > 0 && <>
+            {(underConstruction.length > 0 || salvageShips.some((ship) => !isSalvageShipBuilt(ship, currentDay))) && <>
                 <h4 className={sectionHeading}>Under Construction</h4>
                 <ul className="grid gap-2" aria-label="Ships under construction">
-                    {underConstruction.map((ship) => <li key={ship.id} className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
+                    {underConstruction.map((ship) => <li key={`combat-${ship.id}`} className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
                         <ShipPortrait faction={ship.faction} type={ship.type} className="w-10 shrink-0 opacity-60" />
-                        <Tooltip label={ship.name} overflowOnly className="flex min-w-0 flex-1"><span className="min-w-0 truncate">{ship.name}</span></Tooltip>
-                        <span className="text-sm tabular-nums text-gold">
-                            <span className="sr-only">Ready in </span>{countdown(ship.completesAt, now)}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                            <DayProgress label={ship.name} completesOnDay={ship.completesOnDay} currentDay={currentDay} />
+                        </div>
+                    </li>)}
+                    {salvageShips.filter((ship) => !isSalvageShipBuilt(ship, currentDay)).map((ship) => <li key={`salvage-${ship.id}`} className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
+                        <SalvagePortrait size={ship.size} className="w-10 shrink-0 opacity-60" />
+                        <div className="min-w-0 flex-1">
+                            <DayProgress label={ship.name} completesOnDay={ship.completesOnDay}
+                                currentDay={currentDay} />
+                        </div>
                     </li>)}
                 </ul>
             </>}
@@ -136,7 +185,6 @@ function BuildTab({ designs, underConstruction, now, gold, inventoryFull, onBuil
 interface UpgradeTabProps {
     ships: Ship[];
     locked: ReadonlyMap<number, string>;
-    now: number;
     shipyard: Shipyard;
     mastery: Mastery;
     gold: number;
@@ -144,7 +192,7 @@ interface UpgradeTabProps {
     initialShipId: number | null;
 }
 
-function UpgradeTab({ ships, locked, now, shipyard, mastery, gold, onUpgrade, initialShipId }: UpgradeTabProps) {
+function UpgradeTab({ ships, locked, shipyard, mastery, gold, onUpgrade, initialShipId }: UpgradeTabProps) {
     const [selectedId, setSelectedId] = useState<number | null>(initialShipId);
     const [pendingPart, setPendingPart] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -152,8 +200,7 @@ function UpgradeTab({ ships, locked, now, shipyard, mastery, gold, onUpgrade, in
 
     if (!selected) return <p className="text-muted">No owned ships to upgrade.</p>;
 
-    const design = shipyard.designs.find((entry) => entry.type === selected.type && entry.faction === selected.faction);
-    const repairing = isUnderRepair(selected, now);
+    const design = shipyard.designs.filter(isCombatDesign).find((entry) => entry.type === selected.type && entry.faction === selected.faction);
 
     async function upgrade(ship: Ship, part: string, label: string) {
         setPendingPart(part);
@@ -178,35 +225,31 @@ function UpgradeTab({ ships, locked, now, shipyard, mastery, gold, onUpgrade, in
                     <span className="grid min-w-0 gap-0.5">
                         <Tooltip label={ship.name} overflowOnly className="flex min-w-0"><strong className="truncate">{ship.name}</strong></Tooltip>
                         <span className="text-xs capitalize text-muted">{ship.type}</span>
-                        {isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy">Under repair</span>}
                         {locked.has(ship.id) && <span className="text-xs font-semibold text-gold">{locked.get(ship.id)}</span>}
                     </span>
                 </button>
             </li>)}
         </ul>
-        <div className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+        <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
             <div className="flex items-center gap-4">
                 <div className="grid h-20 w-24 shrink-0 place-items-center">
                     <ShipPortrait faction={selected.faction} type={selected.type} className="h-full max-w-full" />
                 </div>
                 <div className="min-w-0">
-                    <p className="text-sm capitalize text-muted">{selected.type}</p>
+                    <p className="font-display text-sm capitalize text-muted">{selected.type}</p>
                     <h3 className="text-xl font-bold wrap-anywhere">{selected.name}</h3>
                 </div>
             </div>
             <h4 className={sectionHeading}>Part Upgrades</h4>
-            {selected.repair && repairing && <p className="text-sm text-enemy" role="status">
-                Under repair: parts can be upgraded once repairs finish in <span className="tabular-nums">{countdown(selected.repair.completesAt, now)}</span>.
-            </p>}
-            {locked.has(selected.id) && <p className="text-sm text-gold" role="status">{locked.get(selected.id)}: parts can be upgraded once the ship is back in port.</p>}
+            {locked.has(selected.id) && <p className="text-sm text-gold" role="status">{locked.get(selected.id)}: parts can be upgraded once the battle ends.</p>}
             <ul className="grid gap-2" aria-label="Ship parts">
                 {parts.map(([key, label, part, stat]) => {
                     const level = selected.upgrades[key];
                     const cost = selected.upgradeCosts[part];
                     const maxed = cost === null;
-                    const bonus = shipyard.upgradeBonusPercent[part];
+                    const bonus = shipyard.partGains[selected.type][part];
                     const unit = stats.find(([statKey]) => statKey === stat)?.[2] ?? '';
-                    const next = design && capped(Math.round(design.stats[stat] * (100 + (level + 1) * bonus) / 100) + masteryFor(mastery, selected.type).bonuses[stat], mastery.caps[stat]);
+                    const next = design && capped(upgradedStat(design.stats[stat], level + 1, bonus) + masteryFor(mastery, selected.type).bonuses[stat], mastery.caps[stat]);
 
                     return <li key={key} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-ink px-3 py-2">
                         <div className="grid gap-0.5">
@@ -219,7 +262,7 @@ function UpgradeTab({ ships, locked, now, shipyard, mastery, gold, onUpgrade, in
                         </div>
                         <div className="flex items-center gap-3">
                             {!maxed && <span className="text-sm font-semibold text-gold">{cost.toLocaleString()} gold</span>}
-                            <Button disabled={maxed || repairing || locked.has(selected.id) || pendingPart !== null || gold < cost}
+                            <Button disabled={maxed || locked.has(selected.id) || pendingPart !== null || gold < cost}
                                 aria-label={maxed ? undefined : `Upgrade ${label.toLowerCase()} for ${cost.toLocaleString()} gold`}
                                 onClick={() => upgrade(selected, part, label)}>
                                 <SwapLabel current={maxed ? 'Max Level' : pendingPart === part ? 'Upgrading…' : 'Upgrade'} labels={['Upgrade', 'Upgrading…', 'Max Level']} />

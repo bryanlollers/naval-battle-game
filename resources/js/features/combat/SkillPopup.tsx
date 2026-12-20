@@ -36,7 +36,7 @@ export function SkillPopup({ skills, onChoose, onClose }: SkillPopupProps) {
                     <SkillIcon skillId={skill.id} className="size-12 shrink-0" />
                     <span className="grid gap-0.5">
                         <strong className="text-sm">{skill.name}</strong>
-                        <span className="text-xs text-muted">{skill.description}</span>
+                        <span className="font-body text-xs text-muted">{skill.description}</span>
                         {blocker && <span className="text-xs font-semibold text-enemy">{blocker}</span>}
                     </span>
                 </button>

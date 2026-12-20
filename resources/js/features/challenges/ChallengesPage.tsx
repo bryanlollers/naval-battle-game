@@ -15,8 +15,6 @@ interface ChallengesPageProps {
     /** The tab to open on: a faction id, e.g. the one just fought; null opens the player's own faction. */
     initialFactionId: string | null;
     playerFactionId: string;
-    now: number;
-    /** The player's gold after fleets back from salvage were paid. */
     onGold: (gold: number) => void;
     /** Called once a battle has started, or to return to the one in progress. */
     /** With the id of the battle just started; without one, returns to the battle in progress. */
@@ -40,7 +38,7 @@ function loadRoster(): Promise<Roster> {
 }
 
 /** Faction Challenge: every faction's captains and their preset fleets. Captains unlock in order; any can be replayed. */
-export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold, onBattle }: ChallengesPageProps) {
+export function ChallengesPage({ initialFactionId, playerFactionId, onGold, onBattle }: ChallengesPageProps) {
     const [challenges, setChallengesState] = useState<Challenges | null>(() => cachedChallenges);
     const setChallenges = (result: Challenges) => {
         cachedChallenges = result;
@@ -52,8 +50,6 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
     const [battle, setBattle] = useState<BattleChoice | null>(null);
     const [attempt, setAttempt] = useState(0);
     const tabs = useRef(new Map<string, HTMLButtonElement>());
-    // How many fleets have returned; when it rises, reload so the server pays out their salvage and frees them to sail.
-    const returned = challenges?.fleets.filter((fleet) => fleet.salvage && Date.parse(fleet.salvage.completesAt) <= now).length ?? 0;
 
     useEffect(() => {
         const controller = new AbortController();
@@ -70,10 +66,6 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
         return () => controller.abort();
     }, [attempt, onGold]);
 
-    useEffect(() => {
-        if (returned > 0) setAttempt((current) => current + 1);
-    }, [returned]);
-
     async function startBattle(fleetId: number, missionId: string) {
         const started = await request<{ id: number }>('/api/battles', { method: 'POST', data: { fleetId, missionId } });
         onBattle(started.id);
@@ -86,7 +78,7 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
 
     const factions = challenges.factions;
     const inBattle = challenges.activeBattleId !== null;
-    const ready = challenges.fleets.some((fleet) => canSail(fleet, now));
+    const ready = challenges.fleets.some(canSail);
     const selected = factions.find((faction) => faction.id === selectedId) ?? factions[0];
 
     function onTabKey(event: KeyboardEvent, id: string) {
@@ -132,7 +124,7 @@ export function ChallengesPage({ initialFactionId, playerFactionId, now, onGold,
                 </li>)}
             </ul>
         </section>
-        {battle && <BattleDialog battle={battle} fleets={challenges.fleets} now={now} onConfirm={startBattle} onClose={() => setBattle(null)} />}
+        {battle && <BattleDialog battle={battle} fleets={challenges.fleets} onConfirm={startBattle} onClose={() => setBattle(null)} />}
     </Panel></ImageGate>;
 }
 
@@ -150,11 +142,11 @@ function FactionHeader({ faction }: { faction: ChallengeFaction }) {
 function battleChoice(captain: ChallengeCaptain): BattleChoice {
     const levels = captain.ships.map((ship) => ship.level);
     const [min, max] = [Math.min(...levels), Math.max(...levels)];
-    const [xp, gold] = captain.defeated ? [captain.replayXp, captain.replayGold] : [captain.xp, captain.gold];
+    const gold = captain.defeated ? captain.replayGold : captain.gold;
     return {
         missionId: `challenge-${captain.captainId}`,
         title: `Challenge ${captain.name}`,
-        summary: `${captain.defeated ? 'A rematch' : 'Victory'} pays ${xp.toLocaleString()} XP and ${gold.toLocaleString()} gold.`,
+        summary: `${captain.defeated ? 'A rematch' : 'Victory'} pays ${gold.toLocaleString()} gold.`,
         enemyLevels: min === max ? `${max}` : `${min}–${max}`,
     };
 }
@@ -187,8 +179,8 @@ function CaptainCard({ captain, inBattle, ready, onChallenge }: CaptainCardProps
             {/* Replays pay a share of the first victory's reward. */}
             <p className="text-xs text-muted">
                 {captain.defeated
-                    ? `Rematch: +${captain.replayXp.toLocaleString()} XP · +${captain.replayGold.toLocaleString()} gold`
-                    : `+${captain.xp.toLocaleString()} XP · +${captain.gold.toLocaleString()} gold`}
+                    ? `Rematch: +${captain.replayGold.toLocaleString()} gold`
+                    : `+${captain.gold.toLocaleString()} gold`}
             </p>
         </div>
         <Button variant="primary" disabled={inBattle || !ready} onClick={onChallenge}>

@@ -11,6 +11,8 @@ enum ShipType: string
     case Frigate = 'frigate';
     case Galleon = 'galleon';
 
+    public const REPAIR_COST_PERCENT = 1;
+
     public function label(): string
     {
         return ucfirst($this->value);
@@ -37,22 +39,13 @@ enum ShipType: string
         };
     }
 
-    /**
-     * Base minutes an unupgraded ship of this type spends under repair after being destroyed in battle; part
-     * upgrades lengthen it (see ShipUpgrades::repairSeconds()). Provisional balancing value.
-     */
-    public function baseRepairMinutes(): int
+    public function repairCost(): int
     {
-        return match ($this) {
-            self::Sloop => 5,
-            self::Brig => 10,
-            self::Frigate => 20,
-            self::Galleon => 30,
-        };
+        return intdiv($this->buildCost() * self::REPAIR_COST_PERCENT, 100);
     }
 
-    /** Hours a ship of this type spends under construction. */
-    public function buildHours(): int
+    /** Days a ship of this type spends under construction. */
+    public function buildDays(): int
     {
         return match ($this) {
             self::Sloop => 2,
@@ -67,10 +60,10 @@ enum ShipType: string
         // Provisional values for ship type identity and future balancing.
         return match ($this) {
             self::Sloop => new ShipStats(
-                hullPoints: 85,
+                hullPoints: 131,
                 attack: 25,
-                defense: 10,
-                accuracy: 90,
+                defense: 6,
+                accuracy: 89,
                 evasion: 40,
                 speed: 120,
                 criticalChance: 15,
@@ -78,32 +71,32 @@ enum ShipType: string
                 criticalResistance: 5,
             ),
             self::Brig => new ShipStats(
-                hullPoints: 115,
+                hullPoints: 139,
                 attack: 35,
-                defense: 20,
-                accuracy: 95,
-                evasion: 30,
+                defense: 24,
+                accuracy: 97,
+                evasion: 20,
                 speed: 100,
                 criticalChance: 25,
                 criticalDamage: 175,
                 criticalResistance: 10,
             ),
             self::Frigate => new ShipStats(
-                hullPoints: 155,
+                hullPoints: 148,
                 attack: 45,
-                defense: 35,
-                accuracy: 85,
-                evasion: 15,
+                defense: 34,
+                accuracy: 90,
+                evasion: 17,
                 speed: 80,
                 criticalChance: 15,
                 criticalDamage: 150,
                 criticalResistance: 15,
             ),
             self::Galleon => new ShipStats(
-                hullPoints: 200,
-                attack: 55,
-                defense: 50,
-                accuracy: 85,
+                hullPoints: 165,
+                attack: 49,
+                defense: 35,
+                accuracy: 90,
                 evasion: 5,
                 speed: 60,
                 criticalChance: 10,

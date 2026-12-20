@@ -307,7 +307,7 @@ class ExpeditionTest extends TestCase
 
         $this->assertSame('lost', Expedition::query()->sole()->status->value);
         $this->assertNull(Expedition::query()->sole()->active_player_id);
-        $this->assertSame(0, $player->ships()->whereNotNull('repair_completes_at')->count());
+        $this->assertSame([1, 0], [$player->refresh()->current_day, Battle::query()->sole()->repair_cost]);
         $this->postJson('/api/expedition', $this->fleet('privateers'))->assertCreated();
     }
 
@@ -650,7 +650,7 @@ class ExpeditionTest extends TestCase
                     $this->assertSame(WeaponRarity::Legendary, $enemy->weapon->rarity, "{$type} act {$act}");
                     $this->assertSame(WeaponDesign::MAX_ENHANCEMENT, $enemy->weapon->enhancement);
 
-                    $stats = ShipUpgrades::max()->applyTo($ships->find($enemy->designId)->baseStats);
+                    $stats = ShipUpgrades::max()->applyTo($ships->find($enemy->designId)->type);
                     if ($enemy->role === BossRole::Flagship) {
                         $stats = $stats->withFlagshipBonus($percents->hullPercent, $percents->attackPercent, $percents->defensePercent);
                     }
@@ -696,10 +696,10 @@ class ExpeditionTest extends TestCase
         $player = $this->onboardPlayer();
         $this->postJson('/api/expedition', $this->fleet('line-of-battle'))->assertCreated();
         $expedition = Expedition::query()->sole();
-        app(BeginExpeditionAct::class)->execute($expedition, 100);
-        $boss = (new BossCatalog)->find((new ExpeditionCatalog)->bossId(100));
+        app(BeginExpeditionAct::class)->execute($expedition, 150);
+        $boss = (new BossCatalog)->find((new ExpeditionCatalog)->bossId(150));
         $battle = null;
-        $enemies = $this->startVoyageBattle($player, $expedition, 100, 'boss', ['bossId' => $boss->id], $battle);
+        $enemies = $this->startVoyageBattle($player, $expedition, 150, 'boss', ['bossId' => $boss->id], $battle);
 
         foreach ($enemies as $enemy) {
             foreach (Combatant::STAT_CAPS as $stat => $cap) {
@@ -710,7 +710,7 @@ class ExpeditionTest extends TestCase
 
         foreach ($battle->battleState()->surviving(Side::Player) as $ship) {
             $owned = $expedition->ships()->get()->firstWhere('name', $ship->name);
-            $this->assertEquals(Combatant::effectiveStats($owned->design()->baseStats, $owned->upgrades(), $expedition->refresh()->mastery()), $ship->stats);
+            $this->assertEquals(Combatant::effectiveStats($owned->design()->type, $owned->upgrades(), $expedition->refresh()->mastery()), $ship->stats);
         }
     }
 
@@ -894,7 +894,7 @@ class ExpeditionTest extends TestCase
             ->assertJsonPath('expedition.upgradePoints', 3)
             ->assertJsonPath('expedition.mastery.allocations.hullPoints', 2)
             ->assertJsonPath('expedition.mastery.bonuses.hullPoints', 10)
-            ->assertJsonPath('expedition.mastery.caps.evasion', 50);
+            ->assertJsonPath('expedition.mastery.caps.evasion', 70);
 
         foreach ($ships as $ship) {
             $ship->refresh();
@@ -1084,7 +1084,7 @@ class ExpeditionTest extends TestCase
 
         $battle = $this->getJson("/api/battles/{$battleId}")->assertOk();
         $this->assertSame($before['attack'] + 4, $battle->json('combatants.0.stats.attack'));
-        $this->assertSame(50, $battle->json('combatants.0.stats.evasion'));
+        $this->assertSame(70, $battle->json('combatants.0.stats.evasion'));
         $enemy = collect($battle->json('combatants'))->firstWhere('side', 'enemy');
         $this->assertLessThan(50, $enemy['stats']['evasion']);
     }
@@ -1277,5 +1277,6 @@ class ExpeditionTest extends TestCase
             ])->assertOk();
         }
         $this->assertSame('victory', Battle::query()->findOrFail($battleId)->outcome->value);
+        $this->app->instance(CombatEngine::class, new CombatEngine(randomizer: new Randomizer(FixedRolls::misses())));
     }
 }

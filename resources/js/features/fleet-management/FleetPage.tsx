@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
-import { countdown } from '../../shared/countdown';
 import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
-import type { Salvage } from '../../shared/salvage';
 import { ShipPortrait } from '../../shared/ShipPortrait';
-import { isUnderRepair, type Ship } from '../../shared/shipData';
 import { Select } from '../../shared/Select';
 import { Button, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 import { Tooltip } from '../../shared/Tooltip';
@@ -16,15 +13,12 @@ interface FleetShip {
     name: string;
     faction: string;
     type: string;
-    repair: Ship['repair'];
 }
 
 export interface Fleet {
     id: number;
     name: string;
     shipIds: number[];
-    /** The salvage the fleet is away on; null while in port. */
-    salvage: Salvage | null;
 }
 
 /** Ships a fleet can hold. Mirrors Fleet::MAX_SHIPS. */
@@ -34,13 +28,12 @@ interface FleetPageProps {
     ships: FleetShip[];
     fleets: Fleet[];
     maxFleets: number;
-    now: number;
     onCreate: () => Promise<void>;
     onSave: (fleetId: number, name: string, shipIds: number[]) => Promise<void>;
     onDelete: (fleetId: number) => Promise<void>;
 }
 
-export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onDelete }: FleetPageProps) {
+export function FleetPage({ ships, fleets, maxFleets, onCreate, onSave, onDelete }: FleetPageProps) {
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
     const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -84,7 +77,6 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
         {selected && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <ul className="grid auto-rows-fr content-start gap-2 self-start" aria-label="Fleets">
                 {fleets.map((fleet) => {
-                    const away = fleet.salvage !== null && Date.parse(fleet.salvage.completesAt) > now;
                     const flagship = ships.find((ship) => ship.id === fleet.shipIds[0]);
                     return <li key={fleet.id}>
                         <button type="button" aria-pressed={selected.id === fleet.id} onClick={() => setSelectedId(fleet.id)}
@@ -96,7 +88,6 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
                             <span className="grid min-w-0 gap-0.5">
                                 <Tooltip label={fleet.name} overflowOnly className="flex min-w-0"><strong className="truncate">{fleet.name}</strong></Tooltip>
                                 <span className="text-xs text-muted">{fleet.shipIds.length} of {maxShips} ships</span>
-                                {away && <span className="text-xs font-semibold text-gold">Away on salvage</span>}
                             </span>
                         </button>
                     </li>;
@@ -104,13 +95,12 @@ export function FleetPage({ ships, fleets, maxFleets, now, onCreate, onSave, onD
             </ul>
             {/* Every fleet's editor stays mounted, only the selected one shown, so unsaved edits survive switching fleets. */}
             {fleets.map((fleet) => <div key={fleet.id} hidden={fleet.id !== selected.id}
-                className={`grid min-w-0 content-start rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
+                className={`grid min-w-0 grid-cols-[minmax(0,1fr)] content-start rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`}>
                 <FleetEditor
                     fleet={fleet}
                     ships={ships}
                     // Ships in other fleets cannot be added here.
                     takenShipIds={fleets.filter((other) => other.id !== fleet.id).flatMap((other) => other.shipIds)}
-                    now={now}
                     onSave={onSave}
                     onDelete={onDelete}
                 />
@@ -123,22 +113,20 @@ interface FleetEditorProps {
     fleet: Fleet;
     ships: FleetShip[];
     takenShipIds: number[];
-    now: number;
     onSave: FleetPageProps['onSave'];
     onDelete: FleetPageProps['onDelete'];
 }
 
-function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: FleetEditorProps) {
+function FleetEditor({ fleet, ships, takenShipIds, onSave, onDelete }: FleetEditorProps) {
     const [name, setName] = useState(fleet.name);
     const [order, setOrder] = useState(fleet.shipIds);
     const [addition, setAddition] = useState('');
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
     const [disbanding, setDisbanding] = useState(false);
-    const away = fleet.salvage !== null && Date.parse(fleet.salvage.completesAt) > now;
     const available = ships.filter((ship) => !order.includes(ship.id) && !takenShipIds.includes(ship.id));
     const changed = name.trim() !== fleet.name || order.length !== fleet.shipIds.length || order.some((id, index) => id !== fleet.shipIds[index]);
-    const locked = pending || away;
+    const locked = pending;
 
     function edit(next: number[]) {
         setOrder(next);
@@ -177,11 +165,8 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                 <Field label="Fleet name" value={name} maxLength={24} required disabled={locked}
                     onChange={(event) => { setName(event.target.value); setError(''); }} />
             </div>
-            <p className="flex h-[calc(2.5rem+2px)] w-36 shrink-0 items-center justify-end text-sm whitespace-nowrap text-muted">{order.length} of {maxShips} slots filled</p>
+            <div className="flex h-[calc(2.5rem+2px)] w-36 shrink-0 items-center justify-end text-sm whitespace-nowrap text-muted">{order.length} of {maxShips} slots filled</div>
         </div>
-        {away && fleet.salvage && <p className="text-sm text-gold" role="status">
-            Salvaging {fleet.salvage.regionName} · returns in <span className="tabular-nums">{countdown(fleet.salvage.completesAt, now)}</span>
-        </p>}
         {order.length === 0 && <p className="text-muted">This fleet has no ships.</p>}
         <ol className="grid gap-2">
             {order.map((id, index) => {
@@ -195,9 +180,6 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                         <span className="grid min-w-0">
                             <Tooltip label={ship.name} overflowOnly className="flex min-w-0"><strong className="truncate">{ship.name}</strong></Tooltip>
                             <span className="text-xs capitalize text-muted">{ship.type}</span>
-                            {ship.repair && isUnderRepair(ship, now) && <span className="text-xs font-semibold text-enemy" role="status">
-                                Under repair · <span className="tabular-nums">{countdown(ship.repair.completesAt, now)}</span>
-                            </span>}
                         </span>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -208,7 +190,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
                 </li>;
             })}
         </ol>
-        {!away && available.length > 0 && order.length < maxShips && <div className="flex flex-wrap items-end gap-2">
+        {available.length > 0 && order.length < maxShips && <div className="flex flex-wrap items-end gap-2">
             <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">Available ship<Select value={addition} disabled={pending} placeholder="Choose a ship" onChange={setAddition}
                 options={available.map((ship) => ({ value: String(ship.id), label: ship.name }))} /></label>
             <Button disabled={pending || !available.some((ship) => ship.id === Number(addition))}
@@ -225,7 +207,7 @@ function FleetEditor({ fleet, ships, takenShipIds, now, onSave, onDelete }: Flee
         </div>
         {disbanding && <ConfirmDialog title={`Disband ${fleet.name}?`} confirmLabel="Disband Fleet" pendingLabel="Disbanding…" destructive
             onConfirm={() => onDelete(fleet.id)} onClose={() => setDisbanding(false)}>
-            <p>The fleet will be removed. Its ships stay in your docks.</p>
+            <p>The fleet will be removed. Its ships stay in port.</p>
         </ConfirmDialog>}
     </form>;
 }

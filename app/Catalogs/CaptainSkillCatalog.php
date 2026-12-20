@@ -20,7 +20,7 @@ final readonly class CaptainSkillCatalog
     public const EFFECT_TURNS = 2;
 
     /**
-     * Provisional research cost (gold) and duration (hours) of each sea's skill batch.
+     * Provisional research cost (gold) and duration (days) of each sea's skill batch.
      *
      * @var array<string, array{int, int}>
      */
@@ -58,9 +58,9 @@ final readonly class CaptainSkillCatalog
         // Adds each skill's research requirements from its sea's batch.
         $define = function (string $id, mixed ...$definition): CaptainSkill {
             $seaId = self::BATCHES[$id];
-            [$cost, $hours] = self::RESEARCH[$seaId];
+            [$cost, $days] = self::RESEARCH[$seaId];
 
-            return new CaptainSkill(...['id' => $id, 'seaId' => $seaId, 'researchCost' => $cost, 'researchHours' => $hours, ...$definition]);
+            return new CaptainSkill(...['id' => $id, 'seaId' => $seaId, 'researchCost' => $cost, 'researchDays' => $days, ...$definition]);
         };
 
         $skills = [
@@ -186,7 +186,7 @@ final readonly class CaptainSkillCatalog
 
         // One exclusive skill per selectable faction: free, never researched, outside the loadout presets.
         $exclusive = fn (ShipFaction $faction, mixed ...$definition): CaptainSkill => new CaptainSkill(
-            ...['faction' => $faction, 'seaId' => null, 'researchCost' => 0, 'researchHours' => 0, 'duration' => $turns, ...$definition],
+            ...['faction' => $faction, 'seaId' => null, 'researchCost' => 0, 'researchDays' => 0, 'duration' => $turns, ...$definition],
         );
 
         array_push(

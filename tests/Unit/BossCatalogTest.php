@@ -10,6 +10,9 @@ use App\Catalogs\MissionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
 use App\Catalogs\WorldCatalog;
+use App\Combat\Combatant;
+use App\Data\MasteryAllocations;
+use App\Data\ShipTypeMastery;
 use App\Enums\BossRole;
 use App\Enums\MissionType;
 use App\Enums\ShipFaction;
@@ -62,7 +65,7 @@ class BossCatalogTest extends TestCase
         $this->assertSame(10, $bosses->find('dread-sovereign')->flagship()->weaponEnhancement);
     }
 
-    public function test_the_fleet_applies_upgrades_then_flagship_multipliers(): void
+    public function test_sea_boss_fleets_apply_mastery_by_role_after_flagship_multipliers(): void
     {
         $boss = (new BossCatalog)->find('black-lantern');
         [$escort, $flagship] = (new BuildBossFleet)->execute($boss, ShipFaction::RoyalLionArmada);
@@ -71,14 +74,21 @@ class BossCatalogTest extends TestCase
         $this->assertSame(['e2', 2, 'blackwake-brotherhood-brig', BossRole::Flagship], [$flagship->id, $flagship->position, $flagship->designId, $flagship->role]);
         $this->assertSame('heavy-cannon', $flagship->weapon->designId);
 
-        $brig = RollEnemyShip::upgradesFor(10)->applyTo((new ShipCatalog)->find('blackwake-brotherhood-brig')->baseStats);
-        $this->assertSame((int) round($brig->hullPoints * 1.4), $flagship->stats->hullPoints);
-        $this->assertSame((int) round($brig->attack * 1.1), $flagship->stats->attack);
-        $this->assertSame((int) round($brig->defense * 1.05), $flagship->stats->defense);
-        $this->assertSame($brig->speed, $flagship->stats->speed);
+        $brig = RollEnemyShip::upgradesFor(10)->applyTo((new ShipCatalog)->find('blackwake-brotherhood-brig')->type);
+        [$expeditionEscort, $expedition] = (new BuildBossFleet)->execute($boss, ShipFaction::RoyalLionArmada, applySeaMastery: false);
+        $this->assertSame((int) round($brig->hullPoints * 1.4), $expedition->stats->hullPoints);
+        $this->assertSame((int) round($brig->attack * 1.1), $expedition->stats->attack);
+        $this->assertSame((int) round($brig->defense * 1.05), $expedition->stats->defense);
+        $this->assertSame($brig->speed, $expedition->stats->speed);
 
-        $sloop = RollEnemyShip::upgradesFor(8)->applyTo((new ShipCatalog)->find('blackwake-brotherhood-sloop')->baseStats);
-        $this->assertSame($sloop->hullPoints, $escort->stats->hullPoints);
+        $mastery = new MasteryAllocations(array_fill_keys(array_keys(MasteryAllocations::BONUS_PER_POINT), ShipTypeMastery::MAX_POINTS_PER_STAT));
+        $expected = $mastery->applyTo($brig->withFlagshipBonus(140, 110, 105));
+        $this->assertEquals(Combatant::capped($expected), $flagship->stats);
+
+        $sloop = RollEnemyShip::upgradesFor(8)->applyTo((new ShipCatalog)->find('blackwake-brotherhood-sloop')->type);
+        $escortMastery = new MasteryAllocations(array_fill_keys(array_keys(MasteryAllocations::BONUS_PER_POINT), 15));
+        $this->assertEquals(Combatant::capped($escortMastery->applyTo($sloop)), $escort->stats);
+        $this->assertEquals(Combatant::capped($sloop), $expeditionEscort->stats);
     }
 
     public function test_the_whole_boss_fleet_sails_the_boss_sheet(): void

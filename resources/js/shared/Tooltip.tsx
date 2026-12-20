@@ -60,7 +60,7 @@ export function Tooltip({ label, overflowOnly = false, className = 'inline-flex'
         {open && createPortal(
             <div ref={bubble} id={id} role="tooltip"
                 style={{ left: position?.left ?? 0, top: position?.top ?? 0, visibility: position ? 'visible' : 'hidden' }}
-                className="pointer-events-none fixed z-50 max-w-72 rounded-md border border-brass bg-ink/95 px-2.5 py-1 text-sm text-text shadow-[0_4px_12px_var(--color-abyss)]">
+                className="pointer-events-none fixed z-50 max-w-72 rounded-md border border-brass bg-ink/95 px-2.5 py-1 font-body text-sm text-text shadow-[0_4px_12px_var(--color-abyss)]">
                 {label}
             </div>,
             document.body,

@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** One persisted battle. `state` holds the authoritative engine state; the child tables hold its snapshot and history. */
-#[Fillable(['player_id', 'active_player_id', 'fleet_id', 'expedition_id', 'expedition_node_id', 'mission_id', 'rules_version', 'version', 'state', 'outcome', 'xp_reward', 'gold_reward', 'levels_gained', 'finished_at'])]
+#[Fillable(['player_id', 'active_player_id', 'fleet_id', 'expedition_id', 'expedition_node_id', 'mission_id', 'rules_version', 'version', 'state', 'outcome', 'xp_reward', 'gold_reward', 'levels_gained', 'repair_cost', 'finished_at'])]
 class Battle extends Model
 {
     public function expedition(): BelongsTo
@@ -77,6 +77,7 @@ class Battle extends Model
             'xp_reward' => 'integer',
             'gold_reward' => 'integer',
             'levels_gained' => 'integer',
+            'repair_cost' => 'integer',
             'finished_at' => 'datetime',
         ];
     }

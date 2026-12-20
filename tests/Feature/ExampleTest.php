@@ -11,7 +11,7 @@ class ExampleTest extends TestCase
     {
         $this->withoutVite();
 
-        foreach (['/', '/sign-in', '/sign-up', '/onboarding', '/docks', '/ships', '/fleet', '/weapons', '/shipyard'] as $path) {
+        foreach (['/', '/sign-in', '/sign-up', '/onboarding', '/port', '/ships', '/fleet', '/weapons', '/shipyard'] as $path) {
             $this->get($path)->assertOk()->assertViewIs('spa');
         }
 
@@ -26,12 +26,12 @@ class ExampleTest extends TestCase
             ->assertJsonPath('weapons.2.id', 'ironfang')
             ->assertJsonPath('weapons.2.typeId', 'standard-cannon')
             ->assertJsonPath('weapons.2.rarity', 'rare')
-            ->assertJsonPath('ships.0.baseStats.hullPoints', 85)
+            ->assertJsonPath('ships.0.baseStats.hullPoints', 131)
             ->assertJsonPath('parts.1', ['id' => 'armor-plating', 'label' => 'Armor Plating'])
             ->assertJsonCount(5, 'bosses')
             ->assertJsonMissingPath('referenceDamage');
         $this->get('/unknown')->assertNotFound();
-        $this->get('/docks/unknown')->assertNotFound();
+        $this->get('/port/unknown')->assertNotFound();
         $this->getJson('/api/unknown')->assertNotFound()->assertJsonStructure(['message']);
         $this->get('/session')->assertOk()->assertJsonPath('state', 'guest');
     }

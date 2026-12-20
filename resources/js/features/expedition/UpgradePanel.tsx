@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { Button, SwapLabel, insetPanel } from '../../shared/ui';
 import { WeaponName } from '../../shared/WeaponName';
 import { allocatedTotal, capped, capWarning, type CapWarning, type StatKey } from '../../shared/masteryData';
-import { stats as statRows } from '../../shared/shipData';
+import { stats as statRows, upgradedStat } from '../../shared/shipData';
 import type { Expedition, ExpeditionState, PartId, UpgradeId } from './expeditionData';
-import { afloat, partStatKeys, partStatLabels, shipTypeLabel, upgradedStat, upgradeIds, upgradeLabels } from './expeditionData';
+import { afloat, partStatKeys, partStatLabels, shipTypeLabel, upgradeIds, upgradeLabels } from './expeditionData';
 
 export interface UpgradeAllocation {
     shipId?: number;
@@ -65,7 +65,7 @@ export function UpgradePanel({ state, expedition, pending, locked, onApply }: {
     const disabled = pending || locked;
 
     return <div className="grid content-start gap-3">
-        <p role="status" className="text-sm">Available points <span className="font-display text-lg text-gold">{remaining}</span>
+        <p role="status" className="font-display text-sm">Available points <span className="font-display text-lg text-gold">{remaining}</span>
             <span className="text-muted"> of {expedition.upgradePoints}</span></p>
         {locked && <p className="text-sm text-muted">Upgrades can be applied once the battle is over.</p>}
         <section aria-labelledby="voyage-upgrades-heading" className="grid content-start gap-3">
@@ -76,7 +76,7 @@ export function UpgradePanel({ state, expedition, pending, locked, onApply }: {
                 const stats = state.construction.ships.find((option) => option.shipType === ship.shipType)?.stats;
                 const enhancement = ship.weaponEnhancement + (planned[`ship:${ship.id}:weapon-enhancement`] ?? 0);
                 const damage = weapon
-                    ? Math.round(capped(ship.stats.attack + draft.attack * mastery.perPoint.attack, mastery.caps.attack) + weapon.baseDamage * (1 + enhancement * state.enhancementDamagePercent / 100))
+                    ? capped(ship.stats.attack + draft.attack * mastery.perPoint.attack, mastery.caps.attack) + weapon.damageByEnhancement[enhancement]
                     : undefined;
                 return <div key={ship.id} className="grid grid-rows-[1fr_auto] gap-3">
                     <section aria-label={ship.name} className={`grid gap-1 rounded-lg bg-deep p-3 ${insetPanel}`}>
@@ -91,7 +91,7 @@ export function UpgradePanel({ state, expedition, pending, locked, onApply }: {
                                 const part = upgrade as PartId;
                                 const level = ship.upgrades[part] + (planned[key] ?? 0);
                                 const statKey = partStatKeys[part];
-                                const preview = stats ? `${partStatLabels[part]} ${capped(upgradedStat(stats[part], level, state.partBonusPercent[part]) + draft[statKey] * mastery.perPoint[statKey], mastery.caps[statKey])}` : undefined;
+                                const preview = stats ? `${partStatLabels[part]} ${capped(upgradedStat(stats[part], level, state.partGains[ship.shipType][part]) + draft[statKey] * mastery.perPoint[statKey], mastery.caps[statKey])}` : undefined;
                                 return row(key, upgradeLabels[part], ship.name, ship.upgrades[part], state.maxUpgradeLevel, preview);
                             })}
                         </ul>
@@ -115,24 +115,24 @@ export function UpgradePanel({ state, expedition, pending, locked, onApply }: {
             <h2 id="voyage-stats-heading" className="font-display text-xl text-gold">Ship Stats</h2>
             <p className="text-sm text-muted">Bonuses apply to all your ships during this voyage.<br />
                 Maximum {mastery.maxPointsPerStat} points per stat. Increases to {mastery.nextPointsPerStat} at Act {mastery.nextPointsAct}.</p>
-            <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3" aria-label="Voyage stats">
+            <ul className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))]" aria-label="Voyage stats">
                 {statRows.map(([key, label, unit]) => {
                     const added = plannedStats[key] ?? 0;
                     const suffix = unit ?? '';
                     const warning = warnings[key];
                     const full = draft[key] >= mastery.maxPointsPerStat;
-                    return <li key={key} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg bg-deep px-3 py-2 text-sm ${insetPanel}`}>
-                        <span className="grid">
+                    return <li key={key} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-deep px-3 py-2 text-sm ${insetPanel}`}>
+                        <span className="grid min-w-0">
                             <span>{label} <span className="text-gold">+{mastery.bonuses[key]}{suffix}</span>
                                 {added > 0 && <span className="text-success"> (+{added * mastery.perPoint[key]}{suffix})</span>}</span>
                             <span className="text-xs text-muted">+{mastery.perPoint[key]}{suffix} per point{mastery.caps[key] !== undefined && <> · Cap {mastery.caps[key]}{suffix}</>}</span>
                             {warning !== 'none' && <span className={`text-xs font-semibold ${warning === 'wasted' ? 'text-enemy' : 'text-gold'}`}>{warningText[warning]}</span>}
                         </span>
                         <span className="flex items-center gap-1">
-                            <Button aria-label={`Remove a point from ${label.toLowerCase()}`} disabled={disabled || added === 0} onClick={() => changeStat(key, -1)}>
+                            <Button className="size-8 p-0!" aria-label={`Remove a point from ${label.toLowerCase()}`} disabled={disabled || added === 0} onClick={() => changeStat(key, -1)}>
                                 <Minus className="size-3" aria-hidden="true" /></Button>
-                            <span className="w-14 text-center font-semibold tabular-nums" aria-label={`${label} points`}>{draft[key]}/{mastery.maxPointsPerStat}</span>
-                            <Button aria-label={`Add a point to ${label.toLowerCase()}`} disabled={disabled || remaining <= 0 || full} onClick={() => changeStat(key, 1)}>
+                            <span className="w-12 text-center font-semibold tabular-nums" aria-label={`${label} points`}>{draft[key]}/{mastery.maxPointsPerStat}</span>
+                            <Button className="size-8 p-0!" aria-label={`Add a point to ${label.toLowerCase()}`} disabled={disabled || remaining <= 0 || full} onClick={() => changeStat(key, 1)}>
                                 <Plus className="size-3" aria-hidden="true" /></Button>
                         </span>
                     </li>;

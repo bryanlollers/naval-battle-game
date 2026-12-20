@@ -35,9 +35,9 @@ class SelectEnemyTargetsTest extends TestCase
 
     public function test_weight_favours_damaged_and_less_evasive_ships(): void
     {
-        $this->assertEqualsWithDelta(1.0, SelectEnemyTargets::weight(new TargetCandidate('a', 100, 100, 50)), 1e-9);
+        $this->assertEqualsWithDelta(1.0, SelectEnemyTargets::weight(new TargetCandidate('a', 100, 100, 80)), 1e-9);
         $this->assertEqualsWithDelta(4.0, SelectEnemyTargets::weight(new TargetCandidate('b', 1, 1_000_000, 0)), 1e-5);
-        $this->assertEqualsWithDelta(1.5, SelectEnemyTargets::weight(new TargetCandidate('c', 50, 100, 80)), 1e-9);
+        $this->assertEqualsWithDelta(1.5, SelectEnemyTargets::weight(new TargetCandidate('c', 50, 100, 90)), 1e-9);
         $this->assertGreaterThan(
             SelectEnemyTargets::weight(new TargetCandidate('full', 100, 100, 20)),
             SelectEnemyTargets::weight(new TargetCandidate('hurt', 30, 100, 20)),
@@ -70,6 +70,18 @@ class SelectEnemyTargetsTest extends TestCase
         $this->assertSame(['last'], $hits);
     }
 
+    public function test_carronade_fires_once_per_surviving_ship_up_to_two(): void
+    {
+        $weapon = $this->weapon('carronade');
+        foreach ([1, 2, 3] as $size) {
+            $fleet = array_slice($this->fleet(), 0, $size);
+            $hits = $this->action()->execute($weapon->targeting, $weapon->count, $fleet);
+
+            $this->assertCount(min(2, $size), $hits);
+            $this->assertSame($hits, array_unique($hits));
+        }
+    }
+
     public function test_random_weapons_may_repeat_targets(): void
     {
         $hits = $this->action()->execute($this->weapon('scatter-cannon')->targeting, $this->weapon('scatter-cannon')->count, [new TargetCandidate('last', 10, 85, 40)]);
@@ -86,7 +98,7 @@ class SelectEnemyTargetsTest extends TestCase
     public function test_weighted_targeting_prefers_vulnerable_ships(): void
     {
         $candidates = [
-            new TargetCandidate('healthy-evasive', 100, 100, 50),
+            new TargetCandidate('healthy-evasive', 100, 100, 80),
             new TargetCandidate('damaged-exposed', 10, 100, 0),
         ];
         $action = $this->action(42);

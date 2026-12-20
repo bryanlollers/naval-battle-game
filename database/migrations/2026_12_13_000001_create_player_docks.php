@@ -21,6 +21,7 @@ return new class extends Migration
             // Position of the skill loadout used in battle.
             $table->unsignedTinyInteger('active_skill_loadout')->default(1);
             $table->json('mastery_allocations');
+            $table->unsignedInteger('current_day')->default(1);
             $table->timestamps();
         });
 
@@ -46,11 +47,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('bulkheads')->default(0);
             // Every ship is armed. Nullable only so two ships can swap weapons inside a transaction.
             $table->foreignId('owned_weapon_id')->nullable()->unique()->constrained()->restrictOnDelete();
-            // The ship is under construction until this time.
-            $table->timestamp('completes_at');
-            // Destroyed in battle: under repair from the start until the completion time.
-            $table->timestamp('repair_started_at')->nullable();
-            $table->timestamp('repair_completes_at')->nullable();
+            $table->unsignedInteger('completes_on_day');
             $table->timestamps();
         });
 
@@ -71,12 +68,12 @@ return new class extends Migration
             $table->unique(['fleet_id', 'position']);
         });
 
-        // One row per skill the player has researched or is researching; learned once completes_at has passed.
+        // One row per skill the player has researched or is researching; learned once its completion day is reached.
         Schema::create('skill_research', function (Blueprint $table) {
             $table->id();
             $table->foreignId('player_id')->constrained()->cascadeOnDelete();
             $table->string('skill_id', 40);
-            $table->timestamp('completes_at');
+            $table->unsignedInteger('completes_on_day');
             $table->timestamps();
             $table->unique(['player_id', 'skill_id']);
         });
@@ -92,22 +89,31 @@ return new class extends Migration
             $table->unique(['player_id', 'position']);
         });
 
-        // A fleet away on a salvage mission; one per fleet at a time. The gold is paid and the row removed once it returns.
+        Schema::create('salvage_ships', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->string('size', 16);
+            $table->unsignedInteger('completes_on_day');
+            $table->timestamps();
+        });
+
         Schema::create('salvage_dispatches', function (Blueprint $table) {
             $table->id();
             $table->foreignId('player_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('fleet_id')->unique()->constrained()->cascadeOnDelete();
+            $table->foreignId('salvage_ship_id')->unique()->constrained()->cascadeOnDelete();
             $table->string('mission_id', 60);
-            $table->unsignedTinyInteger('hours');
+            $table->unsignedTinyInteger('days');
             $table->unsignedBigInteger('gold');
-            $table->timestamp('completes_at');
+            $table->unsignedInteger('completes_on_day');
             $table->timestamps();
+            $table->unique(['player_id', 'mission_id']);
         });
     }
 
     public function down(): void
     {
         Schema::dropIfExists('salvage_dispatches');
+        Schema::dropIfExists('salvage_ships');
         Schema::dropIfExists('skill_loadouts');
         Schema::dropIfExists('skill_research');
         Schema::dropIfExists('fleet_slots');

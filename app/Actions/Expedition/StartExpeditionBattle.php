@@ -112,13 +112,13 @@ final readonly class StartExpeditionBattle
         if ($node->type === ExpeditionNodeType::Boss) {
             $boss = $this->bosses->find($contents['bossId']) ?? throw new LogicException('Unknown expedition boss.');
             $levelBonus = $this->catalog->bossLevel($node->act) - $boss->flagship()->level;
-            $fleet = $this->buildBossFleet->execute($this->expeditionBoss($boss, $node->act), $expedition->faction, $levelBonus, $this->catalog->enemyUpgrades($node->act));
+            $fleet = $this->buildBossFleet->execute($this->expeditionBoss($boss, $node->act), $expedition->faction, $levelBonus, $this->catalog->enemyUpgrades($node->act), applySeaMastery: false);
 
             return [$fleet, [end($fleet)->id => $boss->skills], $this->catalog->bossSkills($boss->id, $node->act)];
         }
 
         if ($node->type === ExpeditionNodeType::Elite) {
-            $challenge = $this->challenges->find($contents['captainId']) ?? throw new LogicException('Unknown expedition elite.');
+            $challenge = $this->challenges->forExpedition($contents['captainId']);
             $factionSkill = $this->skills->forFaction($challenge->faction);
 
             $fleet = array_map(

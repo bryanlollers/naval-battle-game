@@ -20,8 +20,7 @@ final readonly class UpgradeShipPart
         DB::transaction(function () use ($player, $shipId, $part): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
             $ship = $lockedPlayer->ships()->findOrFail($shipId);
-            $ship->ensureBuilt('part');
-            $ship->ensureNotUnderRepair('part');
+            $ship->ensureBuilt($lockedPlayer->current_day, 'part');
             $lockedPlayer->ensureShipCanChange($ship->id, 'part');
 
             $design = $this->ships->find($ship->design_id) ?? throw new LogicException('Unknown owned ship design.');

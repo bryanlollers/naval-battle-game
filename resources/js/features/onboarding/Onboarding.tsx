@@ -106,7 +106,7 @@ export function Onboarding({ onComplete, onSignOut }: { onComplete: () => Promis
                                                         <SkillIcon skillId={other.skill.id} className="size-16 shrink-0" />
                                                         <div className="grid gap-1">
                                                             <strong className="text-gold">{other.skill.name} <span className="font-normal text-muted">· {targetLabels[other.skill.target]}</span></strong>
-                                                            <span className="text-muted">{other.skill.description}</span>
+                                                            <span className="font-body text-muted">{other.skill.description}</span>
                                                         </div>
                                                     </div>
                                                 ))}</div>

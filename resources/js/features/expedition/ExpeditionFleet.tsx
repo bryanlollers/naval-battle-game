@@ -1,12 +1,14 @@
+import { HullBar } from '../../shared/HullBar';
+import { weaponLabel } from '../../shared/weaponData';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { ShipPortrait } from '../../shared/ShipPortrait';
 import { Select } from '../../shared/Select';
 import { SkillIcon } from '../../shared/SkillIcon';
-import { Button, ProgressBar, insetPanel } from '../../shared/ui';
+import { Button, insetPanel } from '../../shared/ui';
 import { WeaponName } from '../../shared/WeaponName';
 import { rarityText } from '../../shared/WeaponName';
 import type { Expedition, ExpeditionShip, ExpeditionState } from './expeditionData';
-import { afloat, partIds, partLabels, shipTypeLabel } from './expeditionData';
+import { afloat, shipTypeLabel } from './expeditionData';
 
 interface FleetProps {
     state: ExpeditionState;
@@ -45,7 +47,7 @@ export function ExpeditionFleet({ state, expedition, locked, pending, onLoadout,
                             placeholder="Swap weapon…" onChange={(value) => onSwap(ship.id, Number(value))}
                             options={expedition.weapons.map((weapon) => ({
                                 value: String(weapon.id),
-                                label: `${state.weapons[weapon.designId]?.name ?? weapon.designId}${weapon.enhancement > 0 ? ` +${weapon.enhancement}` : ''}`,
+                                label: weaponLabel(state.weapons[weapon.designId]?.name ?? weapon.designId, weapon.enhancement),
                                 labelClassName: rarityText[state.weapons[weapon.designId]?.rarity ?? 'common'],
                             }))} />}
                     </div>
@@ -74,16 +76,14 @@ export function ExpeditionFleet({ state, expedition, locked, pending, onLoadout,
 
 function ShipRow({ ship, expedition, state }: { ship: ExpeditionShip; expedition: Expedition; state: ExpeditionState }) {
     const weapon = state.weapons[ship.weaponDesignId];
-    const upgrades = partIds.filter((part) => ship.upgrades[part] > 0);
 
     return <div className="flex items-center gap-3">
         <ShipPortrait faction={expedition.faction} type={ship.shipType} className="w-20 shrink-0" />
         <div className="grid min-w-0 flex-1 gap-1">
-            <p className="font-semibold">{ship.name} <span className="text-sm text-muted">· {shipTypeLabel(ship.shipType)}</span></p>
-            <ProgressBar value={ship.hull} max={ship.maxHull} label={`${ship.name} hull`} />
-            <p className="text-sm text-muted">Hull {ship.hull.toLocaleString()} / {ship.maxHull.toLocaleString()}</p>
-            <p className="text-sm">{weapon ? <WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={ship.weaponEnhancement} /> : ship.weaponDesignId}</p>
-            {upgrades.length > 0 && <p className="text-xs text-muted">{upgrades.map((part) => `${partLabels[part]} +${ship.upgrades[part]}`).join(' · ')}</p>}
+            <div className="font-semibold">{ship.name} <span className="text-sm text-muted">· {shipTypeLabel(ship.shipType)}</span></div>
+            <div className="text-sm text-muted">HP {ship.hull.toLocaleString()} / {ship.maxHull.toLocaleString()}</div>
+            <HullBar hp={ship.hull} max={ship.maxHull} enemy={false} label={`${ship.name} hull points`} />
+            <div className="text-sm">{weapon ? <WeaponName name={weapon.name} rarity={weapon.rarity} enhancement={ship.weaponEnhancement} /> : ship.weaponDesignId}</div>
         </div>
     </div>;
 }
@@ -100,7 +100,7 @@ export function SkillPicker({ state, expedition, disabled, onSave }: { state: Ex
                 <div className={`flex size-full items-center gap-3 rounded-lg bg-deep p-2 ring-1 ring-gold ${insetPanel}`}>
                     <SkillIcon skillId={factionId} className="size-12 shrink-0" />
                     <span className="min-w-0 flex-1"><span className="font-semibold text-gold">{faction.name}</span>
-                        <span className="block text-sm text-muted">{faction.description}</span></span>
+                        <span className="block font-body text-sm text-muted">{faction.description}</span></span>
                     <span className="text-xs font-semibold text-success">Faction skill, always ready</span>
                 </div>
             </li>}
@@ -112,7 +112,7 @@ export function SkillPicker({ state, expedition, disabled, onSave }: { state: Ex
                         className={`flex size-full items-center gap-3 rounded-lg bg-deep p-2 text-left ring-1 transition enabled:cursor-pointer enabled:hover:ring-gold/70 disabled:opacity-50 ${on ? 'ring-gold' : 'ring-line'} ${insetPanel}`}>
                         <SkillIcon skillId={id} className={`size-12 shrink-0 ${on ? '' : 'grayscale'}`} />
                         <span className="min-w-0 flex-1"><span className={`font-semibold ${on ? 'text-gold' : ''}`}>{state.skills[id]?.name ?? id}</span>
-                            <span className="block text-sm text-muted">{state.skills[id]?.description}</span></span>
+                            <span className="block font-body text-sm text-muted">{state.skills[id]?.description}</span></span>
                         <span className={`text-xs font-semibold ${on ? 'text-success' : 'text-muted'}`}>{on ? 'Equipped' : 'Stowed'}</span>
                     </button>
                 </li>;

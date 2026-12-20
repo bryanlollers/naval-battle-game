@@ -1,29 +1,33 @@
-import { countdown } from './countdown';
-import { ProgressBar } from './ui';
-import { Tooltip } from './Tooltip';
+import { Spinner, useImageLoaded } from './imageLoading';
 
-/** A fleet's salvage trip, as the server sends it. */
-export interface Salvage {
+export interface SalvageDispatch {
     missionId: string;
-    /** Name of the region being salvaged. */
     regionName: string;
-    hours: number;
+    days: number;
     gold: number;
-    startedAt: string;
-    completesAt: string;
+    completesOnDay: number;
 }
 
-/** Progress bar and countdown for a fleet away on salvage. */
-export function SalvageProgress({ fleetName, salvage, now, label }: { fleetName: string; salvage: Salvage; now: number; label?: string }) {
-    const start = Date.parse(salvage.startedAt);
-    const total = Date.parse(salvage.completesAt) - start;
-    const percent = Math.min(100, Math.max(0, ((now - start) / total) * 100));
+export interface SalvageShip {
+    id: number;
+    size: string;
+    name: string;
+    completesOnDay: number;
+    sellPrice: number;
+    dispatch: SalvageDispatch | null;
+}
 
-    return <div className="grid gap-1" role="status">
-        <div className="flex justify-between gap-3 text-sm">
-            <span className="flex min-w-0 text-gold"><Tooltip label={label ?? fleetName} overflowOnly className="flex min-w-0"><span className="truncate">{label ?? fleetName}</span></Tooltip><span className="shrink-0 whitespace-pre"> · {salvage.gold.toLocaleString()} gold</span></span>
-            <span className="tabular-nums text-muted">{countdown(salvage.completesAt, now)}</span>
-        </div>
-        <ProgressBar value={percent} max={100} label={`${fleetName} salvage progress`} />
+export const salvageSizes = ['small', 'medium', 'large', 'extra-large'] as const;
+
+export const isSalvageShipBuilt = (ship: Pick<SalvageShip, 'completesOnDay'>, currentDay: number) => currentDay >= ship.completesOnDay;
+
+export function SalvagePortrait({ size, className = '' }: { size: string; className?: string }) {
+    const url = `/assets/portraits/salvage-${size}.webp`;
+    const loaded = useImageLoaded(url);
+
+    return <div className={`grid aspect-square place-items-center bg-contain bg-center bg-no-repeat ${className}`} aria-hidden="true" style={{
+        backgroundImage: loaded ? `url(${url})` : undefined,
+    }}>
+        {!loaded && <Spinner className="size-6" />}
     </div>;
 }
