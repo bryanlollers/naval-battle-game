@@ -13,6 +13,7 @@ use App\Combat\Combatant;
 use App\Combat\Side;
 use App\Data\ChallengeDefinition;
 use App\Data\EnemyShip;
+use App\Data\MasteryAllocations;
 use App\Enums\MissionType;
 use App\Models\Battle;
 use App\Models\FleetSlot;
@@ -68,7 +69,7 @@ final readonly class StartBattle
             throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
         }
 
-        return DB::transaction(function () use ($player, $fleetId, $mission, $boss, $minLevel): Battle {
+        return DB::transaction(function () use ($player, $fleetId, $mission, $boss, $minLevel, $sea): Battle {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
 
             if ($lockedPlayer->level < $minLevel) {
@@ -86,8 +87,9 @@ final readonly class StartBattle
                 $enemies = $this->buildBossFleet->execute($boss, $lockedPlayer->faction);
                 $bossSkills = [end($enemies)->id => $boss->skills];
             } else {
+                $mastery = $sea->battleEnemyMastery();
                 $enemies = array_map(
-                    fn (EnemyShip $enemy, int $index) => $this->enemyCombatant($enemy, $index + 1),
+                    fn (EnemyShip $enemy, int $index) => $this->enemyCombatant($enemy, $index + 1, $mastery),
                     $rolled = $this->rollEnemies->execute($mission, $lockedPlayer->faction),
                     array_keys($rolled),
                 );
@@ -111,12 +113,14 @@ final readonly class StartBattle
 
             $factionSkill = $this->skills->forFaction($challenge->faction) ?? throw new LogicException('Challenge faction has no skill.');
 
-            return $this->begin($lockedPlayer, $fleetId, $slots, $this->buildChallengeFleet->execute($challenge), [], $challenge->missionId(), [$factionSkill->id]);
+            $enemies = $this->buildChallengeFleet->execute($challenge, mastery: $challenge->mastery());
+
+            return $this->begin($lockedPlayer, $fleetId, $slots, $enemies, [], $challenge->missionId(), [$factionSkill->id]);
         }, 3);
     }
 
     /**
-     * The fleet's slots, checked ready to sail: no battle in progress, the fleet home and crewed.
+     * The fleet's slots, checked ready to sail: no battle in progress, the fleet crewed.
      *
      * @return Collection<int, FleetSlot>
      */
@@ -127,10 +131,6 @@ final readonly class StartBattle
         }
 
         $fleet = $lockedPlayer->fleets()->findOrFail($fleetId);
-
-        if ($fleet->isAway()) {
-            throw ValidationException::withMessages(['fleetId' => "{$fleet->name} is away on salvage."]);
-        }
 
         $slots = $fleet->slots()->with('ship.weapon')->get();
 
@@ -161,7 +161,7 @@ final readonly class StartBattle
     private function playerCombatant(FleetSlot $slot, Player $player): Combatant
     {
         $ship = $slot->ship;
-        $ship->ensureReadyToSail('fleetId');
+        $ship->ensureBuilt($player->current_day, 'fleetId');
         $design = $this->ships->find($ship->design_id) ?? throw new LogicException('Unknown owned ship design.');
         $weapon = $this->weapons->find($ship->weapon->design_id) ?? throw new LogicException('Unknown owned weapon design.');
 
@@ -180,7 +180,7 @@ final readonly class StartBattle
         );
     }
 
-    private function enemyCombatant(EnemyShip $enemy, int $position): Combatant
+    private function enemyCombatant(EnemyShip $enemy, int $position, MasteryAllocations $mastery): Combatant
     {
         $design = $this->ships->find($enemy->designId) ?? throw new LogicException('Unknown enemy ship design.');
         $weapon = $this->weapons->find($enemy->weaponDesignId) ?? throw new LogicException('Unknown enemy weapon design.');
@@ -195,6 +195,7 @@ final readonly class StartBattle
             weapon: $weapon,
             enhancement: $enemy->weaponEnhancement,
             level: $enemy->level,
+            mastery: $mastery,
         );
     }
 
@@ -206,7 +207,7 @@ final readonly class StartBattle
     private function battleSkills(Player $player): array
     {
         $loadout = $player->skillLoadouts()->where('position', $player->active_skill_loadout)->first();
-        $learned = $player->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all();
+        $learned = $player->learnedSkillIds();
         $universal = array_filter(
             $loadout->skill_ids ?? [],
             fn (string $id): bool => in_array($id, $learned, true) && $this->skills->find($id)?->isExclusive() === false,

@@ -27,28 +27,20 @@ export interface Unit {
         targeting: Targeting;
         count: number | null;
     };
-    /** Server battles only: the snapshotted level, and the server's level-gap penalties on this ship's attacks by target id. */
     level?: number;
-    levelPenalties?: Record<string, LevelPenalty>;
+    levelModifiers?: Record<string, LevelModifier>;
     /** Server battles only: the boss's flagship. */
     flagship?: boolean;
 }
 
-/** Level-gap penalties on attacks against one target, in percentage points of hit chance and percent of damage. */
-export interface LevelPenalty {
+export interface LevelModifier {
     accuracy: number;
     damage: number;
 }
 
-export const penaltyText = (penalty: LevelPenalty) => `−${penalty.accuracy}% hit, −${penalty.damage}% dmg`;
+const signed = (value: number) => value > 0 ? `+${value}` : String(value);
 
-/** What a ship's level gap does to its attacks, for inspecting it; empty when it attacks every opponent at full strength. */
-export function levelGapSummary(battle: Battle, unit: Unit): string {
-    return Object.entries(unit.levelPenalties ?? {}).flatMap(([id, penalty]) => {
-        const target = battle.units.find((other) => other.id === id);
-        return target ? [`Attacking ${target.name} (Lv ${target.level}): ${penaltyText(penalty)}`] : [];
-    }).join('\n');
-}
+export const modifierText = (modifier: LevelModifier) => `${signed(modifier.accuracy)}% hit, ${signed(modifier.damage)}% dmg`;
 
 /**
  * A temporary skill effect on one ship. It lasts for that ship's turns. Skills activate without ending the turn, so an

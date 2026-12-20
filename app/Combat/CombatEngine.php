@@ -283,8 +283,8 @@ final class CombatEngine
 
         $accuracy = max(0, $a->accuracy + $this->modifier($state, $attacker->id, SkillModifier::Accuracy));
         $evasion = max(0, $t->evasion + $this->modifier($state, $target->id, SkillModifier::Evasion));
-        $levelPenalty = LevelGap::accuracyPenalty($attacker->level, $target->level);
-        $hitChance = self::clamp($accuracy * $attacker->weapon->accuracy / 100 - $evasion - $levelPenalty, self::MIN_HIT_CHANCE, self::MAX_HIT_CHANCE) / 100;
+        $levelModifier = LevelGap::accuracyModifier($attacker->level, $target->level);
+        $hitChance = self::clamp($accuracy * $attacker->weapon->accuracy / 100 - $evasion + $levelModifier, self::MIN_HIT_CHANCE, self::MAX_HIT_CHANCE) / 100;
 
         if ($this->randomizer->nextFloat() >= $hitChance) {
             $this->emit(CombatEventType::AttackMissed, $hit);
@@ -292,7 +292,7 @@ final class CombatEngine
             return;
         }
 
-        $critical = $this->randomizer->nextFloat() < self::clamp($a->criticalChance - $t->criticalResistance, 0, 100) / 100;
+        $critical = $this->randomizer->nextFloat() < self::clamp($a->criticalChance * (1 - $t->criticalResistance / 100), 0, 100) / 100;
         $damage = ($a->attack + $attacker->weapon->damage) * $percent / 100;
         if ($critical) {
             $damage *= $a->criticalDamage / 100;

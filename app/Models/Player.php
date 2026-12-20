@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['name', 'name_key', 'faction', 'level', 'experience', 'gold', 'active_skill_loadout', 'mastery_allocations'])]
+#[Fillable(['name', 'name_key', 'faction', 'level', 'experience', 'gold', 'active_skill_loadout', 'mastery_allocations', 'current_day'])]
 class Player extends Model
 {
     protected $attributes = ['mastery_allocations' => '{}'];
@@ -64,6 +64,11 @@ class Player extends Model
     public function skillLoadouts(): HasMany
     {
         return $this->hasMany(SkillLoadout::class)->orderBy('position');
+    }
+
+    public function salvageShips(): HasMany
+    {
+        return $this->hasMany(SalvageShip::class)->orderBy('id');
     }
 
     public function salvageDispatches(): HasMany
@@ -143,23 +148,11 @@ class Player extends Model
         return $this->activeBattle()->where('fleet_id', $fleetId)->exists();
     }
 
-    /**
-     * Rejects changes to an owned ship (upgrades, weapon swaps, weapon enhancement) while it is at sea: in the active
-     * battle, or in a fleet away on salvage.
-     */
+    /** Rejects changes to an owned ship (upgrades, weapon swaps, weapon enhancement) while it sails in the active battle. */
     public function ensureShipCanChange(int $shipId, string $field): void
     {
         if ($this->shipInBattle($shipId)) {
             throw ValidationException::withMessages([$field => 'Ships cannot be changed during their battle.']);
-        }
-
-        $salvaging = $this->fleets()
-            ->whereHas('slots', fn ($slots) => $slots->where('owned_ship_id', $shipId))
-            ->whereHas('salvageDispatch', fn ($dispatches) => $dispatches->where('completes_at', '>', now()))
-            ->value('name');
-
-        if ($salvaging !== null) {
-            throw ValidationException::withMessages([$field => "Ships cannot be changed while {$salvaging} is away on salvage."]);
         }
     }
 
@@ -207,6 +200,12 @@ class Player extends Model
         return $levels;
     }
 
+    /** @return list<string> */
+    public function learnedSkillIds(): array
+    {
+        return $this->skillResearch()->where('completes_on_day', '<=', $this->current_day)->pluck('skill_id')->all();
+    }
+
     public function masteryEarned(): int
     {
         return ShipTypeMastery::earnedAt($this->level);
@@ -231,6 +230,6 @@ class Player extends Model
 
     protected function casts(): array
     {
-        return ['faction' => ShipFaction::class, 'level' => 'integer', 'experience' => 'integer', 'gold' => 'integer', 'active_skill_loadout' => 'integer', 'mastery_allocations' => 'array'];
+        return ['faction' => ShipFaction::class, 'level' => 'integer', 'experience' => 'integer', 'gold' => 'integer', 'active_skill_loadout' => 'integer', 'mastery_allocations' => 'array', 'current_day' => 'integer'];
     }
 }

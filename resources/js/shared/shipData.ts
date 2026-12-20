@@ -14,6 +14,8 @@ export const parts = [
     ['bulkheads', 'Bulkheads', 'bulkheads', 'criticalResistance'],
 ] as const;
 
+export const upgradedStat = (base: number, level: number, gain: number) => base + level * gain;
+
 export type ShipStats = Record<(typeof stats)[number][0], number>;
 
 export interface Ship {
@@ -27,31 +29,40 @@ export interface Ship {
     /** Gold to raise each part (keyed by API part value) to its next level, or null at the maximum. */
     upgradeCosts: Record<(typeof parts)[number][2], number | null>;
     weapon: Pick<Weapon, 'name' | 'rarity' | 'enhancement'>;
-    /** ISO time the ship leaves construction. Until then it cannot join the fleet, be upgraded or change weapons. */
-    completesAt: string;
-    /** Destroyed in battle: under repair until completesAt, and cannot sail into battle or salvage until then. */
-    repair: { startedAt: string; completesAt: string } | null;
+    /** The day the ship leaves construction. Until then it cannot join the fleet, be upgraded or change weapons. */
+    completesOnDay: number;
+    sellPrice: number;
 }
 
-export const isBuilt = (ship: Ship, now: number) => Date.parse(ship.completesAt) <= now;
+export const isBuilt = (ship: Pick<Ship, 'completesOnDay'>, currentDay: number) => currentDay >= ship.completesOnDay;
 
-export const isUnderRepair = (ship: Pick<Ship, 'repair'>, now: number) => ship.repair !== null && Date.parse(ship.repair.completesAt) > now;
-
-export interface ShipyardDesign {
+interface ShipyardDesignBase {
     type: string;
-    faction: string;
     name: string;
     role: string;
-    /** Gold cost to build. */
     cost: number;
-    buildHours: number;
+    buildDays: number;
     description: string;
+}
+
+export interface CombatShipDesign extends ShipyardDesignBase {
+    category: 'combat';
+    faction: string;
     stats: ShipStats;
 }
+
+export interface SalvageShipDesign extends ShipyardDesignBase {
+    category: 'salvage';
+    goldMultiplier: number;
+}
+
+export type ShipyardDesign = CombatShipDesign | SalvageShipDesign;
+
+export const isCombatDesign = (design: ShipyardDesign): design is CombatShipDesign => design.category === 'combat';
 
 export interface Shipyard {
     designs: ShipyardDesign[];
     maxUpgradeLevel: number;
     /** Percent bonus per level, keyed by API part value. */
-    upgradeBonusPercent: Record<(typeof parts)[number][2], number>;
+    partGains: Record<string, Record<(typeof parts)[number][2], number>>;
 }

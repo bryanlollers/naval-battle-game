@@ -39,15 +39,27 @@ enum ShipPart: string
         return str_replace('-', '_', $this->value);
     }
 
-    public function bonusPercentPerLevel(): int
+    public function gainPerLevel(ShipType $type): int
     {
-        // Provisional rates. Balance each part independently.
         return match ($this) {
-            self::Hull => 5,
-            self::ArmorPlating => 5,
-            self::Rudder => 5,
-            self::Sails => 5,
-            self::Bulkheads => 5,
+            self::Hull => match ($type) {
+                ShipType::Sloop => 3,
+                ShipType::Brig => 5,
+                ShipType::Frigate => 8,
+                ShipType::Galleon => 11,
+            },
+            self::ArmorPlating => match ($type) {
+                ShipType::Sloop, ShipType::Brig => 1,
+                ShipType::Frigate => 2,
+                ShipType::Galleon => 4,
+            },
+            self::Sails => match ($type) {
+                ShipType::Sloop => 6,
+                ShipType::Brig => 5,
+                ShipType::Frigate => 4,
+                ShipType::Galleon => 3,
+            },
+            self::Rudder, self::Bulkheads => 1,
         };
     }
 }

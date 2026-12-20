@@ -11,7 +11,7 @@ class RequirePlayer
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()->player === null) {
-            return response()->json(['message' => 'Complete onboarding to enter the Docks.'], 403);
+            return response()->json(['message' => 'Complete onboarding to enter Port.'], 403);
         }
 
         return $next($request);

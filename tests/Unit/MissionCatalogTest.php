@@ -5,7 +5,9 @@ namespace Tests\Unit;
 use App\Catalogs\MissionCatalog;
 use App\Catalogs\ShipCatalog;
 use App\Catalogs\WorldCatalog;
+use App\Data\MissionDefinition;
 use App\Enums\MissionType;
+use App\Enums\SalvageShipSize;
 use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use InvalidArgumentException;
@@ -34,19 +36,29 @@ class MissionCatalogTest extends TestCase
         $this->assertCount(25, $catalog->all());
     }
 
-    public function test_salvage_rewards_scale_with_tier_and_hours(): void
+    public function test_salvage_rewards_scale_with_tier_days_and_ship_size(): void
     {
         $catalog = new MissionCatalog;
         $first = $catalog->find('beacon-roads-salvage');
         $last = $catalog->find('the-uncharted-deep-salvage');
+        $expected = [
+            'small' => [6_000, 12_000, 18_000, 24_000],
+            'medium' => [9_000, 18_000, 27_000, 36_000],
+            'large' => [12_000, 24_000, 36_000, 48_000],
+            'extra-large' => [15_000, 30_000, 45_000, 60_000],
+        ];
 
-        $this->assertSame(3_000, $first->salvageGold(1));
-        $this->assertSame(24_000, $first->salvageGold(8));
-        $this->assertSame(240_000, $last->salvageGold(8));
+        foreach (SalvageShipSize::cases() as $size) {
+            foreach (MissionDefinition::SALVAGE_DAYS as $index => $days) {
+                $this->assertSame($expected[$size->value][$index], $first->salvageGold($days, $size));
+                $this->assertSame($expected[$size->value][$index] * $last->tier, $last->salvageGold($days, $size));
+            }
+        }
+
         $this->assertSame(0, $first->victoryXp([]));
 
         $this->expectException(InvalidArgumentException::class);
-        $first->salvageGold(3);
+        $first->salvageGold(3, SalvageShipSize::Small);
     }
 
     public function test_battle_rewards_rise_with_enemy_count_and_level(): void
@@ -69,7 +81,7 @@ class MissionCatalogTest extends TestCase
         $this->assertSame([700, 3_500], [$catalog->find('squall-line-battle')->victoryXp([31]), $catalog->find('squall-line-battle')->victoryGold([31])]);
 
         $this->expectException(InvalidArgumentException::class);
-        $catalog->find('beacon-roads-battle')->salvageGold(1);
+        $catalog->find('beacon-roads-battle')->salvageGold(2, SalvageShipSize::Small);
     }
 
     public function test_battles_field_bigger_ships_more_often_in_deeper_subareas(): void

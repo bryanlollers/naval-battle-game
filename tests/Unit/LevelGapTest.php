@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 class LevelGapTest extends TestCase
 {
     /** @return array<string, array{int, int, int}> */
-    public static function disadvantages(): array
+    public static function gaps(): array
     {
         return [
             'equal' => [0, 0, 0],
@@ -24,18 +24,15 @@ class LevelGapTest extends TestCase
         ];
     }
 
-    #[DataProvider('disadvantages')]
-    public function test_penalties_scale_past_the_free_levels_up_to_their_caps(int $gap, int $accuracy, int $damage): void
+    #[DataProvider('gaps')]
+    public function test_modifiers_scale_past_the_free_levels_up_to_their_caps(int $gap, int $accuracy, int $damage): void
     {
-        $this->assertSame($accuracy, LevelGap::accuracyPenalty(10, 10 + $gap));
-        $this->assertSame($damage, LevelGap::damagePenalty(10, 10 + $gap));
+        $this->assertSame(-$accuracy, LevelGap::accuracyModifier(10, 10 + $gap));
+        $this->assertSame(-$damage, LevelGap::damageModifier(10, 10 + $gap));
         $this->assertEqualsWithDelta(1 - $damage / 100, LevelGap::damageMultiplier(10, 10 + $gap), 1e-9);
-    }
 
-    public function test_a_higher_level_attacker_gains_nothing(): void
-    {
-        $this->assertSame(0, LevelGap::excess(20, 1));
-        $this->assertSame(0, LevelGap::accuracyPenalty(20, 1));
-        $this->assertSame(1.0, LevelGap::damageMultiplier(20, 1));
+        $this->assertSame($accuracy, LevelGap::accuracyModifier(10 + $gap, 10));
+        $this->assertSame($damage, LevelGap::damageModifier(10 + $gap, 10));
+        $this->assertEqualsWithDelta(1 + $damage / 100, LevelGap::damageMultiplier(10 + $gap, 10), 1e-9);
     }
 }

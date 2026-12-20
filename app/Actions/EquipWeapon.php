@@ -24,7 +24,7 @@ final class EquipWeapon
                 throw ValidationException::withMessages(['weaponId' => 'Stashed weapons cannot be equipped.']);
             }
 
-            $ship->ensureBuilt('weaponId');
+            $ship->ensureBuilt($lockedPlayer->current_day, 'weaponId');
             $lockedPlayer->ensureShipCanChange($ship->id, 'weaponId');
 
             if ($ship->owned_weapon_id === $weapon->id) {
@@ -34,7 +34,7 @@ final class EquipWeapon
             $holder = $lockedPlayer->ships()->where('owned_weapon_id', $weapon->id)->first();
 
             if ($holder instanceof OwnedShip) {
-                $holder->ensureBuilt('weaponId');
+                $holder->ensureBuilt($lockedPlayer->current_day, 'weaponId');
                 $lockedPlayer->ensureShipCanChange($holder->id, 'weaponId');
                 // Clear first: owned_weapon_id is unique, so the swap goes through null.
                 $replaced = $ship->owned_weapon_id;

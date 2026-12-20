@@ -46,14 +46,14 @@ class BattleApiTest extends TestCase
             ->assertJsonPath('skills', [['id' => 'royal-command', 'used' => false, 'blocker' => null]])
             ->assertJsonPath('controls.attackTargets', 1)
             ->assertJsonPath('controls.skillUsedThisTurn', false)
-            ->assertJsonPath('repairs', []);
+            ->assertJsonPath('repairCost', 0);
 
         $this->assertSame('p1', $response->json('activeCombatantId'));
         $this->assertSame(count($response->json('events')), $response->json('lastSequence'));
         $this->assertSame($response->json('combatants.0.maxHull'), $response->json('combatants.0.hull'));
     }
 
-    public function test_combatants_report_the_level_gap_penalties_of_their_attacks(): void
+    public function test_combatants_report_the_level_gap_modifiers_of_their_attacks(): void
     {
         $player = $this->onboardPlayer();
         $battle = Battle::query()->findOrFail($this->startBattle($player)['id']);
@@ -67,12 +67,12 @@ class BattleApiTest extends TestCase
 
         $response = $this->getJson("/api/battles/{$battle->id}")->assertOk()
             ->assertJsonPath('combatants.0.level', 2)
-            ->assertJsonPath('combatants.0.levelPenalties.e1', ['accuracy' => 15, 'damage' => 25]);
+            ->assertJsonPath('combatants.0.levelModifiers.e1', ['accuracy' => -15, 'damage' => -25]);
 
-        $this->assertArrayNotHasKey('e2', $response->json('combatants.0.levelPenalties'));
+        $this->assertArrayNotHasKey('e2', $response->json('combatants.0.levelModifiers'));
         foreach ($response->json('combatants') as $combatant) {
-            if ($combatant['side'] === 'enemy') {
-                $this->assertSame([], $combatant['levelPenalties'], 'higher-level attackers carry no penalty');
+            if ($combatant['id'] === 'e1') {
+                $this->assertSame(['accuracy' => 15, 'damage' => 25], $combatant['levelModifiers'][$response->json('combatants.0.id')]);
             }
         }
     }
@@ -149,7 +149,7 @@ class BattleApiTest extends TestCase
     {
         $player = $this->onboardPlayer();
         foreach (['deadeye', 'full-broadside', 'evasive-maneuver'] as $skillId) {
-            $player->skillResearch()->create(['skill_id' => $skillId, 'completes_at' => now()->subMinute()]);
+            $player->skillResearch()->create(['skill_id' => $skillId, 'completes_on_day' => 1]);
         }
         $player->skillLoadouts()->where('position', 1)->update(['skill_ids' => ['deadeye', 'full-broadside', 'evasive-maneuver']]);
 
@@ -181,7 +181,7 @@ class BattleApiTest extends TestCase
             ->assertJsonPath('outcome', 'escaped')
             ->assertJsonPath('activeCombatantId', null)
             ->assertJsonPath('controls', null)
-            ->assertJsonPath('repairs', [])
+            ->assertJsonPath('repairCost', 0)
             ->assertJsonPath('events.0.type', 'battle_ended');
 
         $this->getJson('/api/battles/active')->assertOk()->assertJsonPath('battle', null);
@@ -206,7 +206,7 @@ class BattleApiTest extends TestCase
         $player = $this->onboardPlayer();
         $this->getJson('/api/exploration')->assertOk()
             ->assertJsonPath('activeBattleId', null)
-            ->assertJsonPath('fleets.0.ships.0.repairCompletesAt', null);
+            ->assertJsonPath('fleets.0.ships.0.name', $player->ships()->sole()->name);
         $this->getJson('/api/world')->assertOk()
             ->assertJsonPath('seas.0.missions.1.id', self::MISSION)
             ->assertJsonPath('seas.0.missions.1.minLevel', 1);

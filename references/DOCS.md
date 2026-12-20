@@ -1,11 +1,11 @@
 # Naval Battle Player Guide
 
-Naval Battle is a turn-based strategy game about building a fleet and commanding it ship by ship. You begin with one Sloop in The Lantern Sea. Win battles to gain experience, send fleets salvaging for gold, and spend that gold on ships, weapons, and captain skills. Defeat each sea’s boss to open the next sea. At the Tavern, challenge rival captains or build a separate fleet for The Endless Voyage.
+Naval Battle is a turn-based strategy game about building a fleet and commanding it ship by ship. You begin with one Sloop in The Lantern Sea. Win battles to gain experience, send salvage ships out for gold, and spend that gold on ships, weapons, and captain skills. Defeat each sea’s boss to open the next sea. At the Tavern, challenge rival captains or build a separate fleet for The Endless Voyage.
 
 ## Contents
 
 - [Your first voyage](#your-first-voyage)
-- [Docks and the gameplay loop](#docks-and-the-gameplay-loop)
+- [Port and the gameplay loop](#port-and-the-gameplay-loop)
 - [Captains and factions](#captains-and-factions)
 - [Exploration and sea progression](#exploration-and-sea-progression)
 - [Gold, experience, and salvage](#gold-experience-and-salvage)
@@ -23,24 +23,24 @@ Naval Battle is a turn-based strategy game about building a fleet and commanding
 
 ## Your first voyage
 
-1. Create an account, choose a player name, and select a faction. You begin at level 1 with zero gold, a completed Sloop armed with a Standard Cannon, and the Sloop already assigned to **Fleet 1**.
+1. Create an account, choose a player name, and select a faction. You begin at level 1 with zero gold, a completed Sloop armed with a Standard Cannon and already assigned to **Fleet 1**, and a Skiff for salvage.
 2. Open **Exploration**, choose **The Lantern Sea**, and open **Beacon Roads**. This first area offers a Battle and a Salvage mission.
 3. Choose **Battle**, select Fleet 1, and enter the encounter. On your Sloop’s turn, choose **Attack** and select an enemy ship. Your faction skill is available from the start. Read its effect before using it so you can pick the right ship and moment.
-4. After the battle, check the result and return to port. A win pays gold and experience. If your Sloop sank, wait until its repairs finish before sending Fleet 1 out again.
-5. When you are ready to leave the fleet away for a while, choose **Salvage** in Beacon Roads. Select a duration and review the gold payout before dispatching. With one fleet, you will need it back before you can take another battle.
+4. After the battle, check the result and return to port. A win pays gold and experience. If your Sloop sank, its repair is charged from your gold when the battle ends and it is ready for the next fight.
+5. Choose **Salvage** in Beacon Roads to send your Skiff out for gold. Select a duration in days and review the payout before dispatching. Your combat fleet stays free to fight while the Skiff is away.
 6. Use your first earnings to solve a problem you can see in battle. A Long Gun can help when misses are holding you back. Hull or Armor Plating can help when your Sloop sinks too quickly. Saving for a second ship gives you another action each round when both ships sail together.
 
 At level 6, Longwake Reach becomes available. At level 10 you can challenge The Black Lantern, the first sea boss. Reaching level 10 makes the fight available. Winning it opens The Trade Wind Sea.
 
-## Docks and the gameplay loop
+## Port and the gameplay loop
 
-**Docks** is your overview of captain progress and work in progress. Check your level, experience, and gold, look for construction, repair, salvage, and research timers, and use the shortcuts to go where you need to make your next decision.
+**Port** is your overview of captain progress and work in progress. Check your level, experience, and gold, see the current day and the progress of construction, salvage, and research, and use the shortcuts to go where you need to make your next decision.
 
 | Where to go | What you do there |
 | --- | --- |
-| Exploration | Choose a sea and area, fight regular fleets, send fleets salvaging, and challenge sea bosses. |
-| Shipyard | Order new ships and check construction. |
-| Ship Management | Inspect and rename owned ships, upgrade parts, and change their weapons. |
+| Exploration | Choose a sea and area, fight regular fleets, send salvage ships out, and challenge sea bosses. |
+| Shipyard | Order combat and salvage ships and check construction. |
+| Ship Management | Inspect, rename, and sell owned ships, upgrade parts, and change their weapons. |
 | Fleet Management | Create, name, arrange, and disband fleets. |
 | Foundry | Buy weapons and see what later seas unlock. |
 | Weapons Management | Inspect owned weapons, equip them, and move spares to the stash or sell them. |
@@ -48,7 +48,9 @@ At level 6, Longwake Reach becomes available. At level 10 you can challenge The 
 | Tavern | Choose Faction Challenge or The Endless Voyage. |
 | Settings | Update your player name and adjust audio. |
 
-A typical visit begins by checking which fleets can sail. Fight with a ready fleet when you want experience, and send a spare fleet salvaging when you want gold. Between sorties, put earnings toward a ship, an upgrade, a weapon, or research. Construction, repairs, research, and salvage run on elapsed time, so you can return after a timer finishes. The game can announce completions that occur while you are playing. Check Docks after time away for the current status.
+Start on **Day 1**. Each regular battle, sea boss fight or Faction Challenge advances the calendar by one day on victory, defeat or timeout. Escaping, playing The Endless Voyage and spending time away leave the calendar unchanged.
+
+For example, send your Skiff on a two-day trip on Day 1. After two qualifying battles, it returns on Day 3 with your gold. Check the day report for completed work, salvage gold, newly available weapons and research.
 
 ## Captains and factions
 
@@ -87,29 +89,42 @@ Regular battles can draw fleets of up to three ships. Enemy levels, classes, and
 
 **Experience (XP)** raises your captain level, up to level 50. You need 300 XP to go from level 1 to level 2. Each successive level takes 100 more XP than the previous step. Outside The Endless Voyage, your captain’s level also determines the level of each of your ships in battle. All ships you own benefit when your captain levels up.
 
-**Gold** pays for construction, ship parts, Foundry purchases, weapon enhancements, and skill research. Regular battle victories pay both XP and gold. Deeper areas start with higher rewards, and extra enemy ships or higher enemy levels within an area increase the payout. Sea bosses have fixed first-victory rewards. Faction Challenge pays less for repeat wins against the same captain.
+**Gold** pays for construction, repairs, ship parts, Foundry purchases, weapon enhancements, and skill research. Regular battle victories pay both XP and gold. Deeper areas start with higher rewards, and extra enemy ships or higher enemy levels within an area increase the payout. Sea bosses have fixed first-victory rewards. Faction Challenge pays less for repeat wins against the same captain.
 
-### Sending a fleet on salvage
+### Salvage ships
 
-1. In **Exploration**, open an accessible area and choose **Salvage**.
-2. Choose a fleet with at least one ship. Every ship in the selected fleet must be ready to sail.
-3. Choose **1, 2, 4, or 8 hours**. Check the displayed gold payout and confirm.
-4. Check the return time in Exploration or Docks. The fleet and its ships are committed for the selected duration. When the game checks for completed voyages, it credits the gold automatically and the fleet is ready to use again.
+Salvage is done by dedicated **salvage ships**, not by combat fleets. You start with a Skiff and can own up to **4** salvage ships. Order more in **Shipyard**. Salvage ships carry no weapons, cannot join fleets, and cannot be upgraded.
 
-Salvage earns gold. Battle victories are your source of XP. Salvage pay depends on the area and duration. Beacon Roads pays **3,000 gold per hour**, so four hours earns **12,000 gold**. Longwake Reach pays **6,000 gold per hour**, so the same duration earns **24,000 gold**. The payout is the same whether you dispatch one ship or three. A single spare ship in its own fleet can earn the full amount while your main fleet fights.
+| Salvage ship | Build price | Build time | Salvage pay |
+| --- | ---: | ---: | ---: |
+| Skiff | 50,000 gold | 2 days | 100% |
+| Schooner | 100,000 gold | 4 days | 150% |
+| Merchantman | 150,000 gold | 6 days | 200% |
+| Indiaman | 200,000 gold | 8 days | 250% |
+
+### Sending a salvage ship out
+
+1. In **Exploration**, open an accessible area and choose **Salvage**. Each location can host only one of your salvage ships at a time.
+2. Choose a completed salvage ship that is not already on a mission.
+3. Choose **2, 4, 6, or 8 days**. Check the displayed gold payout and confirm.
+4. The ship returns on the day shown in Exploration or Port, and its gold is credited automatically when that day arrives.
+
+Salvage earns gold. Battle victories are your source of XP. Salvage pay depends on the area, the duration, and the ship. A Skiff in Beacon Roads earns **3,000 gold per day**, so four days earns **12,000 gold**. Longwake Reach pays twice as much, **24,000 gold** for the same trip. A Schooner earns 150% of the Skiff's payout.
 
 ## Ships and construction
 
 The four ship classes share the same controls but serve different purposes in a fleet. Compare the order in which they act, how frequently they are hit, and how much damage they can withstand.
 
-| Class | Role | Build price | Build time | Base repair time |
+| Class | Role | Build price | Build time | Repair cost |
 | --- | --- | ---: | ---: | ---: |
-| Sloop | Evasive skirmisher. The fastest and most evasive class, with the smallest hull. | 50,000 gold | 2 hours | 5 minutes |
-| Brig | Precision attacker. High accuracy and the highest base critical chance. | 100,000 gold | 4 hours | 10 minutes |
-| Frigate | Balanced heavy warship. More hull and armor than a Brig, with greater speed and evasion than a Galleon. | 150,000 gold | 6 hours | 20 minutes |
-| Galleon | Heavy assault ship. The strongest hull, armor, and base attack, with the lowest speed and evasion. | 200,000 gold | 8 hours | 30 minutes |
+| Sloop | Evasive skirmisher. The fastest and most evasive class, with the smallest hull. | 50,000 gold | 2 days | 500 gold |
+| Brig | Precision attacker. High accuracy and the highest base critical chance. | 100,000 gold | 4 days | 1,000 gold |
+| Frigate | Balanced heavy warship. More hull and armor than a Brig, with greater speed and evasion than a Galleon. | 150,000 gold | 6 days | 1,500 gold |
+| Galleon | Heavy assault ship. The strongest hull, armor, and base attack, with the lowest speed and evasion. | 200,000 gold | 8 days | 2,000 gold |
 
 In **Shipyard**, select a class and pay its build price to begin construction. You can build different classes at the same time and have one ship of each class under construction at a time. A completed ship joins your ship roster equipped with a Common Standard Cannon. Assign it to a fleet in Fleet Management before sailing.
+
+In **Ship Management** you can sell a ship for 25% of its build price and part upgrades. A combat ship's weapon returns to your inventory. You must keep at least one completed combat ship, a ship cannot be sold during its battle, and a salvage ship cannot be sold while on a mission.
 
 ### Ship statistics
 
@@ -127,25 +142,25 @@ In **Shipyard**, select a class and pay its build price to begin construction. Y
 
 ### Upgrading ship parts
 
-In **Ship Management**, select a completed ship and choose a part to upgrade. Each part goes from level 0 to level 10. Each level adds 5% of the corresponding base stat, with the resulting stat rounded to a whole number.
+In **Ship Management**, select a completed ship and choose a part to upgrade. Each part starts at level 0 and reaches level 10. The table shows the gain per level before mastery and stat caps. Rudder and Bulkheads add percentage points.
 
-| Part | Improves | When it helps |
-| --- | --- | --- |
-| Hull | Hull Points | When the ship needs to survive another hit. |
-| Armor Plating | Defense | When frequent incoming hits wear the ship down. |
-| Rudder | Evasion | When making enemies miss would protect a ship better than absorbing their hits. |
-| Sails | Speed | When getting a shot or support skill off earlier could change the round. |
-| Bulkheads | Critical Resistance | When enemy critical hits are the main threat. |
+| Part | Improves | Sloop | Brig | Frigate | Galleon |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Hull | Hull Points | +3 | +5 | +8 | +11 |
+| Armor Plating | Defense | +1 | +1 | +2 | +4 |
+| Rudder | Evasion | +1 | +1 | +1 | +1 |
+| Sails | Speed | +6 | +5 | +4 | +3 |
+| Bulkheads | Critical Resistance | +1 | +1 | +1 | +1 |
 
-Each upgrade costs 5% of the class’s build price multiplied by the level you are buying. A Sloop’s first Hull upgrade costs 2,500 gold and its second costs 5,000 gold. Each part level also adds 2% of the ship’s base post-battle repair duration. A ship with all five parts at level 10 takes twice its class’s base repair time if sunk.
+Each upgrade costs 5% of the class’s build price multiplied by the level you are buying. A Sloop’s first Hull upgrade costs 2,500 gold and its second costs 5,000 gold.
 
 ## Managing fleets
 
-You can keep up to **10 fleets**, with up to **3 ships per fleet**. A ship belongs to one fleet at a time. To move a ship between fleets, remove it from the first fleet and save, then add it to the second and save. A fleet needs at least one ready ship to depart, and every assigned ship must be ready. A ship still under repair can hold up the whole fleet. Once the fleet is free to edit, you can leave that ship in port and sail with the remaining ships.
+You can keep up to **10 fleets**, with up to **3 ships per fleet**. A ship belongs to one fleet at a time. To move a ship between fleets, remove it from the first fleet and save, then add it to the second and save. A fleet needs at least one ship to depart, and ships still under construction cannot be assigned.
 
-In **Fleet Management**, use the ship slots to set the roster and order, name the fleet, then save. Disbanding a fleet releases its ships back to your roster. Slot order breaks speed ties between ships on your side. During an active battle or salvage voyage, the participating fleet is locked. Make any lineup, part, or weapon changes before departure.
+In **Fleet Management**, use the ship slots to set the roster and order, name the fleet, then save. Disbanding a fleet releases its ships back to your roster. Slot order breaks speed ties between ships on your side. During an active battle, the participating fleet is locked. Make any lineup, part, or weapon changes before departure.
 
-For example, with a Sloop, Brig, and Frigate, you can sail all three together for a boss attempt. For a routine session, you might keep the Brig and Frigate together for battles and put the Sloop in a separate fleet for salvage. Every ship adds an action in battle, whereas a salvage voyage pays by time and area.
+For example, with a Sloop, Brig, and Frigate, you can sail all three together for a boss attempt. For a routine session, you might keep the Brig and Frigate together for easier battles. Every ship adds an action in battle.
 
 ## Weapons and the Foundry
 
@@ -178,21 +193,21 @@ A spread weapon has more targets while the enemy fleet is intact. A weapon that 
 
 From lowest to highest, the rarities are **Common, Uncommon, Rare, Epic, and Legendary**. Each family has a design at every rarity. Compared with Common within the same family, the weapon damage bonuses are **15%**, **30%**, **50%**, and **75%** for the four higher rarities. Their purchase prices are **3**, **8**, **20**, and **50** times the Common price, respectively. See the [sea progression table](#exploration-and-sea-progression) for when each rarity opens.
 
-New weapons start at **+0**. Enhancements increase the weapon’s damage by 5% of its unenhanced value per step, up to **+10** for a 50% increase. They leave its accuracy and targeting pattern as shown for the family. Each step costs 20% of the design’s purchase price multiplied by the enhancement level you are buying. A Common Standard Cannon costs 10,000 gold at the Foundry, so improving one to +1 costs 2,000 gold and improving it from +1 to +2 costs another 4,000 gold. The upgrade applies to the weapon’s share of the hit. Your ship’s Attack also contributes to total damage.
+New weapons start at **+0**. Enhancements increase the weapon’s damage by 5% of its unenhanced value per step, up to **+10** for a 50% increase. The game rounds fractional weapon damage up after applying rarity and enhancement. Enhancements leave its accuracy and targeting pattern as shown for the family. Each step costs 20% of the design’s purchase price multiplied by the enhancement level you are buying. A Common Standard Cannon costs 10,000 gold at the Foundry, so improving one to +1 costs 2,000 gold and improving it from +1 to +2 costs another 4,000 gold. The upgrade applies to the weapon’s share of the hit. Your ship’s Attack also contributes to total damage.
 
 ## Captain skills and loadouts
 
-**Captain’s Quarters** is where you research universal skills and choose which to bring to battle. Each sea opens a batch of skills. Research one skill at a time, pay its gold cost when you start, and wait for its timer to end. Then add the learned skill to a preset.
+**Captain’s Quarters** is where you research universal skills and choose which to bring to battle. Each sea opens a batch of skills. Research one skill at a time, pay its gold cost when you start, and it completes after its research days have passed. Then add the learned skill to a preset.
 
 You have **three loadout presets**, each with room for **three universal skills**. Name and save the preset, then activate the one you want before entering combat. Your faction skill always comes with you and uses no universal slot. The active preset applies to the whole fleet you take into battle.
 
 | Sea opened | Research per skill | Universal skills |
 | --- | --- | --- |
-| The Lantern Sea | 10,000 gold, 4 hours | **Full Broadside** increases the acting ship’s damage by 75%. **Deadeye** adds 20 percentage points of accuracy. **Evasive Maneuver** adds 15 percentage points of evasion. **Emergency Repairs** immediately restores 30% of the acting ship’s maximum hull. |
-| The Trade Wind Sea | 20,000 gold, 6 hours | **Armor Piercing** lets the acting ship ignore 60% of enemy armor. **Rapid Reload** adds a second volley at 60% damage to its next Attack. **Expose Weakness** makes a chosen enemy take 25% more damage. |
-| The Ironwater Sea | 60,000 gold, 8 hours | **Suppressing Fire** lowers a chosen enemy’s accuracy by 20 percentage points. **Crippling Shot** lowers a chosen enemy’s damage by 25%. **Focused Assault** lets the acting ship aim its next Attack with a random-target weapon. |
-| The Stormglass Sea | 150,000 gold, 10 hours | **Rally the Fleet** increases all allied ships’ damage by 15%. **Defensive Formation** reduces damage taken by all allied ships by 20%. |
-| The Far Horizon Sea | 400,000 gold, 12 hours | **Last Stand** requires the acting ship to be at or below 25% hull. It increases its damage by 50% and reduces damage taken by 25%. |
+| The Lantern Sea | 10,000 gold, 4 days | **Full Broadside** increases the acting ship’s damage by 75%. **Deadeye** adds 20 percentage points of accuracy. **Evasive Maneuver** adds 15 percentage points of evasion. **Emergency Repairs** immediately restores 30% of the acting ship’s maximum hull. |
+| The Trade Wind Sea | 20,000 gold, 6 days | **Armor Piercing** lets the acting ship ignore 60% of enemy armor. **Rapid Reload** adds a second volley at 60% damage to its next Attack. **Expose Weakness** makes a chosen enemy take 25% more damage. |
+| The Ironwater Sea | 60,000 gold, 8 days | **Suppressing Fire** lowers a chosen enemy’s accuracy by 20 percentage points. **Crippling Shot** lowers a chosen enemy’s damage by 25%. **Focused Assault** lets the acting ship aim its next Attack with a random-target weapon. |
+| The Stormglass Sea | 150,000 gold, 10 days | **Rally the Fleet** increases all allied ships’ damage by 15%. **Defensive Formation** reduces damage taken by all allied ships by 20%. |
+| The Far Horizon Sea | 400,000 gold, 12 days | **Last Stand** requires the acting ship to be at or below 25% hull. It increases its damage by 50% and reduces damage taken by 25%. |
 
 Most timed skills in the table last two turns of the affected ship. Emergency Repairs is immediate. Rapid Reload and Focused Assault apply to the acting ship’s next Attack. Check the target and requirements before committing. Expose Weakness can help several allied ships focus the same enemy. Emergency Repairs can keep one ship afloat long enough to act again. Focused Assault requires a weapon with a random targeting pattern, such as a Mortar or Scatter Cannon.
 
@@ -202,7 +217,9 @@ You earn **5 Mastery Points** each time your captain levels up, starting at leve
 
 Assign up to **20 points per stat** for each class. Each point adds 5 Hull Points or 1 to any other stat. Spending your first five points on Sloop hull gives every Sloop 25 extra Hull Points.
 
-Check the warnings before choosing **Apply Changes**. After part upgrades and mastery, permanent Accuracy caps at 150%, Evasion and Critical Chance at 50% each, Critical Damage at 250%, and Critical Resistance at 30%. A point may help one ship while another of the same class is already at the cap.
+Check the warnings before choosing **Apply Changes**. After part upgrades and mastery, permanent Accuracy caps at 150%, Evasion at 70%, Critical Chance and Critical Resistance at 50% each, and Critical Damage at 250%. A point may help one ship while another of the same class is already at the cap.
+
+Regular enemy ships receive 0, 5, 10, 15 or 20 mastery points per stat as you progress through the five seas. Sea boss flagships receive 20 per stat and their escorts receive 15.
 
 To redistribute saved points, reset one class or choose **Reset All**. Each point returned costs **200 gold**. Resetting five Sloop points costs 1,000 gold and leaves other classes unchanged.
 
@@ -229,11 +246,11 @@ Each skill is shared by your side and can be used **once per battle**. Any of yo
 
 ### Hits, damage, and level differences
 
-Apply skill effects to ship accuracy and target evasion, even if they push either stat above its permanent cap. Multiply ship accuracy by weapon accuracy, then subtract evasion and any level penalty. Final hit chance stays between **10% and 95%**. For example, 110% ship accuracy with an 80% accurate weapon gives 88% before deductions. Against 15% evasion with no level penalty, the shot has a **73%** chance to hit.
+Apply skill effects to ship accuracy and target evasion, even if they push either stat above its permanent cap. Multiply ship accuracy by weapon accuracy, then subtract evasion and apply the level bonus or penalty. Final hit chance stays between **10% and 95%**. For example, 110% ship accuracy with an 80% accurate weapon gives 88% before deductions. Against 15% evasion with no level penalty, the shot has a **73%** chance to hit.
 
-Critical Resistance lowers the chance of a critical hit. The attacker’s Critical Damage determines how much extra damage a critical hit deals. Armor, Defend, and active effects can change how much hull a successful hit removes.
+Critical Resistance reduces critical chance proportionally. Against 50% resistance, an attacker with 30% critical chance lands a critical hit on 15% of successful hits. The attacker’s Critical Damage determines how much extra damage a critical hit deals. Armor, Defend, and active effects can change how much hull a successful hit removes.
 
-An attacker can trail the target by up to three levels without a level penalty. For each level beyond that gap, the attacker loses **3 percentage points of hit chance** and **5% of damage**, up to losses of **30 percentage points** and **50%**. This applies to both sides. For example, your level 6 ships attacking a level 10 enemy take the first step of the penalty. A level 6 enemy attacking your level 10 ships faces the same penalty.
+A gap of up to three levels has no effect. For each additional level, the higher-level attacker gains **3 percentage points of hit chance** and **5% damage**. The lower-level attacker loses the same amounts. The adjustment stops at 30 percentage points and 50% damage in either direction. For example, level 10 attacking level 6 gets +3 points and +5% damage. Reversing the attack gives −3 points and −5% damage.
 
 ### Reading the battle screen
 
@@ -243,9 +260,9 @@ Regular battles can appear in daylight, at night, or in conditions such as fog, 
 
 ## Results and repairs
 
-You win by sinking every enemy ship. You lose when all your ships sink. If both sides still have ships afloat after **50 rounds**, the result is **Out of Time**. Choose **Escape Battle** and confirm to withdraw early. Escaping earns no rewards, and ships that already sank still need repairs. Gold and XP rewards are granted for victories. The result shows the outcome and any rewards or progression earned.
+You win by sinking every enemy ship. You lose when all your ships sink. If both sides still have ships afloat after **50 rounds**, the result is **Out of Time**. Choose **Escape Battle** and confirm to withdraw early. Escaping earns no rewards and does not advance the day, but ships that already sank are still repaired at cost. The result shows the outcome and any rewards or progression earned.
 
-In Exploration and Faction Challenge, a ship that sinks stays in your collection and starts a repair timer when the battle ends, including after a victory. A damaged ship that remains afloat avoids the repair timer and starts its next fight with full hull. Repairs finish automatically. Their duration depends on the ship class and its part upgrades. While a ship repairs, it cannot sail on a battle or salvage mission.
+In Exploration and Faction Challenge, a ship that sinks stays in your collection and is repaired immediately when the battle ends, including after a victory. Each sunk ship costs 1% of its class's build price, charged after any victory gold is paid and capped at the gold you have. Salvage due that day pays after repairs. A damaged ship that remains afloat is repaired for free. Every ship starts its next fight with full hull.
 
 Only one battle can be active at a time. Refreshing the battle screen resumes the fight. If a mission reports a battle in progress, finish that encounter before launching another.
 
@@ -267,9 +284,9 @@ Boss skill thresholds make a skill eligible on the flagship’s turn. An escort 
 
 Open **Tavern** and choose **Faction Challenge**. There are seven rosters, including the Dreadtide Legion. Each has nine captains and a final flagship opponent. You start with the first captain of each roster available. Win against the current captain to reveal the next in that faction. Progress in one roster leaves the other rosters available to pursue at your own pace.
 
-Challenge fleets are fixed for each captain. There is no sea or minimum player level requirement, so you can attempt an unlocked captain whenever you have a ready fleet. Higher-level opponents still apply the same combat level penalties. Use the opponent’s lineup and level to decide whether to fight now or strengthen your fleet first.
+Challenge fleets are fixed for each captain. There is no sea or minimum player level requirement, so you can attempt an unlocked captain whenever you have a ready fleet. Each enemy ship receives two mastery points per stat per challenge tier. The usual level bonuses and penalties apply. Use the opponent’s lineup and level to decide whether to fight now or strengthen your fleet first.
 
-The first victory against a captain grants the full listed gold and XP. You can fight defeated captains again for **25%** of the original reward. Defeating a faction’s final opponent completes that roster. To open the next sea on the chart, defeat the boss listed under that sea in Exploration.
+The first victory against a captain grants the full listed gold. Faction Challenge awards no captain XP. You can fight defeated captains again for **25%** of the original reward. Defeating a faction’s final opponent completes that roster. To open the next sea on the chart, defeat the boss listed under that sea in Exploration.
 
 ## The Endless Voyage
 
@@ -302,10 +319,10 @@ In **Settings**, change your player name and save. Names must be unique and betw
 | If you are wondering | Check this |
 | --- | --- |
 | Why is an area still locked? | Check whether its sea is open and whether your captain meets the area’s minimum level. |
-| Why can’t my fleet sail? | Look for an empty roster, ongoing salvage, or a ship under repair. For a battle, also check whether you already have a fight in progress. |
-| Why can’t I add a new ship? | Check its construction timer and whether it is already assigned to another fleet. |
+| Why can’t my fleet sail? | Look for an empty roster, and check whether you already have a fight in progress. |
+| Why can’t I add a new ship? | Check the day its construction completes and whether it is already assigned to another fleet. |
 | Why can’t I move a weapon? | The receiving ship must be built and available for changes. If the weapon is equipped, its current ship must also be built and available for a swap. |
 | Why can’t I use a skill I researched? | Make sure it finished researching, was saved in the active preset before the battle started, and has a valid target. It may already have been used in this battle or require a specific weapon or hull threshold. |
 | Why didn’t my cannon ask me to pick an enemy? | Random-target and all-enemy weapons usually select their own targets. Check your weapon’s family. |
-| Where is my salvage gold? | Check the return timer. Completed voyages pay automatically when the game updates your account, such as when you revisit Exploration. |
-| Can I keep playing if the boss is too hard? | Fight repeatable battles for XP, send a fleet salvaging for gold, or try an unlocked Tavern captain. Return to the boss when your fleet is ready. |
+| Where is my salvage gold? | Check the salvage ship's return day. Its gold is paid automatically when a battle advances the day to it. |
+| Can I keep playing if the boss is too hard? | Fight repeatable battles for XP, send salvage ships out for gold, or try an unlocked Tavern captain. Return to the boss when your fleet is ready. |

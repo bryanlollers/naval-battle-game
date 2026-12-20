@@ -19,12 +19,12 @@ export function Button({ variant = 'default', className = '', type = 'button', .
  * every text shares one grid cell, and only the current one is visible.
  */
 export function SwapLabel({ current, labels }: { current: string; labels: string[] }) {
-    return <span className="inline-grid justify-items-center">
+    return <span className="inline-grid h-[1lh] items-center justify-items-center overflow-hidden">
         {labels.map((label) => <span key={label} className={`col-start-1 row-start-1 ${label === current ? '' : 'invisible'}`}>{label}</span>)}
     </span>;
 }
 
-export const inputClass = 'w-full rounded-md border border-line bg-ink px-3 py-2 text-text outline-none focus:border-gold disabled:opacity-60';
+export const inputClass = 'w-full font-body rounded-md border border-line bg-ink px-3 py-2 text-text outline-none focus:border-gold disabled:opacity-60';
 
 /** Themed radio button: a ring that fills with a gold dot when checked. Native input, so it keeps keyboard and form behaviour. */
 export const radioClass = 'size-4 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-line bg-ink transition-colors '
@@ -123,7 +123,6 @@ export function AccountPanel({ children, wide = false, ...props }: { children: R
     return <Panel className={`mx-auto grid w-full gap-4 ${wide ? 'max-w-6xl' : 'max-w-md'}`} {...props}>{children}</Panel>;
 }
 
-/** Thin gold progress bar on a dark track, used for experience and timers. */
 export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
     const percent = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
 
@@ -139,7 +138,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 
 export function Details({ items, columns = false }: { items: [string, ReactNode][]; columns?: boolean | 4 }) {
     return <dl className={columns === 4 ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : columns ? 'grid grid-cols-2 gap-2 sm:grid-cols-3' : 'grid gap-2'}>
-        {items.map(([label, value]) => <div key={label} className="rounded-md border border-line bg-ink px-3 py-2">
+        {items.map(([label, value]) => <div key={label} className="rounded-md border border-line bg-ink px-3 py-2 font-display">
             <dt className="text-xs uppercase tracking-wider text-muted">{label}</dt>
             <dd className="font-semibold">{value}</dd>
         </div>)}

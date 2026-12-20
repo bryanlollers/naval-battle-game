@@ -2,12 +2,14 @@
 
 namespace Tests\Unit;
 
+use App\Actions\BuildChallengeFleet;
 use App\Catalogs\ChallengeCatalog;
 use App\Catalogs\CharacterCatalog;
+use App\Catalogs\ShipCatalog;
 use App\Catalogs\WeaponCatalog;
+use App\Combat\Combatant;
 use App\Data\ChallengeDefinition;
 use App\Data\ChallengeShip;
-use App\Data\WeaponDesign;
 use App\Enums\BossRole;
 use App\Enums\ShipFaction;
 use App\Enums\WeaponRarity;
@@ -56,7 +58,7 @@ class ChallengeCatalogTest extends TestCase
         }
     }
 
-    public function test_weapons_are_fixed_and_match_the_ship_level(): void
+    public function test_equipment_progresses_with_each_challenge_tier(): void
     {
         $weapons = new WeaponCatalog;
 
@@ -66,6 +68,10 @@ class ChallengeCatalogTest extends TestCase
             foreach ($challenge->ships as $ship) {
                 $weapon = $weapons->find($ship->loadout->weaponDesignId);
                 $this->assertNotNull($weapon);
+                $this->assertSame($challenge->tier, $ship->loadout->weaponEnhancement);
+                $this->assertSame(WeaponRarity::cases()[intdiv($challenge->tier - 1, 2)], $weapon->rarity);
+                $partLevel = $challenge->boss || $ship === $challenge->flagship() ? $challenge->tier : $challenge->tier - 1;
+                $this->assertSame(array_fill(0, 5, $partLevel), array_values(get_object_vars($ship->loadout->upgrades)));
                 if ($challenge->tier <= ChallengeCatalog::SINGLE_TARGET_MAX_TIER) {
                     $this->assertSame(WeaponTargeting::SingleTarget, $weapon->type->targeting);
                 }
@@ -73,15 +79,37 @@ class ChallengeCatalogTest extends TestCase
         }
     }
 
-    public function test_the_boss_flagship_carries_a_maxed_legendary_weapon(): void
+    public function test_every_challenge_has_a_full_accuracy_escort_without_changing_the_flagship(): void
     {
+        $catalog = $this->catalog();
         $weapons = new WeaponCatalog;
+        foreach ($catalog->all() as $challenge) {
+            $escorts = array_filter($challenge->ships, fn (ChallengeShip $ship) => $ship->role === BossRole::Escort);
+            $this->assertGreaterThanOrEqual(100, max(array_map(fn (ChallengeShip $ship) => $weapons->find($ship->loadout->weaponDesignId)->type->baseAccuracy, $escorts)));
+            $preset = $catalog->forExpedition($challenge->captainId);
+            $this->assertSame($preset->flagship()->loadout->weaponDesignId, $challenge->flagship()->loadout->weaponDesignId);
+        }
+    }
 
-        foreach (ShipFaction::cases() as $faction) {
-            $flagship = $this->catalog()->forFaction($faction)[CharacterCatalog::PER_FACTION - 1]->flagship();
-
-            $this->assertSame(WeaponRarity::Legendary, $weapons->find($flagship->loadout->weaponDesignId)->rarity);
-            $this->assertSame(WeaponDesign::MAX_ENHANCEMENT, $flagship->loadout->weaponEnhancement);
+    public function test_every_ship_gets_tier_mastery_after_flagship_bonuses_and_before_caps(): void
+    {
+        $designs = new ShipCatalog;
+        $builder = new BuildChallengeFleet;
+        foreach ($this->catalog()->all() as $challenge) {
+            $fleet = $builder->execute($challenge, mastery: $challenge->mastery());
+            $withoutMastery = $builder->execute($challenge);
+            foreach ($challenge->ships as $index => $ship) {
+                $design = $designs->find($ship->loadout->designId);
+                $stats = $ship->loadout->upgrades->applyTo($design->type);
+                if ($challenge->boss && $ship === $challenge->flagship()) {
+                    $stats = $stats->withFlagshipBonus(130, 115, 115);
+                }
+                $this->assertEquals(Combatant::capped($stats), $withoutMastery[$index]->stats);
+                foreach (get_object_vars($stats) as $stat => $base) {
+                    $bonus = $challenge->tier * ($stat === 'hullPoints' ? 10 : 2);
+                    $this->assertSame(min($base + $bonus, Combatant::STAT_CAPS[$stat] ?? PHP_INT_MAX), $fleet[$index]->stats->$stat);
+                }
+            }
         }
     }
 
@@ -89,7 +117,7 @@ class ChallengeCatalogTest extends TestCase
     {
         foreach (ShipFaction::cases() as $faction) {
             $roster = $this->catalog()->forFaction($faction);
-            $previousXp = 0;
+            $previousGold = 0;
 
             foreach ($roster as $challenge) {
                 $bonus = [$challenge->hullPercent, $challenge->attackPercent, $challenge->defensePercent];
@@ -98,10 +126,9 @@ class ChallengeCatalogTest extends TestCase
                     : [100, 100, 100];
                 $this->assertSame($expected, $bonus);
 
-                $this->assertGreaterThan($previousXp, $challenge->xp);
-                $this->assertSame(intdiv($challenge->xp * ChallengeDefinition::REPLAY_REWARD_PERCENT, 100), $challenge->replayXp());
+                $this->assertGreaterThan($previousGold, $challenge->gold);
                 $this->assertSame(intdiv($challenge->gold * ChallengeDefinition::REPLAY_REWARD_PERCENT, 100), $challenge->replayGold());
-                $previousXp = $challenge->xp;
+                $previousGold = $challenge->gold;
             }
         }
     }

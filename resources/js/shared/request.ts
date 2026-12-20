@@ -1,5 +1,3 @@
-import { syncServerClock } from './serverClock';
-
 interface ErrorResponse {
     message?: string;
     errors?: Record<string, string[]>;
@@ -36,14 +34,12 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
 
     if (options.data !== undefined) headers['Content-Type'] = 'application/json';
 
-    const sentAt = Date.now();
     const response = await fetch(url, {
         method: options.method,
         signal: options.signal,
         headers,
         body: options.data === undefined ? undefined : JSON.stringify(options.data),
     });
-    syncServerClock(response.headers.get('X-Server-Time'), sentAt, Date.now());
 
     if (response.ok) return response;
 

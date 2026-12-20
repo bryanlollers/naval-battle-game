@@ -1,3 +1,4 @@
+import { HullBar } from '../../shared/HullBar';
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, LocateFixed, TriangleAlert } from 'lucide-react';
@@ -9,7 +10,7 @@ import { OceanBackground, useReducedMotion } from './OceanBackground';
 import { RainLayer } from './RainLayer';
 import type { RainDraw } from './RainLayer';
 import type { BackgroundId } from './backgrounds';
-import { gridColumns, gridPoint, gridRows, levelGapSummary, penaltyText, plannedTargets, untilAttack } from './battle';
+import { gridColumns, gridPoint, gridRows, modifierText, plannedTargets, untilAttack } from './battle';
 import type { Battle, Hit, Unit } from './battle';
 import type { Volley } from './serverBattle';
 import { VolleyLayer } from './VolleyLayer';
@@ -31,6 +32,7 @@ const playerColor = 0x4fe3dc;
 const targetColor = 0xff8371;
 /** Tint applied to a ship sprite while it flashes from a hit. */
 const hitTint = 0xff4a3d;
+const pulseSeconds = 2.6;
 
 /** Corner points of a grid cell in canvas coordinates, for Graphics.poly. */
 function cellPolygon(row: number, column: number) {
@@ -106,7 +108,7 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
     const oceanUrl = backgroundUrl(background);
     const waterShips = useMemo(() => fleetLayout.map(({ unit, x, y }) =>
         waterShip(unit.id, unit.type, x, y, spriteHeight[unit.type], battle.hp[unit.id] > 0)), [fleetLayout, battle.hp]);
-    const float = useRef<((bobs: ReadonlyMap<string, number>) => void) | null>(null);
+    const float = useRef<((bobs: ReadonlyMap<string, number>, seconds: number | null) => void) | null>(null);
     const rain = useRef<RainDraw | null>(null);
     // Damage numbers are removed once their fade ends, so they never linger even if the CSS animation does not run.
     const [fadedHit, setFadedHit] = useState<number | null>(null);
@@ -196,17 +198,29 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
                 const sprite = new Sprite(texture);
                 sprite.anchor.set(frame.anchor.x, frame.anchor.y);
                 sprite.scale.set(scale);
-                vessel.addChild(sprite);
+                const gold = new Sprite(texture);
+                gold.anchor.copyFrom(sprite.anchor);
+                gold.scale.copyFrom(sprite.scale);
+                gold.tint = 0xffb52e;
+                gold.blendMode = 'add';
+                gold.alpha = 0.65;
+                vessel.addChild(sprite, gold);
                 fleet.addChild(vessel);
-                return { unit, vessel, sprite, active, target };
+                return { unit, vessel, sprite, gold, active, target };
             });
 
-            float.current = (bobs) => {
+            float.current = (bobs, seconds) => {
+                const intensity = seconds === null ? 0.65 : 0.5 + 0.45 * Math.cos(seconds * 2 * Math.PI / pulseSeconds);
                 let moved = false;
-                for (const { unit, sprite } of vessels) {
+                for (const { unit, sprite, gold } of vessels) {
+                    if (gold.visible && gold.alpha !== intensity) {
+                        gold.alpha = intensity;
+                        moved = true;
+                    }
                     const bob = bobs.get(unit.id) ?? 0;
                     if (sprite.y !== bob) {
                         sprite.y = bob;
+                        gold.y = bob;
                         moved = true;
                     }
                 }
@@ -217,11 +231,13 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
                 const actor = state.queue[0];
                 const actorSide = state.units.find((unit) => unit.id === actor)?.side;
                 const targets = aim ?? plannedTargets(state, chosen);
-                for (const { unit, vessel, sprite, active, target } of vessels) {
-                    sprite.tint = flash.includes(unit.id) ? hitTint : 0xffffff;
+                for (const { unit, vessel, sprite, gold, active, target } of vessels) {
+                    const hit = flash.includes(unit.id);
+                    sprite.tint = hit ? hitTint : 0xffffff;
                     const afloat = state.hp[unit.id] > 0;
                     vessel.visible = afloat;
                     active.visible = afloat && actor === unit.id;
+                    gold.visible = active.visible && !hit && !state.outcome;
                     // While choosing, mark every ship that can be targeted.
                     target.visible = afloat && (targets.includes(unit.id) || (choosing && unit.side !== actorSide));
                 }
@@ -252,7 +268,7 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
     return (
         <div className="relative overflow-hidden bg-deep bg-cover bg-center" data-renderer={status} aria-busy={!loaded} style={{ aspectRatio: `${width} / ${height}`, backgroundImage: `url(${oceanUrl})` }}>
             <OceanBackground background={background} ships={status === 'loading' ? undefined : waterShips} scene={scene} onReady={() => setOceanReady(true)} onFrame={(bobs, seconds) => {
-                float.current?.(bobs);
+                float.current?.(bobs, seconds);
                 rain.current?.(seconds);
             }} />
             <div className="absolute inset-0 [&>canvas]:block [&>canvas]:size-full" ref={mount} aria-hidden="true" />
@@ -261,6 +277,7 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
                 <div className="absolute inset-0" aria-hidden="true">
                     {visibleFleet.map(({ unit, sheet, frame, scale, x, y }) => (
                         <div key={unit.id} className="absolute bg-no-repeat" style={{
+                            filter: flashing.includes(unit.id) ? 'sepia(1) saturate(6) hue-rotate(-45deg)' : undefined,
                             left: `${x / width * 100}%`,
                             top: `${y / height * 100}%`,
                             width: `${frame.width * scale / width * 100}%`,
@@ -269,7 +286,10 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
                             backgroundImage: `url(${shipSheetUrl(unit.sprite)})`,
                             backgroundSize: `${sheet.width / frame.width * 100}% ${sheet.height / frame.height * 100}%`,
                             backgroundPosition: `${frame.x / (sheet.width - frame.width) * 100}% ${frame.y / (sheet.height - frame.height) * 100}%`,
-                        }} />
+                        }}>
+                            {actor?.id === unit.id && !battle.outcome && !flashing.includes(unit.id) &&
+                                <div className="absolute inset-0 mix-blend-screen brightness-125 saturate-200 sepia motion-safe:animate-pulse" style={{ background: 'inherit', animationDuration: `${pulseSeconds}s` }} />}
+                        </div>
                     ))}
                 </div>
             )}
@@ -294,23 +314,23 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
             })}
             {selectable.map(({ unit, x, y }) => {
                 const chosen = selected.includes(unit.id);
-                const penalty = actor?.levelPenalties?.[unit.id];
+                const modifier = actor?.levelModifiers?.[unit.id];
                 const top = `calc(${(y - 90) / height * 100}% + 9%)`;
                 return <Fragment key={unit.id}>
                     <button type="button" aria-pressed={chosen} onClick={() => onSelect(unit.id)}
                         className={`absolute grid size-14 -translate-x-1/2 -translate-y-full cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 drop-shadow-[0_0_2px_var(--color-abyss)] max-[510px]:size-10 ${chosen ? 'text-enemy' : 'text-maroon-light opacity-60 hover:opacity-100'}`}
                         style={{ left: `${x / width * 100}%`, top }}
-                        aria-label={`${chosen ? 'Deselect' : 'Target'} ${unit.name}${penalty ? `, ${penaltyText(penalty)}` : ''}`}>
+                        aria-label={`${chosen ? 'Deselect' : 'Target'} ${unit.name}${modifier ? `, ${modifierText(modifier)}` : ''}`}>
                         {chosen ? <LocateFixed className="size-10 max-[510px]:size-7" aria-hidden="true" /> : <Crosshair className="size-10 max-[510px]:size-7" aria-hidden="true" />}
                         {chosen && numbered && <span aria-hidden="true"
-                            className="absolute bottom-full left-1/2 -translate-x-1/2 font-numeric text-sm leading-none tabular-nums text-white [text-shadow:0_1px_2px_var(--color-abyss)] max-[510px]:text-xs">
+                            className="absolute bottom-full left-1/2 -translate-x-1/2 text-sm leading-none tabular-nums text-white [text-shadow:0_1px_2px_var(--color-abyss)] max-[510px]:text-xs">
                             {selected.indexOf(unit.id) + 1}
                         </span>}
                     </button>
-                    {penalty && <span aria-hidden="true"
-                        className="pointer-events-none absolute flex -translate-x-1/2 items-center gap-0.5 rounded bg-deep/90 px-1 text-[clamp(8px,.9vw,12px)] leading-[1.3] font-semibold whitespace-nowrap text-enemy"
+                    {modifier && <span aria-hidden="true"
+                        className={`pointer-events-none absolute flex -translate-x-1/2 items-center gap-0.5 rounded bg-deep/90 px-1 text-[clamp(8px,.9vw,12px)] leading-[1.3] font-semibold whitespace-nowrap ${modifier.accuracy > 0 ? 'text-success' : 'text-enemy'}`}
                         style={{ left: `${x / width * 100}%`, top }}>
-                        <TriangleAlert className="size-[1.1em]" /> {penaltyText(penalty)}
+                        {modifier.accuracy < 0 && <TriangleAlert className="size-[1.1em]" />} {modifierText(modifier)}
                     </span>}
                 </Fragment>;
             })}
@@ -320,7 +340,7 @@ export function BattleScene({ battle, background, selecting, numbered, selected,
                 // Stack repeated hits on the same ship.
                 const stack = battle.hits.slice(0, index).filter((earlier) => earlier.target === hit.target).length;
                 return <span key={hit.sequence} aria-hidden="true"
-                    className={`pointer-events-none absolute animate-hit font-numeric tabular-nums [text-shadow:0_1px_5px_var(--color-abyss),0_0_12px_var(--color-fire)] motion-reduce:-translate-x-1/2 motion-reduce:animate-hit-fade ${hit.missed || hit.status ? 'text-[clamp(.55rem,1.1vw,.9rem)] text-text' : hit.critical ? 'text-[clamp(.75rem,1.9vw,1.5rem)] text-gold' : 'text-[clamp(.65rem,1.5vw,1.2rem)] text-hit'}`}
+                    className={`pointer-events-none absolute animate-hit tabular-nums [text-shadow:0_1px_5px_var(--color-abyss),0_0_12px_var(--color-fire)] motion-reduce:-translate-x-1/2 motion-reduce:animate-hit-fade ${hit.missed || hit.status ? 'text-[clamp(.55rem,1.1vw,.9rem)] text-text' : hit.critical ? 'font-numeric text-[clamp(.75rem,1.9vw,1.5rem)] text-gold' : 'font-numeric text-[clamp(.65rem,1.5vw,1.2rem)] text-hit'}`}
                     style={{ left: `${impact.x / width * 100}%`, top: `${(impact.y - 65 - stack * 55) / height * 100}%` }}>
                     {hit.status === 'defend' ? 'Defend' : hit.status === 'wait' ? 'Wait' : hit.missed ? 'Miss' : `−${hit.damage}${hit.critical ? '!' : ''}`}
                 </span>;
@@ -347,8 +367,7 @@ function ShipStatus({ battle, unit }: { battle: Battle; unit: BattleUnit }) {
         <div className={`flex items-baseline gap-[1em] py-px group-first:pt-0 ${enemy ? 'justify-center' : 'justify-between'}`}>
             <span className={`${enemy ? 'shrink-0' : 'truncate text-left'} [text-shadow:0_1px_2px_var(--color-abyss)] ${battle.queue[0] === unit.id ? 'text-gold' : ''}`}>
                 {unit.name}
-                {enemy && unit.level !== undefined && <LevelBadge level={unit.level} summary={levelGapSummary(battle, unit)}
-                    outranks={battle.units.some((other) => other.side === 'player' && other.levelPenalties?.[unit.id] !== undefined)} />}
+                {enemy && unit.level !== undefined && <LevelBadge battle={battle} unit={unit} />}
             </span>
             {!enemy && <span className="shrink-0 [text-shadow:0_1px_2px_var(--color-abyss)]" aria-hidden="true">
                 <span className="mr-[.4em] text-[max(8px,.8em)]">HP</span>
@@ -356,9 +375,9 @@ function ShipStatus({ battle, unit }: { battle: Battle; unit: BattleUnit }) {
             </span>}
         </div>
         <HullBar hp={hp} max={unit.stats.hullPoints} enemy={enemy} label={`${unit.name} hull points`} />
-        {!enemy && <div className="flex justify-between gap-[1em] pt-px text-[max(8px,.85em)] [text-shadow:0_1px_2px_var(--color-abyss)]">
-            <span className="truncate text-left"><WeaponName name={unit.weapon.name} rarity={unit.weapon.rarity} enhancement={unit.weapon.enhancement} /></span>
-            <span className="shrink-0 text-muted">{targetingLabel(unit.weapon)}</span>
+        {!enemy && <div className="flex flex-wrap gap-x-1 pt-px text-[max(8px,.85em)] [text-shadow:0_1px_2px_var(--color-abyss)]">
+            <WeaponName className="text-left" name={unit.weapon.name} rarity={unit.weapon.rarity} enhancement={unit.weapon.enhancement} />
+            <span className="ml-auto text-muted">{targetingLabel(unit.weapon)}</span>
         </div>}
     </div>;
 }
@@ -371,20 +390,17 @@ export function FleetStatus({ battle, rows }: { battle: Battle; rows?: number })
     </ul>;
 }
 
-/** Flat hull bar: a solid fill on a dark track, red for the opposing fleet. */
-function HullBar({ hp, max, enemy, label }: { hp: number; max: number; enemy: boolean; label: string }) {
-    const percent = max > 0 ? Math.min(100, Math.max(0, hp / max * 100)) : 0;
-
-    return <div className="h-[clamp(3px,.3vw,4px)] w-full overflow-hidden bg-abyss/60" role="meter" aria-label={label}
-        aria-valuemin={0} aria-valuemax={enemy ? 100 : max} aria-valuenow={enemy ? Math.round(percent) : hp} aria-valuetext={enemy ? `${Math.round(percent)}%` : undefined}>
-        <div className={`h-full transition-[width] duration-300 bg-linear-to-b ${enemy
-            ? 'from-hull-enemy to-[color-mix(in_srgb,var(--color-hull-enemy),black_45%)]'
-            : 'from-hull-ally to-[color-mix(in_srgb,var(--color-hull-ally),black_45%)]'}`} style={{ width: `${percent}%` }} />
-    </div>;
-}
-
-/** A ship's level. Hovering it lists the level-gap penalties on that ship's attacks. */
-function LevelBadge({ level, summary, outranks }: { level: number; summary: string; outranks: boolean }) {
+function LevelBadge({ battle, unit }: { battle: Battle; unit: Unit }) {
+    const level = unit.level;
+    const modifiers = unit.levelModifiers ?? {};
+    const targets = battle.units.filter((target) => modifiers[target.id]);
+    const outranks = targets.some((target) => modifiers[target.id].accuracy > 0);
+    const summary = targets.length ? targets.map((target) => {
+        const modifier = modifiers[target.id];
+        return <span key={target.id} className={`block ${modifier.accuracy > 0 ? 'text-success' : 'text-enemy'}`}>
+            Attacking {target.name} (Lv {target.level}): {modifierText(modifier)}
+        </span>;
+    }) : null;
     return <Tooltip label={summary} className={summary ? 'pointer-events-auto inline' : 'inline'}>
         <span className={`ml-1 font-semibold ${summary ? 'cursor-help' : ''} ${outranks ? 'text-enemy' : 'text-muted'}`}>
             Lv {level}{summary && <span className="sr-only">. {summary}</span>}

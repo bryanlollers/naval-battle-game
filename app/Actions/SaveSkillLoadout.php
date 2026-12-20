@@ -20,7 +20,7 @@ final readonly class SaveSkillLoadout
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
             $lockedPlayer->ensureNotInBattle('skillIds', 'Skill loadouts');
             $loadout = $lockedPlayer->skillLoadouts()->where('position', $position)->firstOrFail();
-            $learned = $lockedPlayer->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all();
+            $learned = $lockedPlayer->learnedSkillIds();
 
             foreach ($skillIds as $index => $skillId) {
                 if ($this->skills->find($skillId)?->isExclusive() === true) {

@@ -3,50 +3,38 @@
 namespace App\Models;
 
 use App\Data\ShipUpgrades;
+use App\Enums\ShipType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['design_id', 'name', 'owned_weapon_id', 'completes_at', 'repair_started_at', 'repair_completes_at'])]
+#[Fillable(['design_id', 'name', 'owned_weapon_id', 'completes_on_day'])]
 class OwnedShip extends Model
 {
+    public const SELL_PERCENT = 25;
+
+    public function sellPrice(ShipType $type): int
+    {
+        return intdiv(($type->buildCost() + $this->upgrades()->invested($type)) * self::SELL_PERCENT, 100);
+    }
+
     public function weapon(): BelongsTo
     {
         return $this->belongsTo(OwnedWeapon::class, 'owned_weapon_id');
     }
 
-    public function isBuilt(): bool
+    public function isBuilt(int $currentDay): bool
     {
-        return ! $this->completes_at->isFuture();
+        return $currentDay >= $this->completes_on_day;
     }
 
     /** Rejects use of a ship that is still under construction. */
-    public function ensureBuilt(string $field): void
+    public function ensureBuilt(int $currentDay, string $field): void
     {
-        if (! $this->isBuilt()) {
+        if (! $this->isBuilt($currentDay)) {
             throw ValidationException::withMessages([$field => "{$this->name} is still under construction."]);
         }
-    }
-
-    public function isUnderRepair(): bool
-    {
-        return $this->repair_completes_at?->isFuture() ?? false;
-    }
-
-    /** Rejects use of a ship that is still under repair. */
-    public function ensureNotUnderRepair(string $field): void
-    {
-        if ($this->isUnderRepair()) {
-            throw ValidationException::withMessages([$field => "{$this->name} is under repair."]);
-        }
-    }
-
-    /** Rejects sending a ship that is still under construction or repair on a battle or salvage. */
-    public function ensureReadyToSail(string $field): void
-    {
-        $this->ensureBuilt($field);
-        $this->ensureNotUnderRepair($field);
     }
 
     public function upgrades(): ShipUpgrades
@@ -63,9 +51,7 @@ class OwnedShip extends Model
             'sails' => 'integer',
             'bulkheads' => 'integer',
             'owned_weapon_id' => 'integer',
-            'completes_at' => 'datetime',
-            'repair_started_at' => 'datetime',
-            'repair_completes_at' => 'datetime',
+            'completes_on_day' => 'integer',
         ];
     }
 }

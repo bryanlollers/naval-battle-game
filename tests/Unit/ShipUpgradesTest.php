@@ -10,19 +10,24 @@ use PHPUnit\Framework\TestCase;
 
 class ShipUpgradesTest extends TestCase
 {
-    public function test_repair_duration_grows_with_total_upgrade_level(): void
+    public function test_repair_cost_is_one_percent_of_the_construction_price(): void
     {
-        $maxed = new ShipUpgrades(10, 10, 10, 10, 10);
+        $this->assertSame([500, 1_000, 1_500, 2_000], array_map(fn (ShipType $type) => $type->repairCost(), ShipType::cases()));
+        $this->assertSame(50, (new ShipUpgrades(10, 10, 10, 10, 10))->totalLevel());
+    }
 
-        $this->assertSame(50, $maxed->totalLevel());
-        $this->assertSame(30 * 60, (new ShipUpgrades)->repairSeconds(ShipType::Galleon));
-        // A fully upgraded galleon hits the 60-minute ceiling.
-        $this->assertSame(60 * 60, $maxed->repairSeconds(ShipType::Galleon));
-        $this->assertSame(40 * 60, $maxed->repairSeconds(ShipType::Frigate));
-        $this->assertSame(20 * 60, $maxed->repairSeconds(ShipType::Brig));
-        $this->assertSame(10 * 60, $maxed->repairSeconds(ShipType::Sloop));
-        // 3 levels on a sloop: 5 minutes + 6% = 318 seconds.
-        $this->assertSame(318, (new ShipUpgrades(hull: 2, sails: 1))->repairSeconds(ShipType::Sloop));
+    public function test_maximum_upgrades_by_ship_type(): void
+    {
+        $expected = [
+            'sloop' => [161, 25, 16, 89, 50, 180, 15, 150, 15],
+            'brig' => [189, 35, 34, 97, 30, 150, 25, 175, 20],
+            'frigate' => [228, 45, 54, 90, 27, 120, 15, 150, 25],
+            'galleon' => [275, 49, 75, 90, 15, 90, 10, 200, 30],
+        ];
+
+        foreach (ShipType::cases() as $type) {
+            $this->assertSame($expected[$type->value], array_values(get_object_vars(ShipUpgrades::max()->applyTo($type))));
+        }
     }
 
     public function test_default_upgrades_preserve_base_stats(): void
@@ -30,30 +35,31 @@ class ShipUpgradesTest extends TestCase
         foreach (ShipType::cases() as $type) {
             $baseStats = $type->baseStats();
 
-            $this->assertEquals($baseStats, (new ShipUpgrades)->applyTo($baseStats));
+            $this->assertEquals($baseStats, (new ShipUpgrades)->applyTo($type));
         }
     }
 
     public function test_each_part_scales_only_its_own_stat_from_the_original_base(): void
     {
-        $baseStats = ShipType::Sloop->baseStats();
+        $type = ShipType::Sloop;
+        $baseStats = $type->baseStats();
         $upgrades = new ShipUpgrades(hull: 2, armorPlating: 3, rudder: 10, sails: 4, bulkheads: 6);
-        $stats = $upgrades->applyTo($baseStats);
+        $stats = $upgrades->applyTo($type);
 
         $this->assertSame([
-            'hullPoints' => 94,
+            'hullPoints' => 137,
             'attack' => 25,
-            'defense' => 12,
-            'accuracy' => 90,
-            'evasion' => 60,
+            'defense' => 9,
+            'accuracy' => 89,
+            'evasion' => 50,
             'speed' => 144,
             'criticalChance' => 15,
             'criticalDamage' => 150,
-            'criticalResistance' => 7,
+            'criticalResistance' => 11,
         ], get_object_vars($stats));
-        $this->assertSame(85, $baseStats->hullPoints);
+        $this->assertSame(131, $baseStats->hullPoints);
         $this->assertSame(40, $baseStats->evasion);
-        $this->assertEquals($stats, $upgrades->applyTo($baseStats));
+        $this->assertEquals($stats, $upgrades->applyTo($type));
     }
 
     #[DataProvider('invalidLevels')]

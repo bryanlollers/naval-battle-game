@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { countdown } from './countdown';
+import { Link } from 'react-router';
 import { errorMessage } from './request';
 import { Modal } from './Modal';
 import { Select } from './Select';
 import { Button, ErrorText, SwapLabel } from './ui';
-import { canSail, repairedAt } from './sailing';
+import { canSail } from './sailing';
 import type { SailingFleet } from './sailing';
 
 /** What the dialog sails into: a battle mission, a sea boss or a Faction Challenge. */
@@ -19,17 +19,15 @@ export interface BattleChoice {
 interface BattleDialogProps {
     battle: BattleChoice;
     fleets: SailingFleet[];
-    now: number;
     onConfirm: (fleetId: number, missionId: string) => Promise<void>;
     onClose: () => void;
 }
 
 /** Modal for choosing which fleet sails into a battle mission, against a sea boss or into a Faction Challenge. */
-export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: BattleDialogProps) {
-    const [fleetId, setFleetId] = useState(fleets.find((fleet) => canSail(fleet, now))?.id ?? null);
-    // The chosen fleet, only while it can still sail: a repair, a return or another trip can change that while the dialog is open.
-    const selectedFleet = fleets.find((entry) => entry.id === fleetId && canSail(entry, now));
-    const anyAvailable = fleets.some((entry) => canSail(entry, now));
+export function BattleDialog({ battle, fleets, onConfirm, onClose }: BattleDialogProps) {
+    const [fleetId, setFleetId] = useState(fleets.find(canSail)?.id ?? null);
+    const selectedFleet = fleets.find((entry) => entry.id === fleetId && canSail(entry));
+    const anyAvailable = fleets.some(canSail);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
 
@@ -45,12 +43,7 @@ export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: Battle
         }
     }
 
-    function availability(fleet: SailingFleet): string | undefined {
-        if (fleet.ships.length === 0) return 'No ships assigned';
-        if (fleet.salvage) return `Away, returns in ${countdown(fleet.salvage.completesAt, now)}`;
-        const repaired = repairedAt(fleet, now);
-        return repaired ? `Under repair for ${countdown(repaired, now)}` : undefined;
-    }
+    const availability = (fleet: SailingFleet) => fleet.ships.length === 0 ? 'No ships assigned' : undefined;
 
     return <Modal stacked labelledBy="battle-heading" onCancel={() => { if (!pending) onClose(); }}>
         <div>
@@ -61,8 +54,8 @@ export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: Battle
 
         <label className="grid gap-2">
             <span className="text-sm font-semibold uppercase tracking-wider text-gold">Fleet</span>
-            {fleets.length === 0
-                ? <span className="text-sm text-muted">You have no fleets. Create one on the Fleet page.</span>
+            {!anyAvailable
+                ? <span className="font-body text-sm text-muted">You have no assembled fleet. Assign ships to a fleet in <Link to="/fleet">Fleet Management</Link>.</span>
                 : <Select value={selectedFleet ? String(selectedFleet.id) : ''} disabled={pending || !anyAvailable}
                     placeholder={anyAvailable ? 'Choose a fleet' : 'No fleet available'}
                     onChange={(value) => setFleetId(Number(value))}
@@ -70,7 +63,7 @@ export function BattleDialog({ battle, fleets, now, onConfirm, onClose }: Battle
                         value: String(entry.id),
                         label: entry.name,
                         description: availability(entry),
-                        disabled: !canSail(entry, now),
+                        disabled: !canSail(entry),
                     }))} />}
         </label>
 

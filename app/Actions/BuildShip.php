@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 
 /**
- * Orders a new ship of the player's faction for its type's gold cost. It is under construction for its type's build hours.
+ * Orders a new ship of the player's faction for its type's gold cost. It is under construction for its type's build days.
  * Ships of different types can be built at once, but only one of each type at a time. Every ship is armed, so it is launched with a common Standard Cannon.
  */
 final readonly class BuildShip
@@ -27,7 +27,7 @@ final readonly class BuildShip
             $design = $this->ships->find($lockedPlayer->faction->value.'-'.$type->value)
                 ?? throw new LogicException('Unknown ship design.');
 
-            if ($lockedPlayer->ships()->where('design_id', $design->id)->where('completes_at', '>', now())->exists()) {
+            if ($lockedPlayer->ships()->where('design_id', $design->id)->where('completes_on_day', '>', $lockedPlayer->current_day)->exists()) {
                 throw ValidationException::withMessages(['type' => 'A '.$type->label().' is already under construction.']);
             }
 
@@ -48,7 +48,7 @@ final readonly class BuildShip
                 'design_id' => $design->id,
                 'name' => $design->name,
                 'owned_weapon_id' => $weapon->id,
-                'completes_at' => now()->addHours($type->buildHours()),
+                'completes_on_day' => $lockedPlayer->current_day + $type->buildDays(),
             ]);
         }, 3);
     }

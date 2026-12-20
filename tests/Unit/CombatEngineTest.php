@@ -41,7 +41,7 @@ class CombatEngineTest extends TestCase
     }
 
     /** A ship whose hit deals exactly 40 damage against 0 defense: attack 20 + weapon 20. */
-    private function ship(string $id, int $speed = 10, int $hull = 1000, string $weapon = 'single', int $defense = 0, int $evasion = 0, int $level = 1, int $crit = 0, int $accuracy = 100, int $weaponAccuracy = 100): Combatant
+    private function ship(string $id, int $speed = 10, int $hull = 1000, string $weapon = 'single', int $defense = 0, int $evasion = 0, int $level = 1, int $crit = 0, int $accuracy = 100, int $weaponAccuracy = 100, int $resistance = 0): Combatant
     {
         [$targeting, $count] = self::WEAPONS[$weapon];
 
@@ -53,7 +53,7 @@ class CombatEngineTest extends TestCase
             designId: 'royal-lion-armada-sloop',
             shipType: ShipType::Sloop,
             level: $level,
-            stats: new ShipStats($hull, 20, $defense, $accuracy, $evasion, $speed, $crit, 150, 0),
+            stats: new ShipStats($hull, 20, $defense, $accuracy, $evasion, $speed, $crit, 150, $resistance),
             weapon: new CombatWeapon($weapon, $weapon, WeaponRarity::Common, 0, 20.0, $weaponAccuracy, $targeting, $count),
         );
     }
@@ -94,6 +94,16 @@ class CombatEngineTest extends TestCase
             $this->types($events),
         );
         $this->assertSame(['p1', 'p2', 'e1', 'e2'], array_keys($state->combatants));
+    }
+
+    public function test_resistance_reduces_critical_chance_proportionally(): void
+    {
+        foreach ([[0.224, 60], [0.226, 40]] as [$roll, $damage]) {
+            $engine = new CombatEngine(randomizer: new Randomizer(FixedRolls::at($roll)));
+            $state = $this->start($engine, [$this->ship('p1', crit: 45), $this->ship('e1', resistance: 50)]);
+
+            $this->assertSame([$damage], $this->damage($engine->act($state, CombatAction::attack(['e1']))));
+        }
     }
 
     public function test_attack_resolves_damage_and_advances_the_turn(): void
@@ -389,7 +399,22 @@ class CombatEngineTest extends TestCase
 
         $engine = $this->engine();
         $state = $this->start($engine, [$this->ship('p1', speed: 20, level: 30), $this->ship('e1')]);
-        $this->assertSame([40], $this->damage($engine->act($state, CombatAction::attack(['e1']))), 'no bonus for the higher level');
+        $this->assertSame([60], $this->damage($engine->act($state, CombatAction::attack(['e1']))));
+    }
+
+    public function test_level_advantage_boosts_accuracy_and_each_critical_and_follow_up(): void
+    {
+        $this->assertHitChance(66, $this->ship('p1', speed: 30, level: 6), $this->ship('e1', evasion: 40));
+        $this->assertHitChance(95, $this->ship('p1', speed: 30, level: 30), $this->ship('e1'));
+
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('p1', speed: 30, weapon: 'twin', level: 9), $this->ship('e1')], ['rapid-reload']);
+        $engine->act($state, CombatAction::skill('rapid-reload'));
+        $this->assertSame([50, 50, 30, 30], $this->damage($engine->act($state, CombatAction::attack(['e1']))));
+
+        $engine = $this->engine();
+        $state = $this->start($engine, [$this->ship('e1', speed: 30, crit: 50, level: 8), $this->ship('p1')]);
+        $this->assertSame([72], $this->damage($engine->act($state, CombatAction::attack(['p1']))));
     }
 
     public function test_level_gap_lowers_the_hit_chance_before_its_limits(): void
@@ -425,6 +450,15 @@ class CombatEngineTest extends TestCase
     private function effect(string $id, string $skill, array $modifiers): Effect
     {
         return new Effect($id, $skill, $modifiers, 2);
+    }
+
+    public function test_long_gun_offsets_evasion_but_respects_the_hit_chance_cap(): void
+    {
+        $accuracy = (new WeaponCatalog)->find('long-gun')->type->baseAccuracy;
+        $attacker = $this->ship('p1', speed: 30, accuracy: 105, weaponAccuracy: $accuracy);
+
+        $this->assertHitChance(95, $attacker, $this->ship('e1', evasion: 20));
+        $this->assertHitChance(86, $attacker, $this->ship('e1', evasion: 40));
     }
 
     public function test_temporary_accuracy_and_evasion_apply_on_top_of_the_permanent_caps(): void

@@ -26,10 +26,11 @@ class SkillResearchTest extends TestCase
             ->assertJsonPath('skills.loadouts.0.skillIds', [])
             ->assertJsonPath('skills.factionSkill.id', 'royal-command')
             ->assertJsonPath('skills.factionSkill.faction', 'royal-lion-armada')
-            ->assertJsonPath('player.gold', 0);
+            ->assertJsonPath('player.gold', 50_000)
+            ->assertJsonPath('player.currentDay', 1);
 
         $player = Player::query()->where('name', 'Fresh Captain')->sole();
-        $this->assertSame(['royal-command'], $player->skillResearch()->where('completes_at', '<=', now())->pluck('skill_id')->all());
+        $this->assertSame(['royal-command'], $player->skillResearch()->where('completes_on_day', '<=', 1)->pluck('skill_id')->all());
 
         $this->assertSame([
             'full-broadside', 'deadeye', 'evasive-maneuver', 'emergency-repairs',
@@ -59,14 +60,17 @@ class SkillResearchTest extends TestCase
         $this->postJson('/api/skills/research', ['skillId' => 'full-broadside'])
             ->assertUnprocessable()->assertJsonValidationErrors('skillId');
 
-        $this->travel(241)->minutes();
+        $this->getJson('/api/game')->assertJsonPath('skills.catalog.1.completesOnDay', 5);
+        $this->travel(30)->days();
+        $this->getJson('/api/game')->assertJsonPath('skills.catalog.1.state', 'researching');
+        $player->update(['current_day' => 5]);
+        $this->actingAs(User::findOrFail($player->user_id));
         $this->getJson('/api/game')->assertJsonPath('skills.catalog.1.state', 'learned');
         $this->postJson('/api/skills/research', ['skillId' => 'deadeye'])
             ->assertUnprocessable()->assertJsonValidationErrors('skillId');
 
         $this->postJson('/api/skills/research', ['skillId' => 'full-broadside'])->assertOk()
             ->assertJsonPath('player.gold', 4_000);
-        $this->travel(5)->hours();
         $this->postJson('/api/skills/research', ['skillId' => 'evasive-maneuver'])
             ->assertUnprocessable()->assertJsonValidationErrors('skillId');
         $this->assertSame(4_000, $player->refresh()->gold);
@@ -91,9 +95,9 @@ class SkillResearchTest extends TestCase
     {
         $player = $this->signInPlayer(level: 50, gold: 0);
         foreach (['deadeye', 'full-broadside', 'rapid-reload', 'last-stand'] as $skillId) {
-            $player->skillResearch()->create(['skill_id' => $skillId, 'completes_at' => now()->subMinute()]);
+            $player->skillResearch()->create(['skill_id' => $skillId, 'completes_on_day' => 1]);
         }
-        $player->skillResearch()->create(['skill_id' => 'evasive-maneuver', 'completes_at' => now()->addHour()]);
+        $player->skillResearch()->create(['skill_id' => 'evasive-maneuver', 'completes_on_day' => 2]);
 
         $this->putJson('/api/skill-loadouts/2', ['name' => 'Gunnery', 'skillIds' => ['deadeye', 'rapid-reload']])->assertOk()
             ->assertJsonPath('skills.loadouts.1.name', 'Gunnery')
@@ -145,8 +149,8 @@ class SkillResearchTest extends TestCase
     public function test_faction_skills_cannot_be_researched_or_put_in_a_loadout(): void
     {
         $player = $this->signInPlayer(level: 50, gold: 1_000_000);
-        $player->skillResearch()->create(['skill_id' => 'royal-command', 'completes_at' => now()->subMinute()]);
-        $player->skillResearch()->create(['skill_id' => 'deadeye', 'completes_at' => now()->subMinute()]);
+        $player->skillResearch()->create(['skill_id' => 'royal-command', 'completes_on_day' => 1]);
+        $player->skillResearch()->create(['skill_id' => 'deadeye', 'completes_on_day' => 1]);
 
         foreach (['royal-command', 'crimson-fury'] as $skillId) {
             $this->postJson('/api/skills/research', ['skillId' => $skillId])

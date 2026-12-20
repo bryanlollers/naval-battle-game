@@ -69,25 +69,24 @@ final readonly class BattleView
                 'modifiers' => $effect->modifiers,
                 'turnsLeft' => $effect->turnsLeft,
             ], $state->effectsOn($combatant->id)),
-            // Level-gap penalties on this ship's attacks against each opponent it trails; opponents without one are left out.
-            'levelPenalties' => $this->levelPenalties($state, $combatant),
+            'levelModifiers' => $this->levelModifiers($state, $combatant),
         ];
     }
 
     /** @return array<string, array{accuracy: int, damage: int}> */
-    private function levelPenalties(BattleState $state, Combatant $attacker): array
+    private function levelModifiers(BattleState $state, Combatant $attacker): array
     {
-        $penalties = [];
+        $modifiers = [];
         foreach ($state->combatants as $target) {
             if ($target->side === $attacker->side || LevelGap::excess($attacker->level, $target->level) === 0) {
                 continue;
             }
-            $penalties[$target->id] = [
-                'accuracy' => LevelGap::accuracyPenalty($attacker->level, $target->level),
-                'damage' => LevelGap::damagePenalty($attacker->level, $target->level),
+            $modifiers[$target->id] = [
+                'accuracy' => LevelGap::accuracyModifier($attacker->level, $target->level),
+                'damage' => LevelGap::damageModifier($attacker->level, $target->level),
             ];
         }
 
-        return $penalties;
+        return $modifiers;
     }
 }

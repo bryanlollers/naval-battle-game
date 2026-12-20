@@ -172,14 +172,14 @@ function LoadoutEditor({ catalog, skillIds, factionSkillId, onChange, onFactionS
         <legend className="px-1 text-sm font-bold">Player skill loadout</legend>
         <label className={labelClass}>Faction skill
             <Select className={selectClass} value={factionSkillId ?? ''} onChange={(value) => onFactionSkillChange(value === '' ? null : value)}
-                options={[{ value: '', label: 'None' }, ...exclusive.map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
+                options={[{ value: '', label: 'None' }, ...exclusive.map((skill) => ({ value: skill.id, label: skill.name, inlineDescription: skill.description }))]} />
         </label>
         {slots.map((skillId, slot) => (
             <label key={slot} className={labelClass}>Skill {slot + 1}
                 <Select className={selectClass} value={skillId} onChange={(value) => choose(slot, value)}
                     options={[{ value: '', label: 'Empty' }, ...universal
                         .filter((skill) => skill.id === skillId || !skillIds.includes(skill.id))
-                        .map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
+                        .map((skill) => ({ value: skill.id, label: skill.name, inlineDescription: skill.description }))]} />
             </label>
         ))}
     </fieldset>;

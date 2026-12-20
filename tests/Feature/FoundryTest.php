@@ -122,7 +122,7 @@ class FoundryTest extends TestCase
         $player = $this->signInPlayer(level: 1, gold: 0);
         $equipped = $player->weapons()->create(['design_id' => 'standard-cannon']);
         $ship = $player->ships()->create([
-            'design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $equipped->id, 'completes_at' => now(),
+            'design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $equipped->id, 'completes_on_day' => 1,
         ]);
         $spare = $player->weapons()->create(['design_id' => 'standard-cannon']);
         $foreign = User::factory()->create()->player()->create([
@@ -154,7 +154,7 @@ class FoundryTest extends TestCase
         $player = $this->signInPlayer(level: 1, gold: 1_000_000);
         $equipped = $player->weapons()->create(['design_id' => 'standard-cannon']);
         $player->ships()->create([
-            'design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $equipped->id, 'completes_at' => now(),
+            'design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $equipped->id, 'completes_on_day' => 1,
         ]);
         $player->weapons()->create(['design_id' => 'standard-cannon', 'stashed' => true]);
         for ($i = 2; $i < OwnedWeapon::INVENTORY_CAPACITY; $i++) {

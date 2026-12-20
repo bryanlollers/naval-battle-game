@@ -19,7 +19,7 @@ final readonly class CaptainSkill
     /**
      * @param  string|null  $seaId  The major area whose opening makes the skill eligible for research; null for faction skills.
      * @param  int  $researchCost  Gold paid when research starts.
-     * @param  int  $researchHours  Research duration.
+     * @param  int  $researchDays  Research duration.
      * @param  array<string, int>  $modifiers  Temporary effect magnitudes keyed by SkillModifier value.
      * @param  int  $duration  Turns of the affected ship the temporary effects last; 0 for instant skills.
      *                         Attack buffs (follow-up volley, focused fire) instead last until the ship's next attack.
@@ -36,7 +36,7 @@ final readonly class CaptainSkill
         public SkillTarget $target,
         public ?string $seaId,
         public int $researchCost,
-        public int $researchHours,
+        public int $researchDays,
         public array $modifiers = [],
         public int $duration = 0,
         public int $healPercent = 0,
@@ -49,10 +49,10 @@ final readonly class CaptainSkill
         }
 
         if ($faction !== null) {
-            if ($seaId !== null || $researchCost !== 0 || $researchHours !== 0) {
+            if ($seaId !== null || $researchCost !== 0 || $researchDays !== 0) {
                 throw new InvalidArgumentException("Faction skill [{$id}] needs no sea and no research cost or duration.");
             }
-        } elseif ($seaId === null || $researchCost <= 0 || $researchHours <= 0) {
+        } elseif ($seaId === null || $researchCost <= 0 || $researchDays <= 0) {
             throw new InvalidArgumentException("Skill [{$id}] needs a sea and a positive research cost and duration.");
         }
 

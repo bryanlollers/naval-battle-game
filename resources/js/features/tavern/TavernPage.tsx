@@ -69,7 +69,7 @@ function ModeCard({ mode, onEmblem }: { mode: GameMode; onEmblem: (src: string) 
         <div className="relative grid gap-2">
             <span className="text-xs font-semibold tracking-widest text-gold/80 uppercase">{mode.tagline}</span>
             <strong className="font-display text-2xl text-gold sm:text-3xl">{mode.title}</strong>
-            <span className="max-w-prose text-sm text-muted sm:text-base">{mode.summary}</span>
+            <span className="max-w-prose font-body text-sm text-muted sm:text-base">{mode.summary}</span>
             <ul className="mt-2 flex flex-wrap gap-2" aria-hidden="true">
                 {mode.emblems.map((src) => <li key={src}>
                     <img src={src} alt="" ref={(image) => { if (image?.complete) onEmblem(src); }}

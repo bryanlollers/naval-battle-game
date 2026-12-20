@@ -11,6 +11,7 @@ use App\Combat\CombatEngine;
 use App\Combat\CombatEventType;
 use App\Combat\Side;
 use App\Enums\ShipFaction;
+use App\Enums\ShipType;
 use App\Models\Battle;
 use App\Models\BattleEvent;
 use App\Models\Player;
@@ -159,7 +160,8 @@ class BattlePersistenceTest extends TestCase
         $this->assertFalse($battle->isActive());
         $this->assertSame(BattleOutcome::Escaped, $battle->outcome);
         $this->assertNotNull($battle->finished_at);
-        $this->assertNull($player->ships()->sole()->repair_completes_at, 'a surviving ship needs no repair');
+        $this->assertSame(0, $battle->repair_cost, 'a surviving ship needs no repair');
+        $this->assertSame(1, $player->refresh()->current_day, 'escaping does not advance the day');
         $this->assertSame(CombatEventType::BattleEnded, $battle->events()->get()->last()->type);
         $this->assertSame([0, 0, 0], [$battle->xp_reward, $battle->gold_reward, $battle->levels_gained], 'escape earns nothing');
 
@@ -191,9 +193,12 @@ class BattlePersistenceTest extends TestCase
         // 250 + at least 100 XP covers the 300 XP from level 1 to 2.
         $this->assertSame([2, 250 + $xp - 300], [$player->level, $player->experience]);
 
+        $this->assertSame(2, $player->current_day);
+
         // The repeated submission returns the finished battle without paying again.
         app(SubmitBattleAction::class)->execute($player, $battle->id, $battle->version - 1, 'win', CombatAction::attack(['e1']));
         $this->assertSame($gold + $mission->victoryGold($battle->enemyLevels()), $player->refresh()->gold);
+        $this->assertSame(2, $player->current_day);
     }
 
     public function test_victory_over_the_dreadtide_legion_pays_double(): void
@@ -213,9 +218,10 @@ class BattlePersistenceTest extends TestCase
         $this->assertSame($gold + $battle->gold_reward, $player->refresh()->gold);
     }
 
-    public function test_destroyed_ships_go_to_repair_and_cannot_sail_until_repaired(): void
+    public function test_a_defeat_restores_sunk_ships_for_a_repair_fee_and_advances_the_day(): void
     {
         $player = $this->onboardPlayer();
+        $gold = $player->gold;
         $battle = $this->start($player);
         $this->setPlayerHull($battle, 1);
         $this->useEngine(hit: true);
@@ -223,31 +229,99 @@ class BattlePersistenceTest extends TestCase
         $battle = $this->submit($player, $battle, CombatAction::defend(), 'd1');
 
         $this->assertSame(BattleOutcome::Defeat, $battle->outcome);
-        $this->assertFalse($battle->isActive());
+        $this->assertSame(ShipType::Sloop->repairCost(), $battle->repair_cost);
+        $player->refresh();
+        $this->assertSame($gold - ShipType::Sloop->repairCost(), $player->gold);
+        $this->assertSame(2, $player->current_day);
+        $this->getJson("/api/battles/{$battle->id}")->assertOk()->assertJsonPath('repairCost', ShipType::Sloop->repairCost());
+
         $ship = $player->ships()->sole();
-        $this->assertSame(0, $battle->combatants()->where('owned_ship_id', $ship->id)->value('hull'));
-        // An unupgraded sloop: the 5-minute base.
-        $this->assertEqualsWithDelta(now()->addMinutes(5)->timestamp, $ship->repair_completes_at->timestamp, 5);
-        $this->assertSame(300, (int) $ship->repair_started_at->diffInSeconds($ship->repair_completes_at));
-        $this->assertTrue($ship->isUnderRepair());
-        $repair = $this->getJson('/api/game')->assertOk()->json('ships.0.repair');
-        $this->assertSame($ship->repair_completes_at->toIso8601String(), $repair['completesAt']);
-        $this->assertSame($ship->repair_started_at->toIso8601String(), $repair['startedAt']);
-
-        $fleet = $player->fleets()->sole()->id;
-        $this->assertThrowsValidation(fn () => app(StartBattle::class)->execute($player, $fleet, self::MISSION), 'fleetId');
-        $this->actingAs($player->user ?? User::findOrFail($player->user_id));
-        $this->postJson('/api/salvage', ['fleetId' => $fleet, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
-            ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
         $player->update(['gold' => 1_000_000]);
-        $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['part' => 'under repair']);
-        $this->assertSame(0, $ship->refresh()->hull, 'a ship under repair cannot be upgraded');
-
-        $this->travel(11)->minutes();
-        $this->assertFalse($ship->refresh()->isUnderRepair());
         $this->postJson("/api/ships/{$ship->id}/upgrades", ['part' => 'hull'])->assertOk();
-        $this->assertTrue(app(StartBattle::class)->execute($player, $fleet, self::MISSION)->isActive());
+        $this->useEngine(hit: false);
+        $this->assertTrue($this->start($player)->isActive());
+    }
+
+    public function test_repairs_take_at_most_the_gold_on_hand(): void
+    {
+        foreach ([[200, 200], [0, 0]] as $index => [$balance, $charged]) {
+            $player = $this->onboardPlayer("Broke Captain {$index}");
+            $player->update(['gold' => $balance]);
+            $this->useEngine(hit: false);
+            $battle = $this->start($player);
+            $this->setPlayerHull($battle, 1);
+            $this->useEngine(hit: true);
+
+            $battle = $this->submit($player, $battle, CombatAction::defend(), 'd1');
+
+            $this->assertSame($charged, $battle->repair_cost);
+            $this->assertSame([0, 2], [$player->refresh()->gold, $player->current_day]);
+        }
+    }
+
+    public function test_escaping_still_pays_for_ships_already_sunk(): void
+    {
+        $player = $this->onboardPlayer();
+        $gold = $player->gold;
+        $weapon = $player->weapons()->create(['design_id' => 'standard-cannon']);
+        $brig = $player->ships()->create(['design_id' => 'royal-lion-armada-brig', 'name' => 'Brig', 'owned_weapon_id' => $weapon->id, 'completes_on_day' => 1]);
+        $player->fleets()->sole()->slots()->create(['owned_ship_id' => $brig->id, 'position' => 2]);
+        $battle = $this->start($player);
+        $state = $battle->battleState();
+        $sunk = $state->queue[0] === 'p1' ? 'p2' : 'p1';
+        $state->hull[$sunk] = 0;
+        $state->queue = array_values(array_diff($state->queue, [$sunk]));
+        $battle->update(['state' => $state->toArray()]);
+        $battle->combatants()->where('combatant_key', $sunk)->update(['hull' => 0]);
+
+        $battle = $this->submit($player, $battle, CombatAction::escape(), 'run');
+
+        $cost = $sunk === 'p1' ? ShipType::Sloop->repairCost() : ShipType::Brig->repairCost();
+        $this->assertSame(BattleOutcome::Escaped, $battle->outcome);
+        $this->assertSame($cost, $battle->repair_cost);
+        $this->assertSame([$gold - $cost, 1], [$player->refresh()->gold, $player->current_day]);
+    }
+
+    public function test_the_round_limit_advances_the_day(): void
+    {
+        $player = $this->onboardPlayer();
+        $battle = $this->start($player);
+        $state = $battle->battleState();
+        $state->round = CombatEngine::MAX_ROUNDS;
+        $state->queue = ['p1'];
+        $battle->update(['state' => $state->toArray()]);
+
+        $battle = $this->submit($player, $battle, CombatAction::defend(), 'last');
+
+        $this->assertSame(BattleOutcome::RoundLimit, $battle->outcome);
+        $this->assertSame(2, $player->refresh()->current_day);
+    }
+
+    public function test_advancing_the_day_settles_every_salvage_due_once(): void
+    {
+        $player = $this->onboardPlayer();
+        $player->update(['current_day' => 3]);
+        $skiff = $player->salvageShips()->sole();
+        $schooner = $player->salvageShips()->create(['size' => 'medium', 'completes_on_day' => 1]);
+        $merchantman = $player->salvageShips()->create(['size' => 'large', 'completes_on_day' => 1]);
+        $player->salvageDispatches()->create(['salvage_ship_id' => $skiff->id, 'mission_id' => 'beacon-roads-salvage', 'days' => 2, 'gold' => 6_000, 'completes_on_day' => 4]);
+        $player->salvageDispatches()->create(['salvage_ship_id' => $schooner->id, 'mission_id' => 'longwake-reach-salvage', 'days' => 2, 'gold' => 9_000, 'completes_on_day' => 3]);
+        $player->salvageDispatches()->create(['salvage_ship_id' => $merchantman->id, 'mission_id' => 'whitecap-banks-salvage', 'days' => 4, 'gold' => 12_000, 'completes_on_day' => 5]);
+        $gold = $player->gold;
+
+        $battle = $this->submit($player, $this->start($player), CombatAction::escape(), 'run');
+        $this->assertSame([$gold, 3, 3], [$player->refresh()->gold, $player->current_day, $player->salvageDispatches()->count()]);
+
+        $battle = $this->start($player);
+        $state = $battle->battleState();
+        $state->round = CombatEngine::MAX_ROUNDS;
+        $state->queue = ['p1'];
+        $battle->update(['state' => $state->toArray()]);
+        $battle = $this->submit($player, $battle, CombatAction::defend(), 'last');
+        app(SubmitBattleAction::class)->execute($player, $battle->id, $battle->version - 1, 'last', CombatAction::defend());
+
+        $this->assertSame([$gold + 15_000, 4], [$player->refresh()->gold, $player->current_day]);
+        $this->assertSame([$merchantman->id], $player->salvageDispatches()->pluck('salvage_ship_id')->all());
     }
 
     public function test_the_battle_fleet_its_ships_and_skill_loadouts_are_locked_until_the_battle_ends(): void
@@ -263,8 +337,6 @@ class BattlePersistenceTest extends TestCase
         $this->postJson("/api/weapons/{$ship->owned_weapon_id}/enhancements")->assertUnprocessable()->assertJsonValidationErrors('weapon');
         $this->putJson('/api/skill-loadouts/1', ['name' => 'Loadout 1', 'skillIds' => []])->assertUnprocessable()->assertJsonValidationErrors('skillIds');
         $this->putJson('/api/skill-loadouts/active', ['position' => 2])->assertUnprocessable()->assertJsonValidationErrors('position');
-        $this->postJson('/api/salvage', ['fleetId' => $fleet->id, 'missionId' => 'beacon-roads-salvage', 'hours' => 1])
-            ->assertUnprocessable()->assertJsonValidationErrors('fleetId');
 
         $this->submit($player, $battle, CombatAction::escape(), 'end');
 

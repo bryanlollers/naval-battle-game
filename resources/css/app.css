@@ -11,7 +11,7 @@
 @source '../views';
 
 @theme {
-    --font-sans: 'Alegreya Variable', Georgia, 'Times New Roman', ui-serif, serif;
+    --font-body: 'Alegreya Variable', Georgia, 'Times New Roman', ui-serif, serif;
     --font-display: 'Cinzel Variable', Georgia, 'Times New Roman', ui-serif, serif;
     --font-numeric: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 
@@ -40,7 +40,6 @@
     --color-ally: #73aeaa;
     --color-enemy: #ed7767;
     --color-enemy-deep: #32202a;
-    /* Flat hull bar fills: lime green for the player's fleet, dark red for the opposing fleet */
     --color-hull-ally: #5fa82a;
     --color-hull-enemy: #9b2420;
     --color-maroon: #6b1c24;
@@ -138,7 +137,7 @@
     }
 
     body {
-        @apply min-h-screen bg-ink font-sans text-text antialiased;
+        @apply min-h-screen bg-ink font-display text-text antialiased;
         background-image:
             linear-gradient(
                 color-mix(in srgb, var(--color-ink) 98.5%, transparent),
@@ -150,10 +149,8 @@
         background-attachment: fixed;
     }
 
-    h1,
-    h2,
-    h3 {
-        @apply font-display;
+    p {
+        @apply font-body;
     }
 
     a {

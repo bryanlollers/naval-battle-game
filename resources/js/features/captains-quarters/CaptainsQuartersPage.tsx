@@ -1,27 +1,26 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { countdown } from '../../shared/countdown';
+import { DayProgress, daysLabel, daysLeft } from '../../shared/DayProgress';
 import { errorMessage } from '../../shared/request';
 import { showNotice } from '../../shared/notice';
 import type { Faction } from '../../shared/FactionBadge';
 import { SkillIcon } from '../../shared/SkillIcon';
 import { Select } from '../../shared/Select';
-import { Button, ErrorText, Field, insetPanel, Panel, ProgressBar, SwapLabel, woodTexture } from '../../shared/ui';
-import { researchState } from './skillData';
+import { Button, ErrorText, Field, insetPanel, Panel, SwapLabel, woodTexture } from '../../shared/ui';
 import type { FactionSkill, ResearchState, SkillEntry, SkillLoadout, Skills } from './skillData';
 import { Tooltip } from '../../shared/Tooltip';
 import { MasteryTab } from './MasteryTab';
 import type { Mastery, MasteryDraft, MasteryShipType } from '../../shared/masteryData';
-import type { Ship, ShipyardDesign } from '../../shared/shipData';
+import type { CombatShipDesign, Ship } from '../../shared/shipData';
 
 interface CaptainsQuartersPageProps {
     skills: Skills;
     faction: Faction;
     gold: number;
-    now: number;
+    currentDay: number;
     mastery: Mastery;
     ships: Ship[];
-    designs: ShipyardDesign[];
+    designs: CombatShipDesign[];
     onResearch: (skillId: string) => Promise<void>;
     onSaveLoadout: (position: number, name: string, skillIds: string[]) => Promise<void>;
     onActivateLoadout: (position: number) => Promise<void>;
@@ -48,8 +47,8 @@ export function CaptainsQuartersPage(props: CaptainsQuartersPageProps) {
             </Button>)}
         </div>
         <div role="tabpanel" id={`quarters-panel-${tab}`} aria-labelledby={`quarters-tab-${tab}`}>
-            {tab === 'research' && <ResearchTab skills={props.skills} faction={props.faction} gold={props.gold} now={props.now} onResearch={props.onResearch} />}
-            {tab === 'loadout' && <LoadoutTab skills={props.skills} now={props.now} onSave={props.onSaveLoadout} onActivate={props.onActivateLoadout} />}
+            {tab === 'research' && <ResearchTab skills={props.skills} faction={props.faction} gold={props.gold} currentDay={props.currentDay} onResearch={props.onResearch} />}
+            {tab === 'loadout' && <LoadoutTab skills={props.skills} onSave={props.onSaveLoadout} onActivate={props.onActivateLoadout} />}
             {tab === 'mastery' && <MasteryTab mastery={props.mastery} ships={props.ships} designs={props.designs}
                 gold={props.gold} onAllocate={props.onAllocateMastery} onReset={props.onResetMastery} />}
         </div>
@@ -67,7 +66,7 @@ function FactionSkillItem({ skill, faction }: { skill: FactionSkill; faction: Fa
             <span className="text-xs font-semibold text-success">Learned</span>
         </div>
         <p className="text-sm text-muted">{skill.description}</p>
-        <p className="text-xs text-gold">{faction.name} exclusive skill · {targetLabels[skill.target]}</p>
+        <div className="text-xs text-gold">{faction.name} exclusive skill · {targetLabels[skill.target]}</div>
     </li>;
 }
 
@@ -75,20 +74,14 @@ interface ResearchTabProps {
     skills: Skills;
     faction: Faction;
     gold: number;
-    now: number;
+    currentDay: number;
     onResearch: (skillId: string) => Promise<void>;
 }
 
-function ResearchProgress({ name, startedAt, completesAt, now }: { name: string; startedAt: string; completesAt: string; now: number }) {
-    const start = Date.parse(startedAt);
-    const end = Date.parse(completesAt);
-    return <ProgressBar value={Math.min(now, end) - start} max={Math.max(1, end - start)} label={`${name} research progress`} />;
-}
-
-function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProps) {
+function ResearchTab({ skills, faction, gold, currentDay, onResearch }: ResearchTabProps) {
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState('');
-    const active = skills.catalog.find((skill) => researchState(skill, now) === 'researching');
+    const active = skills.catalog.find((skill) => skill.state === 'researching');
 
     async function research(skill: SkillEntry) {
         setPending(skill.id);
@@ -106,20 +99,17 @@ function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProp
 
     return <div className="grid gap-5">
         <div className={`grid gap-2 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} role="status">
-            {active && active.completesAt
-                ? <>
-                    <p>Researching <strong>{active.name}</strong>: ready in <span className="font-semibold text-gold">{countdown(active.completesAt, now)}</span></p>
-                    {active.startedAt && <ResearchProgress name={active.name} startedAt={active.startedAt} completesAt={active.completesAt} now={now} />}
-                </>
+            {active && active.completesOnDay !== null
+                ? <DayProgress label={`Researching ${active.name}`} completesOnDay={active.completesOnDay} currentDay={currentDay} />
                 : <p className="text-muted">No research in progress. Only one skill can be researched at a time.</p>}
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         <ul className="grid gap-2 md:grid-cols-2" aria-label="Skills">
             {skills.factionSkill && <FactionSkillItem skill={skills.factionSkill} faction={faction} />}
             {skills.catalog.map((skill) => {
-                const state = researchState(skill, now);
+                const state = skill.state;
                 const short = gold < skill.researchCost;
-                return <li key={skill.id} className={`grid content-start gap-2 rounded-lg bg-deep p-3 ${woodTexture} ${insetPanel}`}>
+                return <li key={skill.id} className={`flex flex-col gap-2 rounded-lg bg-deep p-3 ${woodTexture} ${insetPanel}`}>
                     <div className="flex items-center gap-3">
                         <SkillIcon skillId={skill.id} className={`size-12 shrink-0 ${state === 'locked' ? 'grayscale' : ''}`} />
                         <strong className="flex-1">{skill.name}</strong>
@@ -128,13 +118,13 @@ function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProp
                         </span>
                     </div>
                     <p className="text-sm text-muted">{skill.description}</p>
-                    {state === 'locked' && <p className="text-xs text-muted">Unlocks for research when {skill.sea} opens.</p>}
-                    {state === 'researching' && skill.completesAt && <p className="text-xs text-gold">Ready in {countdown(skill.completesAt, now)}</p>}
+                    {state === 'locked' && <p className="mt-auto text-xs text-muted">Unlocks for research when {skill.sea} opens.</p>}
+                    {state === 'researching' && skill.completesOnDay !== null && <p className="text-xs text-gold">{daysLabel(daysLeft(skill.completesOnDay, currentDay))} left</p>}
                     {state === 'available' && <div className="flex flex-wrap items-center gap-3">
                         <Button variant="primary" disabled={pending !== null || active !== undefined || short} onClick={() => research(skill)}>
                             <SwapLabel current={pending === skill.id ? 'Researching…' : 'Research'} labels={['Research', 'Researching…']} />
                         </Button>
-                        <span className="text-xs text-muted"><span className="font-semibold text-gold">{skill.researchCost.toLocaleString()} gold</span> · {skill.researchHours} h</span>
+                        <span className="text-xs text-muted"><span className="font-semibold text-gold">{skill.researchCost.toLocaleString()} gold</span> · {daysLabel(skill.researchDays)}</span>
                     </div>}
                 </li>;
             })}
@@ -144,15 +134,14 @@ function ResearchTab({ skills, faction, gold, now, onResearch }: ResearchTabProp
 
 interface LoadoutTabProps {
     skills: Skills;
-    now: number;
     onSave: (position: number, name: string, skillIds: string[]) => Promise<void>;
     onActivate: (position: number) => Promise<void>;
 }
 
-function LoadoutTab({ skills, now, onSave, onActivate }: LoadoutTabProps) {
+function LoadoutTab({ skills, onSave, onActivate }: LoadoutTabProps) {
     const [position, setPosition] = useState(skills.activeLoadout);
     const loadout = skills.loadouts.find((entry) => entry.position === position) ?? skills.loadouts[0];
-    const learned = skills.catalog.filter((skill) => researchState(skill, now) === 'learned');
+    const learned = skills.catalog.filter((skill) => skill.state === 'learned');
 
     return <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <ul className="grid content-start gap-2" aria-label="Loadout presets">
@@ -212,7 +201,7 @@ function LoadoutEditor({ loadout, factionSkill, learned, catalog, maxSkills, act
         void run(() => onSave(loadout.position, name.trim(), chosen), 'Loadout saved.');
     }
 
-    return <form className={`grid min-w-0 content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} onSubmit={submit} aria-labelledby="loadout-heading">
+    return <form className={`grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-lg bg-deep p-4 ${woodTexture} ${insetPanel}`} onSubmit={submit} aria-labelledby="loadout-heading">
         <h3 id="loadout-heading" className="sr-only">Edit {loadout.name}</h3>
         <Field label="Preset name" value={name} maxLength={24} required onChange={(event) => setName(event.target.value)} />
         <fieldset className="grid gap-2">
@@ -221,7 +210,7 @@ function LoadoutEditor({ loadout, factionSkill, learned, catalog, maxSkills, act
                 <span className="col-start-2">Faction slot · always equipped</span>
                 <SkillIcon skillId={factionSkill.id} className="row-start-2 size-12" />
                 <p className="row-start-2 rounded-md border border-line bg-ink px-3 py-2 text-sm text-text">
-                    <strong>{factionSkill.name}</strong> <span className="text-muted">— {factionSkill.description}</span>
+                    <strong className="font-display">{factionSkill.name}</strong> <span className="font-body text-muted">— {factionSkill.description}</span>
                 </p>
             </div>}
             {learned.length === 0 && <p className="text-sm text-muted">Research skills in the Skill Research tab to equip them here.</p>}
@@ -235,7 +224,7 @@ function LoadoutEditor({ loadout, factionSkill, learned, catalog, maxSkills, act
                         onChange={(value) => setSlots(slots.map((entry, index) => (index === slot ? value : entry)))}
                         options={[{ value: '', label: 'Empty' }, ...catalog
                             .filter((skill) => skill.id === skillId || (learned.includes(skill) && !slots.includes(skill.id)))
-                            .map((skill) => ({ value: skill.id, label: `${skill.name} — ${skill.description}` }))]} />
+                            .map((skill) => ({ value: skill.id, label: skill.name, inlineDescription: skill.description }))]} />
                 </label>
             ))}
         </fieldset>

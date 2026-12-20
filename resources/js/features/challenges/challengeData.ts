@@ -26,9 +26,7 @@ export interface ChallengeCaptain {
     unlocked: boolean;
     /** Beaten at least once. */
     defeated: boolean;
-    xp: number;
     gold: number;
-    replayXp: number;
     replayGold: number;
 }
 

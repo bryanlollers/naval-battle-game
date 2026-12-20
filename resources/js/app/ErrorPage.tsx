@@ -16,7 +16,7 @@ export function ErrorPage({ status }: { status: number }) {
     const [title, message] = errors[status] ?? (status >= 500 ? errors[500] : ['Rough Waters', 'That request could not be completed.']);
 
     return <AccountPanel aria-labelledby="error-heading">
-        <p className="font-numeric text-sm font-semibold tracking-widest text-brass">ERROR {status}</p>
+        <p className="font-display text-sm font-semibold tracking-widest text-brass">ERROR {status}</p>
         <h1 id="error-heading" className="text-2xl font-bold text-gold">{title}</h1>
         <p className="text-muted">{message}</p>
         <a className="justify-self-start" href="/">Return to port</a>

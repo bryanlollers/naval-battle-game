@@ -9,7 +9,7 @@ import { errorMessage, onSessionChange, prefetch, request } from '../shared/requ
 import { clearChallengesCache } from '../features/challenges/ChallengesPage';
 import { clearExplorationCache } from '../features/exploration/ExplorationPage';
 import { TavernPage } from '../features/tavern/TavernPage';
-import { BattleRoute, ChallengesRoute, ExpeditionRoute, DocksRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
+import { BattleRoute, ChallengesRoute, ExpeditionRoute, PortRoute, FleetRoute, FoundryRoute, ExplorationRoute, GameLayout, QuartersRoute, SettingsRoute, ShipsRoute, ShipyardRoute, WeaponsRoute } from './GameRoutes';
 import { AccountLayout } from './AccountLayout';
 import { ErrorPage } from './ErrorPage';
 import { MainLayout } from './MainLayout';
@@ -33,14 +33,14 @@ if (!['/sign-in', '/sign-up', '/onboarding'].includes(window.location.pathname))
 const destination: Record<SessionState, string> = {
     guest: '/sign-in',
     onboarding: '/onboarding',
-    ready: '/docks',
+    ready: '/port',
 };
 
 const titles: Record<string, string> = {
     '/sign-in': 'Sign in',
     '/sign-up': 'Sign up',
     '/onboarding': 'Create your player',
-    '/docks': 'Docks',
+    '/port': 'Port',
     '/ships': 'Ship management',
     '/fleet': 'Fleet management',
     '/weapons': 'Weapons management',
@@ -60,6 +60,9 @@ function App() {
     const activeCheck = useRef<AbortController | null>(null);
     const main = useRef<HTMLElement>(null);
     const { pathname } = useLocation();
+    const inBattle = pathname === '/battle' && session === 'ready';
+    const [wasInBattle, setWasInBattle] = useState(false);
+    useLayoutEffect(() => setWasInBattle(inBattle), [inBattle]);
     const navigationType = useNavigationType();
     // Music only plays for a signed-in player.
     useMusic(!session || session === 'guest' ? null : pathname === '/battle' ? 'battle' : 'background');
@@ -110,8 +113,8 @@ function App() {
         <Route path="/sign-in" element={session === 'guest' ? <SignInPage onComplete={refresh} /> : <Navigate to={destination[session]} replace />} />
         <Route path="/sign-up" element={session === 'guest' ? <SignUpPage onComplete={refresh} /> : <Navigate to={destination[session]} replace />} />
         <Route path="/onboarding" element={session === 'onboarding' ? <Onboarding onComplete={refresh} onSignOut={refresh} /> : <Navigate to={destination[session]} replace />} />
-        <Route element={session === 'ready' ? <GameLayout /> : <Navigate to={destination[session]} replace />}>
-            <Route path="/docks" element={<DocksRoute />} />
+        <Route element={session === 'ready' ? <GameLayout key={inBattle ? 'battle' : 'game'} returningFromBattle={wasInBattle && !inBattle} /> : <Navigate to={destination[session]} replace />}>
+            <Route path="/port" element={<PortRoute />} />
             <Route path="/ships" element={<ShipsRoute />} />
             <Route path="/fleet" element={<FleetRoute />} />
             <Route path="/weapons" element={<WeaponsRoute />} />

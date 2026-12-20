@@ -9,7 +9,7 @@ All frontend code lives in `resources/js/`, organized by feature:
 ```
 resources/js/
 ├── app/          # App shell: SPA entry point (main.tsx), routes, layouts
-├── features/     # One folder per game feature (auth, onboarding, combat, docks, fleet-management, ship-management, ...)
+├── features/     # One folder per game feature (auth, onboarding, combat, port, fleet-management, ship-management, ...)
 │   └── <feature>/
 │       ├── <Feature>Page.tsx   # Page components
 │       ├── <sub-feature>/      # Optional nested folders for sub-flows (e.g. auth/sign-in)
@@ -31,6 +31,12 @@ resources/js/
 - Reusable styled primitives (Button, Field, Panel, ErrorText, ...) live in `resources/js/shared/ui.tsx`. Use them instead of restyling the same element in each feature.
 - Each entry point (`main.tsx`) imports `app.css`. No other `.css` files.
 
+### Typography
+
+- **Cinzel** (`font-display`) is the default for headings, navigation, labels, buttons, dropdown options, stats, and numbers. Inherit it where possible.
+- Use **Alegreya** (`font-body`) for paragraphs, sentences, descriptions, messages, tooltips, and text input values, including email and password fields. Paragraphs and shared text inputs already use it. In a dropdown, keep the option name in Cinzel and use Alegreya for its description.
+- Use **Inter** (`font-numeric`) only for HP values and damage numbers during battle, including critical hits. Keep the HP label, round counter, and combat labels such as “Miss” in Cinzel.
+
 ## Data and Requests
 
 - Call the backend through `shared/request.ts` (`request`, `post`). It handles CSRF, session expiry and error messages. Show failures with `errorMessage(failure)`.
@@ -46,7 +52,7 @@ resources/js/
   - Containers and layouts use composition: they render `children`, and the caller decides what goes inside (`<Panel>...</Panel>`).
   - Don't add a prop only to pass in a piece of markup (`header`, `footer`, `rightSlot`). Use `children` or small sub-components instead.
   - Data-driven props like `items` are fine while every entry has the same shape. Once one entry needs custom markup, switch to composition.
-- Forms: `pending` and `error` states; disable controls while pending; show errors inline with `ErrorText`. Announce success with `showNotice(message)` from `shared/notice.tsx`, which shows a toast at the bottom right of the screen; don't keep success text in the page. Finished timers (built, repaired, salvage returned, research learned) are announced with `showTimerNotice` from `app/GameRoutes.tsx`, at the top right.
+- Forms: `pending` and `error` states; disable controls while pending; show errors inline with `ErrorText`. Announce success with `showNotice(message)` from `shared/notice.tsx`, which shows a toast at the bottom right of the screen; don't keep success text in the page. Show completed activities, newly unlocked research, and new weapon availability together in the day progress modal in `app/GameRoutes.tsx`.
 - Look entities up by id or property, never by array position.
 - Release resources an effect created (timers, PIXI apps, loaded textures) in its cleanup.
 

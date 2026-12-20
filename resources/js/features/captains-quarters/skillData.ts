@@ -10,11 +10,9 @@ export interface SkillEntry {
     /** Name of the sea whose opening makes the skill eligible for research. */
     sea: string;
     researchCost: number;
-    researchHours: number;
+    researchDays: number;
     state: ResearchState;
-    /** When research began; null until it does. */
-    startedAt: string | null;
-    completesAt: string | null;
+    completesOnDay: number | null;
 }
 
 export interface SkillLoadout {
@@ -40,9 +38,4 @@ export interface Skills {
     loadouts: SkillLoadout[];
     activeLoadout: number;
     maxLoadoutSkills: number;
-}
-
-/** Research completes on its own: a timer that has run out counts as learned before the next reload. */
-export function researchState(skill: SkillEntry, now: number): ResearchState {
-    return skill.state === 'researching' && skill.completesAt !== null && Date.parse(skill.completesAt) <= now ? 'learned' : skill.state;
 }

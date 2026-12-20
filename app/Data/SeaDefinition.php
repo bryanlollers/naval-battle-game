@@ -7,6 +7,14 @@ use InvalidArgumentException;
 
 final readonly class SeaDefinition
 {
+    private const BATTLE_MASTERY_PER_STAT = [
+        'lantern-sea' => 0,
+        'trade-wind-sea' => 5,
+        'ironwater-sea' => 10,
+        'stormglass-sea' => 15,
+        'far-horizon-sea' => 20,
+    ];
+
     /**
      * @param  list<SubareaDefinition>  $subareas  Both subareas open together with the sea.
      * @param  ?string  $predecessorId  The sea whose boss gates this one, or null for the starting sea.
@@ -34,6 +42,13 @@ final readonly class SeaDefinition
         if ($subareas[0]->minLevel !== $entryLevel || end($subareas)->maxLevel !== $bossLevel) {
             throw new InvalidArgumentException("Subareas of sea {$id} must span its level range.");
         }
+    }
+
+    public function battleEnemyMastery(): MasteryAllocations
+    {
+        $points = self::BATTLE_MASTERY_PER_STAT[$this->id];
+
+        return new MasteryAllocations(array_fill_keys(array_keys(MasteryAllocations::BONUS_PER_POINT), $points));
     }
 
     /** Highest level reachable in this sea; the boss appears here. */

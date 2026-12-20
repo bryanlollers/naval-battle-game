@@ -22,15 +22,15 @@ final readonly class WeaponCatalog
         // Provisional per-hit damage, accuracy and common-rarity gold price.
         $types = [
             new WeaponType('standard-cannon', 'Standard Cannon', 100, 90, WeaponTargeting::SingleTarget, 1, 10_000),
-            new WeaponType('long-gun', 'Long Gun', 90, 100, WeaponTargeting::SingleTarget, 1, 12_000),
-            new WeaponType('heavy-cannon', 'Heavy Cannon', 180, 65, WeaponTargeting::SingleTarget, 1, 16_000),
+            new WeaponType('long-gun', 'Long Gun', 90, 120, WeaponTargeting::SingleTarget, 1, 12_000),
+            new WeaponType('heavy-cannon', 'Heavy Cannon', 275, 75, WeaponTargeting::SingleTarget, 1, 16_000),
             new WeaponType('twin-cannon', 'Twin Cannon', 65, 85, WeaponTargeting::SingleTarget, 2, 15_000),
-            new WeaponType('carronade', 'Carronade', 85, 80, WeaponTargeting::DistinctTargets, 2, 18_000),
+            new WeaponType('carronade', 'Carronade', 130, 80, WeaponTargeting::DistinctTargets, 2, 18_000),
             new WeaponType('swivel-gun', 'Swivel Gun', 55, 100, WeaponTargeting::DistinctTargets, 2, 14_000),
-            new WeaponType('mortar', 'Mortar', 200, 55, WeaponTargeting::RandomTargets, 1, 20_000),
+            new WeaponType('mortar', 'Mortar', 375, 70, WeaponTargeting::RandomTargets, 1, 20_000),
             new WeaponType('bombard', 'Bombard', 65, 80, WeaponTargeting::AllEnemies, null, 25_000),
-            new WeaponType('scatter-cannon', 'Scatter Cannon', 50, 80, WeaponTargeting::RandomTargets, 3, 22_000),
-            new WeaponType('volley-cannon', 'Volley Cannon', 90, 60, WeaponTargeting::AllEnemies, null, 30_000),
+            new WeaponType('scatter-cannon', 'Scatter Cannon', 25, 70, WeaponTargeting::RandomTargets, 3, 22_000),
+            new WeaponType('volley-cannon', 'Volley Cannon', 110, 70, WeaponTargeting::AllEnemies, null, 30_000),
         ];
 
         // Per type, its designs from common to legendary as [id, name]. Ids are permanent; names may be revised.

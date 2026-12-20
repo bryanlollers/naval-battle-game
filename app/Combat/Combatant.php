@@ -17,10 +17,10 @@ final readonly class Combatant
     /** Hard caps on effective stats, in whole percentage points. */
     public const STAT_CAPS = [
         'accuracy' => 150,
-        'evasion' => 50,
+        'evasion' => 70,
         'criticalChance' => 50,
         'criticalDamage' => 250,
-        'criticalResistance' => 30,
+        'criticalResistance' => 50,
     ];
 
     /**
@@ -69,15 +69,15 @@ final readonly class Combatant
             designId: $design->id,
             shipType: $design->type,
             level: $level,
-            stats: self::effectiveStats($design->baseStats, $upgrades, $mastery),
+            stats: self::effectiveStats($design->type, $upgrades, $mastery),
             weapon: CombatWeapon::fromDesign($weapon, $enhancement),
             shipId: $shipId,
         );
     }
 
-    public static function effectiveStats(ShipStats $base, ShipUpgrades $upgrades, ?MasteryAllocations $mastery = null): ShipStats
+    public static function effectiveStats(ShipType $type, ShipUpgrades $upgrades, ?MasteryAllocations $mastery = null): ShipStats
     {
-        $stats = $upgrades->applyTo($base);
+        $stats = $upgrades->applyTo($type);
 
         return self::capped($mastery === null ? $stats : $mastery->applyTo($stats));
     }

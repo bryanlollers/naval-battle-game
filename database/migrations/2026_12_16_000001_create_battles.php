@@ -27,6 +27,7 @@ return new class extends Migration
             $table->unsignedInteger('xp_reward')->default(0);
             $table->unsignedInteger('gold_reward')->default(0);
             $table->unsignedTinyInteger('levels_gained')->default(0);
+            $table->unsignedInteger('repair_cost')->default(0);
             $table->timestamp('finished_at')->nullable();
             $table->timestamps();
         });

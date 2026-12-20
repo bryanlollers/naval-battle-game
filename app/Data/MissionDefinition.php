@@ -3,6 +3,7 @@
 namespace App\Data;
 
 use App\Enums\MissionType;
+use App\Enums\SalvageShipSize;
 use App\Enums\ShipFaction;
 use App\Enums\ShipType;
 use InvalidArgumentException;
@@ -10,10 +11,10 @@ use Random\Randomizer;
 
 final readonly class MissionDefinition
 {
-    /** Salvage dispatch durations in hours. */
-    public const SALVAGE_HOURS = [1, 2, 4, 8];
+    /** Salvage dispatch durations in days. */
+    public const SALVAGE_DAYS = [2, 4, 6, 8];
 
-    public const SALVAGE_GOLD_PER_TIER_HOUR = 3_000;
+    public const SALVAGE_GOLD_PER_TIER_DAY = 3_000;
 
     public const BATTLE_XP_PER_TIER = 100;
 
@@ -140,17 +141,17 @@ final readonly class MissionDefinition
         return $this->type !== MissionType::Boss;
     }
 
-    public function salvageGold(int $hours): int
+    public function salvageGold(int $days, SalvageShipSize $size): int
     {
         if ($this->type !== MissionType::Salvage) {
-            throw new InvalidArgumentException('Only salvage missions pay per hour.');
+            throw new InvalidArgumentException('Only salvage missions pay per day.');
         }
 
-        if (! in_array($hours, self::SALVAGE_HOURS, true)) {
-            throw new InvalidArgumentException('Salvage duration must be one of '.implode(', ', self::SALVAGE_HOURS).' hours.');
+        if (! in_array($days, self::SALVAGE_DAYS, true)) {
+            throw new InvalidArgumentException('Salvage duration must be one of '.implode(', ', self::SALVAGE_DAYS).' days.');
         }
 
-        return self::SALVAGE_GOLD_PER_TIER_HOUR * $this->tier * $hours;
+        return intdiv(self::SALVAGE_GOLD_PER_TIER_DAY * $this->tier * $days * $size->goldMultiplierPercent(), 100);
     }
 
     /**

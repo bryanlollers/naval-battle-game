@@ -64,7 +64,7 @@ export function SettingsPage({ playerName, onRename }: SettingsPageProps) {
 
     return <Panel>
         <form className="grid gap-6" onSubmit={(event) => void save(event)}>
-            <section className="grid gap-4" aria-labelledby="settings-account">
+            <section className="grid w-full max-w-sm gap-4" aria-labelledby="settings-account">
                 <h2 id="settings-account" className="text-xl font-bold">Account</h2>
                 <label className="grid gap-1 text-sm font-medium">
                     Email

@@ -69,7 +69,7 @@ export function Shop({ state, expedition, node, pending, onBuy, onLeave, onClose
     const ready = affordable && (target !== 'ship' && target !== 'replace' || shipId !== '');
 
     return <StopModal id="voyage-shop-heading" title="Trading Post" onClose={onClose}>
-        <p className="text-sm">Doubloons: <span className="font-semibold text-gold">{expedition.currency.toLocaleString()}</span></p>
+        <div className="text-sm">Doubloons: <span className="font-semibold text-gold">{expedition.currency.toLocaleString()}</span></div>
         <p className="text-sm text-muted">Spend your doubloons on as many wares as you can afford, then sail on.</p>
         <ul className="grid gap-2">
             {node.offer?.choices.map((option) => {
