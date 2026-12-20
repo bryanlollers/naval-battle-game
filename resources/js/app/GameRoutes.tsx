@@ -293,14 +293,14 @@ export function GameLayout({ returningFromBattle }: { returningFromBattle: boole
 
     const [completedEvents, setCompletedEvents] = useState<CompletedEvent[]>([]);
     useEffect(() => {
-        if (data === null) return;
+        if (data === null || !showBanner) return;
         const before = takeDaySnapshot(data);
         const fresh = before === null ? [] : completedActivities(before, data);
         fresh.push(...takeUnlockEvents(data));
         setCheckingActivities(false);
         if (fresh.length === 0) return;
         setCompletedEvents((current) => [...current, ...fresh.filter((event) => !current.some((shown) => shown.key === event.key))]);
-    }, [data]);
+    }, [data, showBanner]);
 
     const retry = () => { setError(''); setAttempt((current) => current + 1); };
 
