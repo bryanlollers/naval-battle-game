@@ -5,14 +5,10 @@ namespace App\Actions;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\ShipCatalog;
-use App\Catalogs\WeaponCatalog;
 use App\Combat\BattleState;
-use App\Combat\Combatant;
 use App\Combat\CombatEngine;
 use App\Combat\CombatEvent;
 use App\Combat\Side;
-use App\Data\ShipUpgrades;
-use App\Enums\ShipPart;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,7 +20,7 @@ final readonly class StartSimulatedBattle
     public function __construct(
         private CombatEngine $engine,
         private ShipCatalog $ships,
-        private WeaponCatalog $weapons,
+        private BuildSimulatedCombatant $buildCombatant,
         private BossCatalog $bosses,
         private BuildBossFleet $buildBossFleet,
         private CaptainSkillCatalog $skills,
@@ -53,7 +49,7 @@ final readonly class StartSimulatedBattle
             $skillIds = [$factionSkillId, ...$skillIds];
         }
 
-        $combatants = array_map(fn (array $ship, int $index) => $this->combatant($ship, Side::Player, $index + 1), $player, array_keys($player));
+        $combatants = array_map(fn (array $ship, int $index) => $this->buildCombatant->execute($ship, Side::Player, $index + 1), $player, array_keys($player));
         $bossSkills = [];
 
         if ($bossId !== null) {
@@ -64,7 +60,7 @@ final readonly class StartSimulatedBattle
             array_push($combatants, ...$fleet);
         } else {
             foreach ($enemy as $index => $ship) {
-                $combatants[] = $this->combatant($ship, Side::Enemy, $index + 1);
+                $combatants[] = $this->buildCombatant->execute($ship, Side::Enemy, $index + 1);
             }
         }
 
@@ -74,30 +70,5 @@ final readonly class StartSimulatedBattle
         }
 
         return [$state, $events];
-    }
-
-    /**
-     * One configured ship as it enters battle: upgrades applied and stats capped, the weapon at its enhancement.
-     *
-     * @param  array{name: string, designId: string, weaponId: string, enhancement: int, level: int, upgrades: array<string, int>}  $ship
-     */
-    public function combatant(array $ship, Side $side, int $position): Combatant
-    {
-        $field = "{$side->value}.".($position - 1);
-        $design = $this->ships->find($ship['designId']) ?? throw ValidationException::withMessages(["{$field}.designId" => 'Unknown ship design.']);
-        $weapon = $this->weapons->find($ship['weaponId']) ?? throw ValidationException::withMessages(["{$field}.weaponId" => 'Unknown weapon design.']);
-        $levels = array_map(fn (ShipPart $part) => $ship['upgrades'][$part->value] ?? 0, ShipPart::cases());
-
-        return Combatant::fromShip(
-            id: ($side === Side::Player ? 'p' : 'e').$position,
-            side: $side,
-            position: $position,
-            name: $ship['name'],
-            design: $design,
-            upgrades: new ShipUpgrades(...$levels),
-            weapon: $weapon,
-            enhancement: $ship['enhancement'],
-            level: $ship['level'],
-        );
     }
 }

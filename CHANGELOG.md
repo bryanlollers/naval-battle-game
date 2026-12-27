@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.1
+
+### Changed
+
+- When all salvage ships of a size are busy, the dispatch dialog shows which ship will be ready first and how many days remain.
+
+### Fixed
+
+- Day reports preserve construction, salvage and research progress when another tab has older data.
+- Completed salvage missions no longer appear again in later day reports. Ships sold before the report are excluded.
+
 ## 1.5.0
 
 ### Breaking changes

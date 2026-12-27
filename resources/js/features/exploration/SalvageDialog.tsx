@@ -20,6 +20,7 @@ const optionClass = 'relative flex cursor-pointer items-center gap-3 rounded-md 
     + 'has-disabled:cursor-not-allowed has-disabled:opacity-50';
 
 export function SalvageDialog({ mission, salvageShips, shipNames, currentDay, onConfirm, onClose }: SalvageDialogProps) {
+    const availableOnDay = (ship: SalvageShip) => ship.dispatch?.completesOnDay ?? ship.completesOnDay;
     const isReady = (ship: SalvageShip) => isSalvageShipBuilt(ship, currentDay) && ship.dispatch === null;
     const [selectedSize, setSelectedSize] = useState(salvageShips.find(isReady)?.size ?? null);
     const durations = [...new Set(mission.rewards.map((entry) => entry.days))];
@@ -58,9 +59,7 @@ export function SalvageDialog({ mission, salvageShips, shipNames, currentDay, on
             <div className="grid grid-cols-2 gap-2">
                 {salvageSizes.map((size) => {
                     const ships = salvageShips.filter((ship) => ship.size === size);
-                    const ready = ships.find(isReady);
-                    const ship = ready ?? ships[0];
-                    if (!ship) {
+                    if (ships.length === 0) {
                         return <div key={size} aria-disabled="true"
                             className="flex cursor-not-allowed items-center gap-3 rounded-md border border-dashed border-line bg-deep/60 px-3 py-2 opacity-50">
                             <SalvagePortrait size={size} className="w-12 shrink-0 opacity-40 grayscale" />
@@ -70,13 +69,17 @@ export function SalvageDialog({ mission, salvageShips, shipNames, currentDay, on
                             </span>
                         </div>;
                     }
+                    const ready = ships.find(isReady);
+                    const ship = ready ?? ships.reduce((a, b) => availableOnDay(a) <= availableOnDay(b) ? a : b);
                     return <label key={size} className={optionClass}>
                         <input type="radio" name="salvage-ship" className="sr-only" checked={selectedShip?.size === size} disabled={!ready}
                             onChange={() => setSelectedSize(size)} />
                         <SalvagePortrait size={size} className={`w-12 shrink-0 ${ready ? '' : 'opacity-60'}`} />
                         <span className="grid min-w-0">
                             <span className="font-semibold">{ship.name}</span>
-                            <span className="text-xs text-muted">{!ready && ships.length > 1 ? 'None available' : status(ship)}</span>
+                            <span className="text-xs text-muted">{!ready && ships.length > 1
+                                ? `None available · next in ${daysLabel(daysLeft(availableOnDay(ship), currentDay))}`
+                                : status(ship)}</span>
                         </span>
                     </label>;
                 })}

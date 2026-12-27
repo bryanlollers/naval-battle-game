@@ -3,6 +3,7 @@
 namespace App\Combat;
 
 use App\Data\BossSkill;
+use App\Enums\SkillModifier;
 use InvalidArgumentException;
 
 /**
@@ -70,6 +71,25 @@ final class BattleState
     public function effectsOn(string $id): array
     {
         return array_values(array_filter($this->effects, fn (Effect $effect) => $effect->combatantId === $id));
+    }
+
+    public function modifier(string $id, SkillModifier $modifier): int
+    {
+        return array_sum(array_map(fn (Effect $effect) => $effect->modifier($modifier), $this->effectsOn($id)));
+    }
+
+    public function isFocused(string $id): bool
+    {
+        return $this->modifier($id, SkillModifier::FocusedFire) > 0;
+    }
+
+    public function assertTargets(Combatant $actor, array $targets, int $needed): void
+    {
+        $valid = array_map(fn (Combatant $c) => $c->id, $this->surviving($actor->side->opponent()));
+
+        if (count($targets) !== $needed || count(array_unique($targets)) !== $needed || array_diff($targets, $valid) !== []) {
+            throw new InvalidCombatAction("Select exactly {$needed} surviving enemy target(s).");
+        }
     }
 
     /** @return array<string, mixed> */

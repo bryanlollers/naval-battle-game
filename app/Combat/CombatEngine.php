@@ -3,10 +3,8 @@
 namespace App\Combat;
 
 use App\Catalogs\CaptainSkillCatalog;
-use App\Data\BossSkill;
 use App\Data\CaptainSkill;
 use App\Enums\SkillModifier;
-use App\Enums\SkillTarget;
 use App\Enums\WeaponTargeting;
 use InvalidArgumentException;
 use Random\Randomizer;
@@ -33,14 +31,21 @@ final class CombatEngine
 
     public const MAX_HIT_CHANCE = 95;
 
-    /** @var list<CombatEvent> */
-    private array $events = [];
+    private CombatEventLog $log;
+
+    private DamageResolver $damage;
+
+    private SkillResolver $skillResolver;
 
     public function __construct(
         private CaptainSkillCatalog $skills = new CaptainSkillCatalog,
         private Randomizer $randomizer = new Randomizer,
         private ?EnemyAi $enemyAi = null,
-    ) {}
+    ) {
+        $this->log = new CombatEventLog;
+        $this->damage = new DamageResolver($randomizer, $this->log);
+        $this->skillResolver = new SkillResolver($skills, $this->log);
+    }
 
     /**
      * @param  list<Combatant>  $combatants
@@ -90,8 +95,8 @@ final class CombatEngine
             }
         }
 
-        $this->events = [];
-        $this->emit(CombatEventType::BattleStarted, [
+        $this->log->clear();
+        $this->log->emit(CombatEventType::BattleStarted, [
             'combatants' => array_values(array_map(fn (Combatant $c) => $c->toArray(), $byId)),
             'loadouts' => $sides,
             'maxRounds' => self::MAX_ROUNDS,
@@ -99,7 +104,7 @@ final class CombatEngine
         ]);
         $this->startRound($state);
 
-        return [$state, $this->flush()];
+        return [$state, $this->log->flush()];
     }
 
     private function initialHull(Combatant $combatant, array $initialHull): int
@@ -144,7 +149,7 @@ final class CombatEngine
             throw new InvalidCombatAction('The battle is over.');
         }
 
-        $this->events = [];
+        $this->log->clear();
         $actor = $state->active();
 
         match ($action->type) {
@@ -152,10 +157,10 @@ final class CombatEngine
             ActionType::Attack => $this->attack($state, $actor, $action->targets),
             ActionType::Defend => $this->defend($state, $actor),
             ActionType::Wait => $this->wait($state, $actor),
-            ActionType::Skill => $this->activateSkill($state, $actor, $action->skillId, $action->targets),
+            ActionType::Skill => $this->skillResolver->activate($state, $actor, $action->skillId, $action->targets),
         };
 
-        return $this->flush();
+        return $this->log->flush();
     }
 
     /**
@@ -170,8 +175,10 @@ final class CombatEngine
 
         while (! $state->isOver() && $state->active()?->side === Side::Enemy) {
             $actor = $state->active()->id;
-            // A flagship's boss skill activates at the start of its turn, before it chooses its action.
-            $skillEvents = [...$this->activateBossSkill($state, $state->active()), ...$this->activateEnemySkill($state, $state->active())];
+            $this->log->clear();
+            $this->skillResolver->activateBossSkill($state, $state->active());
+            $this->skillResolver->activateEnemySkill($state, $state->active());
+            $skillEvents = $this->log->flush();
             $action = $ai->choose($state);
             $resolved[] = new ResolvedAction($action, Side::Enemy, $actor, [...$skillEvents, ...$this->act($state, $action)]);
         }
@@ -187,24 +194,14 @@ final class CombatEngine
         return match ($weapon->targeting) {
             WeaponTargeting::SingleTarget => 1,
             WeaponTargeting::DistinctTargets => min($weapon->count ?? 1, count($state->surviving($actor->side->opponent()))),
-            WeaponTargeting::RandomTargets => $this->focused($state, $actor) ? 1 : 0,
+            WeaponTargeting::RandomTargets => $state->isFocused($actor->id) ? 1 : 0,
             WeaponTargeting::AllEnemies => 0,
         };
     }
 
-    /** Why the actor cannot activate the skill now, or null when it can (targets aside). */
     public function skillBlocker(BattleState $state, Combatant $actor, CaptainSkill $skill): ?string
     {
-        $side = $actor->side->value;
-
-        return match (true) {
-            ! in_array($skill->id, $state->loadouts[$side], true) => "{$skill->name} is not in the active loadout.",
-            in_array($skill->id, $state->usedSkills[$side], true) => "{$skill->name} has been used this battle.",
-            $state->skillThisTurn => 'A skill has already been used this turn.',
-            $skill->maxHullPercent !== null && $actor->stats->hullPoints * $skill->maxHullPercent < $state->hull[$actor->id] * 100 => "{$skill->name} needs hull at or below {$skill->maxHullPercent}%.",
-            $skill->requiredTargeting !== null && $actor->weapon->targeting !== $skill->requiredTargeting => "{$skill->name} needs a {$skill->requiredTargeting->value} weapon.",
-            default => null,
-        };
+        return $this->skillResolver->blocker($state, $actor, $skill);
     }
 
     /** A ship may Wait once per round, not as the last ship to act, and not after activating a skill this turn. */
@@ -213,29 +210,23 @@ final class CombatEngine
         return count($state->queue) > 1 && ! in_array($state->queue[0], $state->waited, true) && ! $state->skillThisTurn;
     }
 
-    /** Sum of one modifier over the effects on a combatant. */
-    public function modifier(BattleState $state, string $id, SkillModifier $modifier): int
-    {
-        return array_sum(array_map(fn (Effect $effect) => $effect->modifier($modifier), $state->effectsOn($id)));
-    }
-
     /** @param  list<string>  $targets */
     private function attack(BattleState $state, Combatant $actor, array $targets): void
     {
-        $this->assertTargets($state, $actor, $targets, $this->attackTargetsToSelect($state, $actor));
+        $state->assertTargets($actor, $targets, $this->attackTargetsToSelect($state, $actor));
 
-        $this->emit(CombatEventType::AttackStarted, ['attacker' => $actor->id, 'weapon' => $actor->weapon->designId, 'targets' => $targets]);
-        $this->fire($state, $actor, $targets, 100, null);
+        $this->log->emit(CombatEventType::AttackStarted, ['attacker' => $actor->id, 'weapon' => $actor->weapon->designId, 'targets' => $targets]);
+        $this->damage->fire($state, $actor, $targets, 100, null);
 
         // Rapid Reload: a follow-up volley along the weapon's normal targeting, at reduced damage.
         foreach ($state->effectsOn($actor->id) as $effect) {
             $percent = $effect->modifier(SkillModifier::FollowUpVolley);
             if ($percent > 0 && $state->surviving($actor->side->opponent()) !== []) {
-                $this->emit(CombatEventType::AttackStarted, [
+                $this->log->emit(CombatEventType::AttackStarted, [
                     'attacker' => $actor->id, 'weapon' => $actor->weapon->designId, 'targets' => $targets,
                     'skill' => $effect->skillId, 'damagePercent' => $percent,
                 ]);
-                $this->fire($state, $actor, $targets, $percent, $effect->skillId);
+                $this->damage->fire($state, $actor, $targets, $percent, $effect->skillId);
             }
         }
 
@@ -244,104 +235,10 @@ final class CombatEngine
         $this->endTurn($state, $actor);
     }
 
-    /** @param  list<string>  $targets */
-    private function fire(BattleState $state, Combatant $actor, array $targets, int $percent, ?string $skillId): void
-    {
-        $weapon = $actor->weapon;
-        $count = $weapon->count ?? 1;
-        $opponent = $actor->side->opponent();
-        $focus = $weapon->targeting === WeaponTargeting::RandomTargets && $this->focused($state, $actor) ? $targets[0] : null;
-
-        $picks = match ($weapon->targeting) {
-            WeaponTargeting::SingleTarget => array_fill(0, $count, $targets[0]),
-            WeaponTargeting::DistinctTargets => $targets,
-            WeaponTargeting::RandomTargets => array_fill(0, $count, $focus),
-            WeaponTargeting::AllEnemies => array_map(fn (Combatant $c) => $c->id, $state->surviving($opponent)),
-        };
-
-        foreach ($picks as $targetId) {
-            if ($targetId === null) {
-                $pool = $state->surviving($opponent);
-                if ($pool === []) {
-                    break;
-                }
-                $targetId = $pool[$this->randomizer->getInt(0, count($pool) - 1)]->id;
-            }
-
-            // Hits on a ship that has already sunk are lost; selected targets are not replaced.
-            if ($state->afloat($targetId)) {
-                $this->resolveHit($state, $actor, $state->combatant($targetId), $percent, $skillId);
-            }
-        }
-    }
-
-    private function resolveHit(BattleState $state, Combatant $attacker, Combatant $target, int $percent, ?string $skillId): void
-    {
-        $a = $attacker->stats;
-        $t = $target->stats;
-        $hit = ['attacker' => $attacker->id, 'target' => $target->id, 'skill' => $skillId];
-
-        $accuracy = max(0, $a->accuracy + $this->modifier($state, $attacker->id, SkillModifier::Accuracy));
-        $evasion = max(0, $t->evasion + $this->modifier($state, $target->id, SkillModifier::Evasion));
-        $levelModifier = LevelGap::accuracyModifier($attacker->level, $target->level);
-        $hitChance = self::clamp($accuracy * $attacker->weapon->accuracy / 100 - $evasion + $levelModifier, self::MIN_HIT_CHANCE, self::MAX_HIT_CHANCE) / 100;
-
-        if ($this->randomizer->nextFloat() >= $hitChance) {
-            $this->emit(CombatEventType::AttackMissed, $hit);
-
-            return;
-        }
-
-        $critical = $this->randomizer->nextFloat() < self::clamp($a->criticalChance * (1 - $t->criticalResistance / 100), 0, 100) / 100;
-        $damage = ($a->attack + $attacker->weapon->damage) * $percent / 100;
-        if ($critical) {
-            $damage *= $a->criticalDamage / 100;
-        }
-        $defense = $t->defense * (1 - self::clamp($this->modifier($state, $attacker->id, SkillModifier::ArmorIgnored), 0, 100) / 100);
-        $damage *= 100 / (100 + $defense);
-        $damage *= max(0, 1 + $this->modifier($state, $attacker->id, SkillModifier::DamageDealt) / 100);
-        $damage *= max(0, 1 + $this->modifier($state, $target->id, SkillModifier::DamageTaken) / 100);
-        if (in_array($target->id, $state->defending, true)) {
-            $damage *= 1 - self::DEFEND_REDUCTION_PERCENT / 100;
-        }
-        $damage *= LevelGap::damageMultiplier($attacker->level, $target->level);
-        $damage = max(1, (int) round($damage));
-
-        $this->emit(CombatEventType::AttackHit, [...$hit, 'critical' => $critical]);
-        if ($critical) {
-            $this->emit(CombatEventType::CriticalHit, $hit);
-        }
-
-        $dealt = min($damage, $state->hull[$target->id]);
-        $state->hull[$target->id] -= $dealt;
-        $this->emit(CombatEventType::DamageApplied, ['target' => $target->id, 'amount' => $damage, 'hull' => $state->hull[$target->id]]);
-
-        // Soul Harvest: heal by a share of the hull actually removed (overkill excluded), up to maximum hull.
-        $lifeSteal = $this->modifier($state, $attacker->id, SkillModifier::LifeSteal);
-        if ($lifeSteal > 0 && $state->afloat($attacker->id)) {
-            $restored = min($a->hullPoints - $state->hull[$attacker->id], (int) round($dealt * $lifeSteal / 100));
-            if ($restored > 0) {
-                $state->hull[$attacker->id] += $restored;
-                $this->emit(CombatEventType::HealingApplied, ['target' => $attacker->id, 'amount' => $restored, 'hull' => $state->hull[$attacker->id]]);
-            }
-        }
-
-        if ($state->hull[$target->id] === 0) {
-            $this->destroy($state, $target);
-        }
-    }
-
-    private function destroy(BattleState $state, Combatant $target): void
-    {
-        $state->queue = array_values(array_diff($state->queue, [$target->id]));
-        $state->effects = array_values(array_filter($state->effects, fn (Effect $effect) => $effect->combatantId !== $target->id));
-        $this->emit(CombatEventType::ShipDestroyed, ['combatant' => $target->id]);
-    }
-
     private function defend(BattleState $state, Combatant $actor): void
     {
         $state->defending[] = $actor->id;
-        $this->emit(CombatEventType::ShipDefended, ['combatant' => $actor->id, 'reductionPercent' => self::DEFEND_REDUCTION_PERCENT]);
+        $this->log->emit(CombatEventType::ShipDefended, ['combatant' => $actor->id, 'reductionPercent' => self::DEFEND_REDUCTION_PERCENT]);
         $this->endTurn($state, $actor);
     }
 
@@ -354,117 +251,8 @@ final class CombatEngine
         array_shift($state->queue);
         $state->queue[] = $actor->id;
         $state->waited[] = $actor->id;
-        $this->emit(CombatEventType::ShipWaited, ['combatant' => $actor->id]);
-        $this->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
-    }
-
-    /**
-     * The flagship activates at most one unused boss skill whose hull threshold it has reached: the highest threshold
-     * first. It does not consume the turn. Remaining eligible skills wait for later turns.
-     *
-     * @return list<CombatEvent>
-     */
-    private function activateBossSkill(BattleState $state, Combatant $actor): array
-    {
-        $this->events = [];
-        $eligible = array_filter(
-            $state->bossSkills[$actor->id] ?? [],
-            fn (BossSkill $skill) => ! in_array($skill->id, $state->usedSkills[$actor->side->value], true)
-                && $actor->stats->hullPoints * $skill->hullThreshold >= $state->hull[$actor->id] * 100,
-        );
-
-        if ($eligible === [] || ! $state->afloat($actor->id)) {
-            return [];
-        }
-
-        usort($eligible, fn (BossSkill $a, BossSkill $b) => $b->hullThreshold <=> $a->hullThreshold);
-        $skill = $eligible[0];
-
-        $state->usedSkills[$actor->side->value][] = $skill->id;
-        $state->skillThisTurn = true;
-        $this->emit(CombatEventType::SkillActivated, ['combatant' => $actor->id, 'skill' => $skill->id, 'targets' => [], 'name' => $skill->name]);
-        $this->applySkillEffects($state, $skill->id, $skill->healPercent, $skill->modifiers, $skill->duration, match ($skill->target) {
-            SkillTarget::Allies => $state->surviving($actor->side),
-            default => [$actor],
-        });
-
-        return $this->flush();
-    }
-
-    private function activateEnemySkill(BattleState $state, Combatant $actor): array
-    {
-        if ($state->round < self::ENEMY_SKILL_ROUND || ! $state->afloat($actor->id)) {
-            return [];
-        }
-
-        foreach ($state->loadouts[Side::Enemy->value] as $skillId) {
-            $skill = $this->skills->find($skillId);
-            if ($skill === null || $skill->target === SkillTarget::Enemy || $this->skillBlocker($state, $actor, $skill) !== null) {
-                continue;
-            }
-
-            $this->events = [];
-            $this->activateSkill($state, $actor, $skill->id, []);
-
-            return $this->flush();
-        }
-
-        return [];
-    }
-
-    /**
-     * @param  array<string, int>  $modifiers
-     * @param  list<Combatant>  $recipients
-     */
-    private function applySkillEffects(BattleState $state, string $skillId, int $healPercent, array $modifiers, ?int $duration, array $recipients): void
-    {
-        if ($healPercent > 0) {
-            foreach ($recipients as $recipient) {
-                $max = $recipient->stats->hullPoints;
-                $restored = min($max - $state->hull[$recipient->id], (int) round($max * $healPercent / 100));
-                $state->hull[$recipient->id] += $restored;
-                $this->emit(CombatEventType::HealingApplied, ['target' => $recipient->id, 'amount' => $restored, 'hull' => $state->hull[$recipient->id]]);
-            }
-        }
-
-        if ($modifiers === []) {
-            return;
-        }
-
-        foreach ($recipients as $recipient) {
-            // Identical effects do not stack: reapplying refreshes the duration.
-            $state->effects = array_values(array_filter(
-                $state->effects,
-                fn (Effect $effect) => ! ($effect->combatantId === $recipient->id && $effect->skillId === $skillId),
-            ));
-            $effect = new Effect($recipient->id, $skillId, $modifiers, $duration);
-            $state->effects[] = $effect;
-            $this->emit(CombatEventType::EffectApplied, ['target' => $recipient->id, 'skill' => $skillId, 'modifiers' => $modifiers, 'turns' => $effect->turnsLeft]);
-        }
-    }
-
-    /** @param  list<string>  $targets */
-    private function activateSkill(BattleState $state, Combatant $actor, string $skillId, array $targets): void
-    {
-        $skill = $this->skills->find($skillId) ?? throw new InvalidCombatAction("Unknown skill [{$skillId}].");
-        $blocker = $this->skillBlocker($state, $actor, $skill);
-        if ($blocker !== null) {
-            throw new InvalidCombatAction($blocker);
-        }
-        $this->assertTargets($state, $actor, $targets, $skill->target === SkillTarget::Enemy ? 1 : 0);
-
-        $state->usedSkills[$actor->side->value][] = $skill->id;
-        $state->skillThisTurn = true;
-        $this->emit(CombatEventType::SkillActivated, ['combatant' => $actor->id, 'skill' => $skill->id, 'targets' => $targets]);
-
-        $recipients = match ($skill->target) {
-            SkillTarget::Self => [$actor],
-            SkillTarget::Enemy => [$state->combatant($targets[0])],
-            SkillTarget::Allies => $state->surviving($actor->side),
-            SkillTarget::Enemies => $state->surviving($actor->side->opponent()),
-        };
-        $untilAttack = isset($skill->modifiers[SkillModifier::FollowUpVolley->value]) || isset($skill->modifiers[SkillModifier::FocusedFire->value]);
-        $this->applySkillEffects($state, $skill->id, $skill->healPercent, $skill->modifiers, $untilAttack ? null : $skill->duration, $recipients);
+        $this->log->emit(CombatEventType::ShipWaited, ['combatant' => $actor->id]);
+        $this->log->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
     }
 
     /** Attack and Defend complete the actor's turn: its timed effects lose a turn, then the next combatant acts. */
@@ -481,7 +269,7 @@ final class CombatEngine
 
         $state->skillThisTurn = false;
         $state->queue = array_values(array_diff($state->queue, [$actor->id]));
-        $this->emit(CombatEventType::TurnEnded, ['combatant' => $actor->id]);
+        $this->log->emit(CombatEventType::TurnEnded, ['combatant' => $actor->id]);
 
         if ($state->surviving(Side::Enemy) === []) {
             $this->finish($state, BattleOutcome::Victory);
@@ -495,7 +283,7 @@ final class CombatEngine
                 $this->startRound($state);
             }
         } else {
-            $this->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
+            $this->log->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
         }
     }
 
@@ -506,15 +294,15 @@ final class CombatEngine
     private function startRound(BattleState $state): void
     {
         $order = [...$state->surviving(Side::Player), ...$state->surviving(Side::Enemy)];
-        $speed = fn (Combatant $c) => $c->stats->speed * max(0, 100 + $this->modifier($state, $c->id, SkillModifier::Speed));
+        $speed = fn (Combatant $c) => $c->stats->speed * max(0, 100 + $state->modifier($c->id, SkillModifier::Speed));
         usort($order, fn (Combatant $a, Combatant $b) => $speed($b) <=> $speed($a));
 
         $state->queue = array_map(fn (Combatant $c) => $c->id, $order);
         $state->defendedLastRound = $state->round === 1 ? [] : $state->defending;
         $state->defending = [];
         $state->waited = [];
-        $this->emit(CombatEventType::RoundStarted, ['round' => $state->round, 'queue' => $state->queue]);
-        $this->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
+        $this->log->emit(CombatEventType::RoundStarted, ['round' => $state->round, 'queue' => $state->queue]);
+        $this->log->emit(CombatEventType::TurnStarted, ['combatant' => $state->queue[0], 'round' => $state->round]);
     }
 
     private function finish(BattleState $state, BattleOutcome $outcome): void
@@ -524,7 +312,7 @@ final class CombatEngine
         $state->defending = [];
         $state->effects = [];
         $state->skillThisTurn = false;
-        $this->emit(CombatEventType::BattleEnded, ['outcome' => $outcome->value, 'round' => $state->round, 'hull' => $state->hull]);
+        $this->log->emit(CombatEventType::BattleEnded, ['outcome' => $outcome->value, 'round' => $state->round, 'hull' => $state->hull]);
     }
 
     /** @param  callable(Effect): bool  $expires */
@@ -533,46 +321,11 @@ final class CombatEngine
         $kept = [];
         foreach ($state->effects as $effect) {
             if ($expires($effect)) {
-                $this->emit(CombatEventType::EffectExpired, ['target' => $effect->combatantId, 'skill' => $effect->skillId, 'reason' => $reason]);
+                $this->log->emit(CombatEventType::EffectExpired, ['target' => $effect->combatantId, 'skill' => $effect->skillId, 'reason' => $reason]);
             } else {
                 $kept[] = $effect;
             }
         }
         $state->effects = $kept;
-    }
-
-    /** @param  list<string>  $targets */
-    private function assertTargets(BattleState $state, Combatant $actor, array $targets, int $needed): void
-    {
-        $valid = array_map(fn (Combatant $c) => $c->id, $state->surviving($actor->side->opponent()));
-
-        if (count($targets) !== $needed || count(array_unique($targets)) !== $needed || array_diff($targets, $valid) !== []) {
-            throw new InvalidCombatAction("Select exactly {$needed} surviving enemy target(s).");
-        }
-    }
-
-    /** Focused Assault sends every random hit of the next attack at one selected enemy. */
-    private function focused(BattleState $state, Combatant $actor): bool
-    {
-        return $this->modifier($state, $actor->id, SkillModifier::FocusedFire) > 0;
-    }
-
-    /** @param  array<string, mixed>  $payload */
-    private function emit(CombatEventType $type, array $payload): void
-    {
-        $this->events[] = new CombatEvent($type, $payload);
-    }
-
-    /** @return list<CombatEvent> */
-    private function flush(): array
-    {
-        [$events, $this->events] = [$this->events, []];
-
-        return $events;
-    }
-
-    private static function clamp(float|int $value, float|int $min, float|int $max): float|int
-    {
-        return min($max, max($min, $value));
     }
 }

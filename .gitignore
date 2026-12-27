@@ -27,5 +27,7 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /.agents
+/.claude
 AGENTS.md
+CLAUDE.md
 /references/plans/

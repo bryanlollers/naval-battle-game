@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
+import { takeDayReport, type CompletedEvent } from './dayReport';
 import { GameBanner } from './GameBanner';
 import { CaptainsQuartersPage } from '../features/captains-quarters/CaptainsQuartersPage';
 import type { Skills } from '../features/captains-quarters/skillData';
@@ -15,7 +16,6 @@ import { ShipsPage, underConstruction } from '../features/ship-management/ShipsP
 import { FoundryPage } from '../features/foundry/FoundryPage';
 import { ShipyardPage } from '../features/shipyard/ShipyardPage';
 import { WeaponsPage } from '../features/weapon-management/WeaponsPage';
-import { rarities } from '../shared/weaponData';
 import type { Foundry, Weapon } from '../shared/weaponData';
 import { ImageGate } from '../shared/imageLoading';
 import { errorMessage, request, requestPrefetched } from '../shared/request';
@@ -33,7 +33,6 @@ interface GameData {
     weapons: Weapon[];
     fleets: Fleet[];
     salvageShips: SalvageShip[];
-    /** Ships in the active battle. */
     battleShipIds: number[];
     maxFleets: number;
     maxSalvageShips: number;
@@ -44,13 +43,8 @@ interface GameData {
     skills: Skills;
 }
 
-/**
- * What a change sends back: only the sections it touched. Ships and weapons hold just the changed entries, merged by id;
- * the other sections are whole.
- */
 type GameUpdate = Partial<Pick<GameData, 'player' | 'ships' | 'weapons' | 'fleets' | 'skills' | 'salvageShips'>>;
 
-/** Replace entries by id and add new ones, keeping the list in id order like the server sends it. */
 function mergeById<T extends { id: number }>(list: T[], changed: T[] | undefined) {
     if (!changed?.length) return list;
     const byId = new Map(list.map((entry) => [entry.id, entry]));
@@ -86,7 +80,6 @@ const placeholderData: GameData = {
     skills: { catalog: [], factionSkill: null, loadouts: [], activeLoadout: 1, maxLoadoutSkills: 0 },
 };
 
-/** Banner title of each game page, by path. */
 const pageTitles: Record<string, string> = {
     '/port': 'Port',
     '/ships': 'Ship Management',
@@ -106,7 +99,6 @@ const pageTitles: Record<string, string> = {
 
 interface GameContext {
     data: GameData;
-    /** Ships that have finished construction, and the weapons not held by an unfinished ship. */
     builtShips: Ship[];
     usableWeapons: Weapon[];
     renameShip: (id: number, name: string) => void;
@@ -131,30 +123,7 @@ interface GameContext {
     allocateMastery: (allocations: MasteryDraft) => Promise<void>;
     resetMastery: (shipType: MasteryShipType | 'all') => Promise<void>;
     setGold: (gold: number) => void;
-    /** Reload the player's data, e.g. after a battle advanced the day. */
     reload: () => void;
-}
-
-function takeFreshUnlocks(kind: string, playerId: number, ids: string[]): Set<string> {
-    try {
-        const key = `seen-${kind}:${playerId}`;
-        const saved = localStorage.getItem(key);
-        const parsed: unknown = saved === null ? [] : JSON.parse(saved);
-        const seen = new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
-        const fresh = ids.filter((id) => !seen.has(id));
-        if (saved === null || fresh.length > 0) localStorage.setItem(key, JSON.stringify([...seen, ...fresh]));
-        return new Set(saved === null ? [] : fresh);
-    } catch {
-        return new Set();
-    }
-}
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-interface CompletedEvent {
-    key: string;
-    title: string;
-    message: string;
 }
 
 function CompletedEventsModal({ day, events, onClose }: { day: number; events: CompletedEvent[]; onClose: () => void }) {
@@ -173,81 +142,6 @@ function CompletedEventsModal({ day, events, onClose }: { day: number; events: C
     </Modal>;
 }
 
-type DaySnapshot = {
-    player: Pick<GameData['player'], 'currentDay'>;
-    ships: Pick<Ship, 'id' | 'name' | 'completesOnDay'>[];
-    salvageShips: SalvageShip[];
-    skills: { catalog: Pick<Skills['catalog'][number], 'id' | 'name' | 'state'>[] };
-};
-
-const daySnapshotKey = (playerId: number) => `day-snapshot:${playerId}`;
-
-function takeDaySnapshot(data: GameData): DaySnapshot | null {
-    const key = daySnapshotKey(data.player.id);
-    let saved: DaySnapshot | null = null;
-    try {
-        const stored = localStorage.getItem(key);
-        saved = stored === null ? null : JSON.parse(stored) as DaySnapshot;
-        const snapshot: DaySnapshot = {
-            player: { currentDay: data.player.currentDay },
-            ships: data.ships.map(({ id, name, completesOnDay }) => ({ id, name, completesOnDay })),
-            salvageShips: data.salvageShips,
-            skills: { catalog: data.skills.catalog.map(({ id, name, state }) => ({ id, name, state })) },
-        };
-        localStorage.setItem(key, JSON.stringify(snapshot));
-    } catch {
-        return null;
-    }
-    return saved;
-}
-
-function completedActivities(before: DaySnapshot, after: DaySnapshot): CompletedEvent[] {
-    const day = after.player.currentDay;
-    if (day <= before.player.currentDay) return [];
-    const wasBuilding = (completesOnDay: number) => before.player.currentDay < completesOnDay && day >= completesOnDay;
-    const learned = new Set(after.skills.catalog.filter((skill) => skill.state === 'learned').map((skill) => skill.id));
-    return [
-        ...before.ships.filter((ship) => wasBuilding(ship.completesOnDay))
-            .map((ship) => ({ key: `build:${ship.id}`, title: 'Ship Built', message: `${ship.name} is ready to join a fleet.` })),
-        ...before.salvageShips.filter((ship) => wasBuilding(ship.completesOnDay))
-            .map((ship) => ({ key: `salvage-build:${ship.id}`, title: 'Ship Built', message: `${ship.name} is ready to salvage.` })),
-        ...before.salvageShips.flatMap((ship) => ship.dispatch && ship.dispatch.completesOnDay <= day ? [{
-            key: `salvage:${ship.id}:${ship.dispatch.missionId}:${ship.dispatch.completesOnDay}`,
-            title: 'Salvage Complete',
-            message: `${ship.name} has returned from ${ship.dispatch.regionName} with ${ship.dispatch.gold.toLocaleString()} gold.`,
-        }] : []),
-        ...before.skills.catalog.filter((skill) => skill.state === 'researching' && learned.has(skill.id))
-            .map((skill) => ({ key: `research:${skill.id}`, title: 'Research Complete', message: `${skill.name} is learned.` })),
-    ];
-}
-
-function takeUnlockEvents(data: GameData): CompletedEvent[] {
-    const events: CompletedEvent[] = [];
-    const freshDesigns = takeFreshUnlocks('foundry-designs', data.player.id, data.foundry.designs.map((design) => design.designId));
-    if (freshDesigns.size > 0) {
-        const freshRarities = rarities.filter((rarity) => data.foundry.designs
-            .some((design) => design.rarity === rarity && freshDesigns.has(design.designId))).map(capitalize);
-        events.push({
-            key: `weapons:${[...freshDesigns].join(',')}`,
-            title: 'New Weapons Available',
-            message: `${freshRarities.join(', ')} weapons are now for sale in the Foundry.`,
-        });
-    }
-    const unlockedSkills = data.skills.catalog.filter((skill) => skill.state !== 'locked');
-    const freshSkillIds = takeFreshUnlocks('research', data.player.id, unlockedSkills.map((skill) => skill.id));
-    const freshSkills = unlockedSkills.filter((skill) => freshSkillIds.has(skill.id));
-    if (freshSkills.length > 0) {
-        const others = freshSkills.length - 1;
-        events.push({
-            key: `skills:${[...freshSkillIds].join(',')}`,
-            title: 'New Research Unlocked',
-            message: `${freshSkills[0].name}${others > 0 ? ` and ${others} more` : ''} can be researched in the Captain’s Quarters.`,
-        });
-    }
-    return events;
-}
-
-/** Layout route for the signed-in game pages: loads the player's data once and shares it with every page. */
 function showActivityCheck(dialog: HTMLDialogElement | null) {
     if (!dialog) return;
     dialog.showModal();
@@ -270,9 +164,7 @@ export function GameLayout({ returningFromBattle }: { returningFromBattle: boole
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
     const title = pageTitles[pathname] ?? 'Naval Battle';
-    // A battle fills the screen: no banner.
     const showBanner = pathname !== '/battle';
-    // Stable so pages can depend on it in effects.
     const setGold = useCallback((gold: number) => {
         setData((current) => current && current.player.gold !== gold ? { ...current, player: { ...current.player, gold } } : current);
     }, []);
@@ -294,9 +186,7 @@ export function GameLayout({ returningFromBattle }: { returningFromBattle: boole
     const [completedEvents, setCompletedEvents] = useState<CompletedEvent[]>([]);
     useEffect(() => {
         if (data === null || !showBanner) return;
-        const before = takeDaySnapshot(data);
-        const fresh = before === null ? [] : completedActivities(before, data);
-        fresh.push(...takeUnlockEvents(data));
+        const fresh = takeDayReport(data);
         setCheckingActivities(false);
         if (fresh.length === 0) return;
         setCompletedEvents((current) => [...current, ...fresh.filter((event) => !current.some((shown) => shown.key === event.key))]);
@@ -486,7 +376,6 @@ export function ShipyardRoute() {
 
 export function FoundryRoute() {
     const { data, builtShips, buyWeapon, enhanceWeapon } = useGame();
-    // Sent from Weapons Management: open the Upgrade tab on that weapon.
     const weaponId = (useLocation().state as { upgradeWeaponId?: number } | null)?.upgradeWeaponId ?? null;
     return <FoundryPage foundry={data.foundry} weapons={inventoryWeapons(data)} ships={builtShips} gold={data.player.gold} locked={lockedShips(data)}
         inventoryFull={inventoryWeapons(data).length >= data.inventoryCapacity} inventoryCapacity={data.inventoryCapacity} onBuy={buyWeapon} onEnhance={enhanceWeapon} initialUpgradeWeaponId={weaponId} />;
@@ -510,7 +399,6 @@ export function ExplorationRoute() {
 export function ChallengesRoute() {
     const { data, setGold } = useGame();
     const navigate = useNavigate();
-    // After a challenge battle the page reopens on the faction just fought.
     const initialFactionId = new URLSearchParams(useLocation().search).get('faction');
     return <ChallengesPage initialFactionId={initialFactionId} playerFactionId={data.player.faction.id}
         onGold={setGold} onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
@@ -521,15 +409,12 @@ export function ExpeditionRoute() {
     return <ExpeditionPage onBattle={(battleId) => navigate('/battle', { state: { battleId } })} />;
 }
 
-// The battle pulls in PixiJS: load it only when a battle opens, so the other pages start without it.
 const BattlePage = lazy(() => import('../features/combat/BattlePage').then((module) => ({ default: module.BattlePage })));
 
 export function BattleRoute() {
     const navigate = useNavigate();
-    // The battle just started, when a mission page sent the player here; otherwise the one in progress.
     const battleId = (useLocation().state as { battleId?: number } | null)?.battleId ?? null;
     return <Suspense fallback={<p className="text-muted" role="status">Loading Battle…</p>}>
-        {/* Keyed by the requested battle, so moving between two battles in history starts a fresh view. */}
         <BattlePage key={battleId ?? 'active'} battleId={battleId} onExit={(exit) => {
             const dayAdvanced = !!exit?.outcome && exit.outcome !== 'escaped' && !exit.expedition;
             const destination = exit?.expedition ? '/expedition'

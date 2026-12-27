@@ -15,6 +15,7 @@ app/
 ├── Http/
 │   ├── Controllers/      # Controllers, extending the base Controller
 │   ├── Middleware/       # Custom middleware (RequirePlayer, ...)
+│   ├── Presenters/       # Response assembly shared by controllers (GamePresenter, ...)
 │   └── Requests/         # Form requests, when validation outgrows the controller
 ├── Models/               # Eloquent models (User, Player, OwnedShip, FleetSlot, ...)
 └── Providers/
@@ -32,6 +33,7 @@ app/
 
 - Business rules live in Actions and Models, not in controllers.
 - Controllers validate input, call an Action and return a response.
+- Presenters build response arrays from models and catalogs, so a full load and partial updates share the same serialization. They hold no business rules.
 - Static game definitions (ships, weapons, stats) live in Catalogs and Enums, not in the database. The database stores only player-owned state and references catalog entries by string id (`design_id`, `weapon_design_id`).
 - Value objects in `Data/` are `final readonly` and validate their own invariants in the constructor.
 - Put limits and balancing numbers in named constants or enum methods (`ShipUpgrades::MAX_LEVEL`, `WeaponDesign::MAX_ENHANCEMENT`, `ShipPart::bonusPercentPerLevel()`), never as repeated literals.

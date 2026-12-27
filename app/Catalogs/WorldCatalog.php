@@ -2,9 +2,13 @@
 
 namespace App\Catalogs;
 
+use App\Data\CaptainSkill;
+use App\Data\MissionDefinition;
 use App\Data\SeaDefinition;
 use App\Data\SubareaDefinition;
+use App\Data\WeaponDesign;
 use App\Enums\SeaDanger;
+use LogicException;
 
 final readonly class WorldCatalog
 {
@@ -84,6 +88,25 @@ final readonly class WorldCatalog
     public function findSubarea(string $id): ?SubareaDefinition
     {
         return $this->subareas[$id] ?? null;
+    }
+
+    public function missionMinLevel(MissionDefinition $mission): int
+    {
+        return ($this->findSubarea($mission->subareaId ?? '') ?? throw new LogicException('Unknown mission subarea.'))->minLevel;
+    }
+
+    public function weaponUnlockSea(WeaponDesign $design): SeaDefinition
+    {
+        return $this->findSea($design->rarity->unlockSeaId()) ?? throw new LogicException('Unknown rarity unlock sea.');
+    }
+
+    public function skillResearchSea(CaptainSkill $skill): ?SeaDefinition
+    {
+        if ($skill->seaId === null) {
+            return null;
+        }
+
+        return $this->findSea($skill->seaId) ?? throw new LogicException('Unknown skill research sea.');
     }
 
     public function startingSea(): SeaDefinition
