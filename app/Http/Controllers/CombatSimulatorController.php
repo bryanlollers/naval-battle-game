@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\BuildSimulatedCombatant;
 use App\Actions\StartSimulatedBattle;
 use App\Catalogs\BossCatalog;
 use App\Catalogs\PlayerProgressionCatalog;
@@ -77,12 +78,12 @@ class CombatSimulatorController extends Controller implements HasMiddleware
     }
 
     /** Each configured ship's battle stats and weapon damage, as the engine will use them. */
-    public function preview(Request $request, StartSimulatedBattle $start): JsonResponse
+    public function preview(Request $request, BuildSimulatedCombatant $buildCombatant): JsonResponse
     {
         $data = $request->validate([...$this->fleetRules('player', 0), ...$this->fleetRules('enemy', 0)]);
 
-        return response()->json(array_map(fn (Side $side) => array_map(function (array $ship, int $index) use ($start, $side): array {
-            $combatant = $start->combatant($ship, $side, $index + 1);
+        return response()->json(array_map(fn (Side $side) => array_map(function (array $ship, int $index) use ($buildCombatant, $side): array {
+            $combatant = $buildCombatant->execute($ship, $side, $index + 1);
 
             return ['stats' => $combatant->stats, 'weaponDamage' => round($combatant->weapon->damage, 1)];
         }, $data[$side->value] ?? [], array_keys($data[$side->value] ?? [])), ['player' => Side::Player, 'enemy' => Side::Enemy]));

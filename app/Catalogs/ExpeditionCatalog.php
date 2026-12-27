@@ -407,14 +407,21 @@ final readonly class ExpeditionCatalog
     public function fleetBonuses(int $act, ?string $specialization, array $modifiers): array
     {
         $bonuses = $this->enemyBonuses($act);
-        $effects = [...($specialization === null ? [] : [self::SPECIALIZATIONS[$specialization]]), ...array_map(fn (string $id) => self::FLEET_MODIFIERS[$id], $modifiers)];
-        foreach ($effects as $effect) {
-            foreach ($effect as $stat => $value) {
+        foreach ($this->bonusEffects($specialization, $modifiers) as $bonus) {
+            foreach ($bonus['effects'] as $stat => $value) {
                 $bonuses[$stat] += $value;
             }
         }
 
         return $bonuses;
+    }
+
+    public function bonusEffects(?string $specialization, array $modifiers): array
+    {
+        return [
+            ...($specialization === null ? [] : [['id' => $specialization, 'kind' => 'specialization', 'effects' => self::SPECIALIZATIONS[$specialization]]]),
+            ...array_map(fn (string $id) => ['id' => $id, 'kind' => 'modifier', 'effects' => self::FLEET_MODIFIERS[$id]], $modifiers),
+        ];
     }
 
     public function eliteEscortsRemoved(int $act, int $layer): int

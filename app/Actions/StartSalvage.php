@@ -43,7 +43,7 @@ final readonly class StartSalvage
                 throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
             }
 
-            $minLevel = $this->minLevel($mission);
+            $minLevel = $this->world->missionMinLevel($mission);
 
             if ($lockedPlayer->level < $minLevel) {
                 throw ValidationException::withMessages(['missionId' => "This salvage requires level {$minLevel}."]);
@@ -69,13 +69,5 @@ final readonly class StartSalvage
                 'completes_on_day' => $lockedPlayer->current_day + $days,
             ]);
         }, 3);
-    }
-
-    /** The player level a salvage needs: the minimum level of its subarea. */
-    public function minLevel(MissionDefinition $mission): int
-    {
-        $subarea = $this->world->findSubarea($mission->subareaId ?? '') ?? throw new LogicException('Unknown mission subarea.');
-
-        return $subarea->minLevel;
     }
 }

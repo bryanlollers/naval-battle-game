@@ -22,7 +22,6 @@ class ExplorationController extends Controller
     public function __construct(
         private WorldCatalog $world,
         private MissionCatalog $missions,
-        private StartSalvage $salvageAction,
         private BossCatalog $bosses,
     ) {}
 
@@ -119,8 +118,7 @@ class ExplorationController extends Controller
             'subareaId' => $mission->subareaId,
             'minEnemyLevel' => $salvage ? null : $mission->minEnemyLevel,
             'maxEnemyLevel' => $salvage ? null : $mission->maxEnemyLevel,
-            'minLevel' => $this->salvageAction->minLevel($mission),
-            // Salvage only: the gold each salvage ship size pays for each dispatch duration.
+            'minLevel' => $this->world->missionMinLevel($mission),
             'rewards' => $salvage ? array_merge(...array_map(fn (SalvageShipSize $size): array => array_map(fn (int $days): array => [
                 'size' => $size->value,
                 'days' => $days,

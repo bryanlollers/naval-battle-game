@@ -4,29 +4,14 @@ namespace App\Actions;
 
 use App\Catalogs\CaptainSkillCatalog;
 use App\Catalogs\WorldCatalog;
-use App\Data\CaptainSkill;
 use App\Models\Player;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 
 /** Starts researching a skill: pays its gold cost and runs for its research days. One research at a time per player. */
 final readonly class StartSkillResearch
 {
     public function __construct(private CaptainSkillCatalog $skills, private WorldCatalog $world) {}
-
-    /** Whether the player has opened the sea that makes this skill eligible for research. */
-    public function isUnlocked(Player $player, CaptainSkill $skill): bool
-    {
-        if ($skill->seaId === null) {
-            return false;
-        }
-
-        $sea = $this->world->findSea($skill->seaId)
-            ?? throw new LogicException('Unknown skill research sea.');
-
-        return $player->hasOpenedSea($sea);
-    }
 
     public function execute(Player $player, string $skillId): void
     {
@@ -40,7 +25,9 @@ final readonly class StartSkillResearch
         DB::transaction(function () use ($player, $skill): void {
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
 
-            if (! $this->isUnlocked($lockedPlayer, $skill)) {
+            $sea = $this->world->skillResearchSea($skill);
+
+            if ($sea === null || ! $lockedPlayer->hasOpenedSea($sea)) {
                 throw ValidationException::withMessages(['skillId' => "{$skill->name} is not available for research yet."]);
             }
 

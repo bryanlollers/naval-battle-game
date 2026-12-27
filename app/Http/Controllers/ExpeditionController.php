@@ -327,10 +327,7 @@ class ExpeditionController extends Controller
             ...$this->encounterFleet($node, $contents),
             'specialization' => $specialization,
             'modifiers' => $modifiers,
-            'bonusEffects' => [
-                ...($specialization === null ? [] : [['id' => $specialization, 'kind' => 'specialization', 'effects' => ExpeditionCatalog::SPECIALIZATIONS[$specialization]]]),
-                ...array_map(fn (string $id) => ['id' => $id, 'kind' => 'modifier', 'effects' => ExpeditionCatalog::FLEET_MODIFIERS[$id]], $modifiers),
-            ],
+            'bonusEffects' => $this->catalog->bonusEffects($specialization, $modifiers),
         ];
     }
 
