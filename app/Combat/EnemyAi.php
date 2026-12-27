@@ -44,7 +44,7 @@ final class EnemyAi
             $c->id,
             $state->hull[$c->id],
             $c->stats->hullPoints,
-            max(0, $c->stats->evasion + $this->engine->modifier($state, $c->id, SkillModifier::Evasion)),
+            max(0, $c->stats->evasion + $state->modifier($c->id, SkillModifier::Evasion)),
         ), $state->surviving($actor->side->opponent()));
 
         // Single-target and focused weapons pick one weighted target; distinct weapons pick several.
@@ -56,7 +56,7 @@ final class EnemyAi
     private function defends(BattleState $state, Combatant $actor): bool
     {
         // A flagship with a follow-up volley ready this turn presses the attack.
-        if ($this->engine->modifier($state, $actor->id, SkillModifier::FollowUpVolley) > 0) {
+        if ($state->modifier($actor->id, SkillModifier::FollowUpVolley) > 0) {
             return false;
         }
 

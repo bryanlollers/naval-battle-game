@@ -63,7 +63,7 @@ final readonly class StartBattle
             ? $this->bosses->forMission($mission->id) ?? throw new LogicException('Unknown mission boss.')
             : null;
         $minLevel = $boss?->requiredLevel
-            ?? ($this->world->findSubarea((string) $mission->subareaId) ?? throw new LogicException('Unknown mission subarea.'))->minLevel;
+            ?? $this->world->missionMinLevel($mission);
 
         if (! $player->hasOpenedSea($sea)) {
             throw ValidationException::withMessages(['missionId' => "{$sea->name} is not open yet."]);
